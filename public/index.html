@@ -94,6 +94,10 @@
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">Meu Mundo 3D</h1>
             <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)]">A1 Combo</span>
+            <button onclick="openVersionModal()" title="Ver histórico de versões" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition cursor-pointer inline-flex items-center gap-1.5 tabular-nums">
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span>
+              <span id="appVersionBadge">v1.1.0</span>
+            </button>
           </div>
           <p class="text-xs text-[var(--muted-foreground)] truncate">
             Criando ideias, peça por peça! • Energia CEMIG: <strong id="hdrKwh" class="text-[var(--foreground)]">R$ 1,18/kWh</strong>
@@ -469,6 +473,16 @@
       </div>
     </section>
 
+    <!-- App Footer with Version Info -->
+    <footer class="pt-2 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] border-t border-[var(--border)]">
+      <span>Meu Mundo 3D — Gestão &amp; Precificação</span>
+      <button onclick="openVersionModal()" class="inline-flex items-center gap-1.5 font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] transition cursor-pointer">
+        <span id="appVersionFooter" class="tabular-nums">v1.1.0</span>
+        <span>•</span>
+        <span class="underline decoration-dotted underline-offset-2">Histórico de versões</span>
+      </button>
+    </footer>
+
   </div>
 
   <!-- Sale Registration Modal -->
@@ -563,6 +577,32 @@
           <p id="pmSub" class="text-xs text-[var(--muted-foreground)]"></p>
         </div>
         <button onclick="closePhotoModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] cursor-pointer shrink-0">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Version History Modal -->
+  <div id="versionModal" onclick="closeVersionModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="friendly-card max-w-lg w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="p-4 sm:p-5 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-[var(--secondary)] text-[var(--primary)] flex items-center justify-center shrink-0">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-base font-bold">Histórico de Versões</h3>
+              <span id="vmCurrentBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] tabular-nums">v1.1.0</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">Novidades e melhorias do painel Meu Mundo 3D</p>
+          </div>
+        </div>
+        <button onclick="closeVersionModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Fechar ✕</button>
+      </div>
+      <div id="versionHistoryList" class="p-4 sm:p-5 overflow-y-auto space-y-4"></div>
+      <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex items-center justify-between gap-2">
+        <span class="text-[11px] text-[var(--muted-foreground)]">Deploy automático via GitHub + Firebase</span>
+        <button onclick="closeVersionModal()" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">Fechar</button>
       </div>
     </div>
   </div>
@@ -1337,6 +1377,78 @@
       toast('Dados restaurados para o padrão.');
     }
 
+    const APP_VERSION = 'v1.1.0';
+    const VERSION_HISTORY = [
+      {
+        version: 'v1.1.0',
+        date: '27/11/2026',
+        title: 'Indicador de Versão & Histórico',
+        current: true,
+        changes: [
+          'Adicionado indicador de versão (v1.1.0) clicável no cabeçalho e no rodapé da tela.',
+          'Novo modal de Histórico de Versões para acompanhar todas as atualizações do painel.',
+          'Deploy automático configurado via GitHub Actions para o Firebase Hosting.'
+        ]
+      },
+      {
+        version: 'v1.0.0',
+        date: '27/11/2026',
+        title: 'Versão Inicial — Meu Mundo 3D',
+        current: false,
+        changes: [
+          'Painel com acompanhamento de retorno da Bambu Lab A1 Combo, faturamento e lucro líquido.',
+          'Calculadora de precificação 3D com filamento, energia (CEMIG), depreciação e taxas por canal.',
+          'Catálogo de peças com fotos, registro de vendas e baixa automática de estoque.',
+          'Sincronização em tempo real na nuvem (Firebase) entre PC e celular, além de backup JSON.'
+        ]
+      }
+    ];
+
+    function initVersionUI() {
+      const badge = document.getElementById('appVersionBadge');
+      const footer = document.getElementById('appVersionFooter');
+      const modalBadge = document.getElementById('vmCurrentBadge');
+      if (badge) badge.textContent = APP_VERSION;
+      if (footer) footer.textContent = APP_VERSION;
+      if (modalBadge) modalBadge.textContent = APP_VERSION;
+    }
+
+    function renderVersionHistory() {
+      const list = document.getElementById('versionHistoryList');
+      if (!list) return;
+      list.innerHTML = VERSION_HISTORY.map((entry) => `
+        <div class="p-3.5 rounded-xl border ${entry.current ? 'border-[var(--primary)]/40 bg-[var(--secondary)]/45' : 'border-[var(--border)] bg-[var(--card)]'} space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-extrabold px-2 py-0.5 rounded-full tabular-nums ${entry.current ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--secondary)] text-[var(--primary)]'}">${entry.version}</span>
+              <span class="text-xs font-bold text-[var(--foreground)]">${entry.title}</span>
+              ${entry.current ? '<span class="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-[var(--success)]/15 text-[var(--success)]">Atual</span>' : ''}
+            </div>
+            <span class="text-[11px] text-[var(--muted-foreground)] tabular-nums">${entry.date}</span>
+          </div>
+          <ul class="space-y-1.5 pl-4 list-disc text-xs text-[var(--muted-foreground)]">
+            ${entry.changes.map((c) => `<li>${c}</li>`).join('')}
+          </ul>
+        </div>
+      `).join('');
+    }
+
+    function openVersionModal() {
+      renderVersionHistory();
+      document.getElementById('versionModal').classList.remove('hidden');
+    }
+
+    function closeVersionModal() {
+      document.getElementById('versionModal').classList.add('hidden');
+    }
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        closeVersionModal();
+      }
+    });
+
+    initVersionUI();
     renderAll();
   </script>
 
