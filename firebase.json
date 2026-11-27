@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "meumundo3dpainel",
     "public": "public",
     "ignore": [
       "firebase.json",
