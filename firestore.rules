@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Cada usuário autenticado só acessa e altera os próprios dados
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null
+                         && request.auth.uid == userId;
+      // Opcional: para travar apenas para o seu e-mail Google, descomente a linha abaixo:
+      // && request.auth.token.email == "demetriosmiguel@gmail.com";
+    }
+  }
+}
