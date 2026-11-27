@@ -1,0 +1,1979 @@
+// Meu Mundo 3D — Core Application Engine (v2.0.0)
+const STORAGE_KEY = 'meu_mundo_3d_state_v2';
+const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
+const APP_VERSION = 'v2.0.0';
+
+const VERSION_HISTORY = [
+  {
+    version: 'v2.0.0',
+    date: '27/11/2026',
+    title: 'Mega Atualização — Gestão Completa 3D',
+    current: true,
+    changes: [
+      'Correção da edição de produtos: agora atualiza o item original no catálogo sem duplicar.',
+      'Suporte a múltiplas cores AMS Lite (até 4 filamentos/pesos por peça) com baixa proporcional em cada rolo.',
+      'Importador automático de arquivos .gcode e .3mf fatiados direto do Bambu Studio.',
+      'Nova aba Produção (Kanban: A fazer → Imprimindo → Embalando → Enviado) integrada às vendas e estoque.',
+      'Vitrine Pública compartilhável (/vitrine) com cores em estoque e botão Pedir no WhatsApp.',
+      'Simulador de Preço Psicológico (,90), Cupons de Campanha, Frete Grátis ML ≥ R$79, Mesa Cheia/Atacado e Montador de Kits.',
+      'Horímetro automático e checklist de Manutenção Preventiva da Bambu Lab A1 Combo.',
+      'Dashboard com filtro de período, gráfico por canal, Meta Mensal, previsão de Payback e Fluxo de Caixa Real (Despesas).',
+      'Registro de perdas/protótipos no estoque, busca/filtros no catálogo, orçamento pronto pro WhatsApp e exportação CSV.',
+      'Gerador de Cartão de Cuidados / Etiqueta com QR Code em PDF (A4 ou Térmica 10×15cm).',
+      'Proteção contra limite de 1 MB do Firestore (imagens separadas), PWA instalável e Modo Escuro (Dark Mode).'
+    ]
+  },
+  {
+    version: 'v1.1.0',
+    date: '27/11/2026',
+    title: 'Indicador de Versão & Histórico',
+    current: false,
+    changes: [
+      'Adicionado indicador de versão clicável no cabeçalho e no rodapé da tela.',
+      'Novo modal de Histórico de Versões para acompanhar todas as atualizações do painel.',
+      'Deploy automático configurado via GitHub Actions para o Firebase Hosting.'
+    ]
+  },
+  {
+    version: 'v1.0.0',
+    date: '27/11/2026',
+    title: 'Versão Inicial — Meu Mundo 3D',
+    current: false,
+    changes: [
+      'Painel com acompanhamento de retorno da Bambu Lab A1 Combo, faturamento e lucro líquido.',
+      'Calculadora de precificação 3D com filamento, energia (CEMIG), depreciação e taxas por canal.',
+      'Catálogo de peças com fotos, registro de vendas e baixa automática de estoque.',
+      'Sincronização em tempo real na nuvem (Firebase) entre PC e celular, além de backup JSON.'
+    ]
+  }
+];
+
+const MAINTENANCE_TASKS = [
+  { id: 'lube_rails', title: 'Lubrificar trilhos X / Y / Z', intervalHours: 50, tip: 'Óleo lubrificante no eixo X/Y e graxa no fuso Z.' },
+  { id: 'clean_nozzle', title: 'Limpar bico & extrusora', intervalHours: 100, tip: 'Cold pull / limpeza externa do bico e engrenagens.' },
+  { id: 'dry_ams', title: 'Revisar AMS Lite & secar PETG', intervalHours: 150, tip: 'Checar umidade dos rolos e limpar sensores do AMS.' },
+  { id: 'check_ptfe', title: 'Revisar tubos PTFE & correias', intervalHours: 300, tip: 'Verificar folga nos tubos PTFE e tensão das correias.' }
+];
+
+const DEFAULT_STATE = {
+  config: {
+    printerVal: 3277.49,
+    printerLife: 3000,
+    maintPerHour: 0.25,
+    kwhQty: 242,
+    kwhTotal: 285.53,
+    laborRate: 25.00,
+    failRate: 10,
+    defaultPack: 3.50,
+    defaultMargin: 35,
+    taxRate: 0,
+    monthlyGoal: 1500,
+    mlFreeShipCost: 19.90,
+    whatsapp: '',
+    instagram: '@meumundo3d',
+    basePrinterHours: 0,
+    channels: [
+      { id: 'pix', name: 'Venda Direta (Pix)', comm: 0, fixed: 0 },
+      { id: 'card', name: 'Venda Direta (Cartão)', comm: 4.99, fixed: 0 },
+      { id: 'shopee', name: 'Shopee (CPF)', comm: 20, fixed: 4.50 },
+      { id: 'ml_classic', name: 'ML Clássico (< R$79)', comm: 14, fixed: 6.50 },
+      { id: 'ml_premium', name: 'ML Premium (< R$79)', comm: 19, fixed: 6.50 }
+    ]
+  },
+  filaments: [
+    { id: 'pla_preto', name: 'PLA Preto Eclipse (3D Lab)', type: 'PLA', watts: 100, priceKg: 74.90, totalGrams: 1000, leftGrams: 1000, color: '#1F2937' },
+    { id: 'pla_branco', name: 'PLA Branco Aurora (3D Lab)', type: 'PLA', watts: 100, priceKg: 74.90, totalGrams: 1000, leftGrams: 1000, color: '#E5E7EB' },
+    { id: 'pla_azul', name: 'PLA Azul Horizonte (3D Lab)', type: 'PLA', watts: 100, priceKg: 74.90, totalGrams: 1000, leftGrams: 1000, color: '#1D4ED8' },
+    { id: 'petg_preto', name: 'PETG Preto Eclipse (3D Lab)', type: 'PETG', watts: 130, priceKg: 74.90, totalGrams: 1000, leftGrams: 1000, color: '#0F172A' }
+  ],
+  catalog: [
+    { id: 'c1', name: 'Suporte de Toalha em Arco c/ Trava de Bolinha', filId: 'petg_preto', weight: 35, hours: 1, mins: 15, labor: 8, extras: 1.00, pack: 3.50, margin: 35 },
+    { id: 'c2', name: 'Suporte Parede p/ Vassoura e Rodo 3D (Articulado s/ Mola)', filId: 'petg_preto', weight: 35, hours: 1, mins: 10, labor: 8, extras: 0.50, pack: 3.50, margin: 35 },
+    { id: 'c3', name: 'Kit 2 Suporte Vassoura/Rodo/Aspirador (Trava Mola 3D)', filId: 'petg_preto', weight: 65, hours: 1, mins: 50, labor: 10, extras: 1.00, pack: 3.50, margin: 35 },
+    { id: 'c4', name: 'Suporte de Vassoura Triplo de Parede (Trava 3D)', filId: 'petg_preto', weight: 95, hours: 2, mins: 30, labor: 10, extras: 1.50, pack: 3.50, margin: 35 },
+    { id: 'c5', name: 'Suporte Gamer de Mesa — 2 Controles + 1 Headset (Preto)', filId: 'pla_preto', weight: 110, hours: 3, mins: 0, labor: 10, extras: 0, pack: 3.50, margin: 35 },
+    { id: 'c6', name: 'Suporte Gamer 2 em 1 — Headset + 1 Controle (Esguio)', filId: 'pla_branco', weight: 80, hours: 2, mins: 15, labor: 10, extras: 0, pack: 3.50, margin: 35 },
+    { id: 'c7', name: 'Suporte 3D em Arco — 2 Controles + Fone de Ouvido', filId: 'pla_branco', weight: 125, hours: 3, mins: 20, labor: 10, extras: 0, pack: 3.50, margin: 35 },
+    { id: 'c8', name: 'Kit 4 Suporte Universal de Parede p/ Controle Gamer', filId: 'pla_branco', weight: 85, hours: 2, mins: 15, labor: 10, extras: 1.50, pack: 3.50, margin: 35 },
+    { id: 'c9', name: 'Suporte de Tomada Amazon Alexa Echo Dot 3 (Fio Oculto)', filId: 'pla_preto', weight: 45, hours: 1, mins: 30, labor: 8, extras: 0, pack: 3.50, margin: 35 },
+    { id: 'c10', name: 'Suporte de Celular de Mesa Minimalista 3D', filId: 'pla_branco', weight: 35, hours: 1, mins: 10, labor: 8, extras: 0, pack: 3.50, margin: 35 },
+    {
+      id: 'c11', name: 'Kit 2 Chaveiros Dragões 3D Articulados (Preto e Branco AMS)',
+      filId: 'pla_preto', weight: 35,
+      filaments: [{ filId: 'pla_preto', weight: 20 }, { filId: 'pla_branco', weight: 15 }],
+      hours: 1, mins: 45, labor: 10, extras: 1.50, pack: 3.50, margin: 35
+    },
+    { id: 'c12', name: 'Régua Molde 4 Lados Brochurão 1º Ano (Lombada 2cm / Bordas 1,2cm)', filId: 'pla_branco', weight: 55, hours: 1, mins: 20, labor: 8, extras: 0, pack: 3.50, margin: 35 }
+  ],
+  sales: [],
+  orders: [],
+  expenses: [],
+  consumptionLog: [],
+  maintenance: {} // { taskId: lastDoneHours }
+};
+
+let customImages = loadCustomImages();
+let state = loadState();
+let activeSaleProductId = null;
+let activeConsumeFilId = null;
+let editingProductId = null;
+let calcFilamentRows = [{ filId: state.filaments[0].id, weight: 45 }];
+let kitItems = [];
+
+// =========================================================================
+// BRANDING, THEME & VERSION UI
+// =========================================================================
+function initBranding() {
+  if (window.BRAND_LOGO) {
+    const hdr = document.getElementById('hdrLogo');
+    const auth = document.getElementById('authLogo');
+    if (hdr) hdr.src = window.BRAND_LOGO;
+    if (auth) auth.src = window.BRAND_LOGO;
+  }
+  updateThemeButton();
+  initVersionUI();
+}
+
+function updateThemeButton() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const btn = document.getElementById('btnThemeToggle');
+  if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+}
+
+function toggleTheme() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  if (isDark) {
+    document.documentElement.removeAttribute('data-theme');
+    localStorage.setItem('meu_mundo_3d_theme', 'light');
+  } else {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    localStorage.setItem('meu_mundo_3d_theme', 'dark');
+  }
+  updateThemeButton();
+}
+
+function initVersionUI() {
+  ['appVersionBadge', 'appVersionFooter', 'vmCurrentBadge'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = APP_VERSION;
+  });
+}
+
+function renderVersionHistory() {
+  const list = document.getElementById('versionHistoryList');
+  if (!list) return;
+  list.innerHTML = VERSION_HISTORY.map((entry) => `
+    <div class="p-3.5 rounded-xl border ${entry.current ? 'border-[var(--primary)]/40 bg-[var(--secondary)]/45' : 'border-[var(--border)] bg-[var(--card)]'} space-y-2">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-extrabold px-2 py-0.5 rounded-full tabular-nums ${entry.current ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--secondary)] text-[var(--primary)]'}">${entry.version}</span>
+          <span class="text-xs font-bold text-[var(--foreground)]">${entry.title}</span>
+          ${entry.current ? '<span class="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-[var(--success)]/15 text-[var(--success)]">Atual</span>' : ''}
+        </div>
+        <span class="text-[11px] text-[var(--muted-foreground)] tabular-nums">${entry.date}</span>
+      </div>
+      <ul class="space-y-1.5 pl-4 list-disc text-xs text-[var(--muted-foreground)]">
+        ${entry.changes.map((c) => `<li>${c}</li>`).join('')}
+      </ul>
+    </div>
+  `).join('');
+}
+
+function openVersionModal() {
+  renderVersionHistory();
+  document.getElementById('versionModal').classList.remove('hidden');
+}
+function closeVersionModal() {
+  document.getElementById('versionModal').classList.add('hidden');
+}
+
+// =========================================================================
+// STATE PERSISTENCE & IMAGE SEPARATION (FIRESTORE 1MB PROTECTION)
+// =========================================================================
+function loadCustomImages() {
+  try {
+    return JSON.parse(localStorage.getItem(IMAGES_STORAGE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveCustomImages() {
+  try {
+    localStorage.setItem(IMAGES_STORAGE_KEY, JSON.stringify(customImages));
+  } catch (e) {
+    console.warn('Local image cache full:', e);
+  }
+}
+
+function normalizeState(raw) {
+  const base = structuredClone(DEFAULT_STATE);
+  const merged = {
+    ...base,
+    ...raw,
+    config: { ...base.config, ...(raw && raw.config ? raw.config : {}) },
+    filaments: Array.isArray(raw && raw.filaments) && raw.filaments.length > 0 ? raw.filaments : base.filaments,
+    catalog: Array.isArray(raw && raw.catalog) ? raw.catalog : base.catalog,
+    sales: Array.isArray(raw && raw.sales) ? raw.sales : [],
+    orders: Array.isArray(raw && raw.orders) ? raw.orders : [],
+    expenses: Array.isArray(raw && raw.expenses) ? raw.expenses : [],
+    consumptionLog: Array.isArray(raw && raw.consumptionLog) ? raw.consumptionLog : [],
+    maintenance: raw && raw.maintenance ? raw.maintenance : {}
+  };
+
+  // Migrate any legacy inline base64 images out of catalog into customImages map
+  let migratedImg = false;
+  merged.catalog = merged.catalog.map((p) => {
+    if (p.image && p.image.startsWith('data:')) {
+      customImages[p.id] = p.image;
+      migratedImg = true;
+      const { image, ...rest } = p;
+      return rest;
+    }
+    return p;
+  });
+  if (migratedImg) saveCustomImages();
+  return merged;
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return normalizeState(JSON.parse(raw));
+    const prevRaw = localStorage.getItem('meu_mundo_3d_state_v1');
+    if (prevRaw) return normalizeState(JSON.parse(prevRaw));
+  } catch (e) {
+    console.warn('State load fallback:', e);
+  }
+  return structuredClone(DEFAULT_STATE);
+}
+
+function persist() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if (window._saveStateToCloud) window._saveStateToCloud(state);
+}
+
+window._applyCloudState = function (cloudData) {
+  if (!cloudData) return;
+  state = normalizeState(cloudData);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  renderAll();
+};
+
+window._getAppState = function () { return state; };
+
+window._mergeCloudImages = function (map) {
+  if (!map) return;
+  customImages = { ...customImages, ...map };
+  saveCustomImages();
+  renderCatalogAndSales();
+};
+
+function handleAuthButton() {
+  if (window._isSignedIn) {
+    if (window.firebaseLogout) window.firebaseLogout();
+  } else {
+    document.getElementById('authGate').classList.remove('hidden');
+  }
+}
+
+// =========================================================================
+// HELPERS & FORMATTING
+// =========================================================================
+function brl(v) {
+  return (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function pct(v) {
+  return (v * 100).toFixed(1).replace('.', ',') + '%';
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+}
+window.toast = toast;
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function parseBrDate(dateStr, ts) {
+  if (ts) return new Date(ts);
+  if (!dateStr) return new Date();
+  if (/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return new Date(dateStr + 'T12:00:00');
+  const m = String(dateStr).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10), 12, 0, 0);
+  return new Date();
+}
+
+function getKwhRate() {
+  return state.config.kwhQty > 0 ? state.config.kwhTotal / state.config.kwhQty : 1.18;
+}
+
+function getDepRate() {
+  return state.config.printerLife > 0 ? state.config.printerVal / state.config.printerLife : 1.09;
+}
+
+function getFilament(id) {
+  return state.filaments.find((f) => f.id === id) || state.filaments[0];
+}
+
+function getProductFilaments(item) {
+  if (Array.isArray(item.filaments) && item.filaments.length > 0) {
+    return item.filaments
+      .filter((x) => (Number(x.weight) || 0) > 0)
+      .map((x) => ({ filId: x.filId || state.filaments[0].id, weight: Number(x.weight) || 0 }));
+  }
+  return [{ filId: item.filId || state.filaments[0].id, weight: Number(item.weight) || 0 }];
+}
+
+function getProductTotalWeight(item) {
+  return getProductFilaments(item).reduce((sum, x) => sum + x.weight, 0);
+}
+
+function getProductImage(p) {
+  return customImages[p.id] || p.image || (window.DEFAULT_IMAGES && window.DEFAULT_IMAGES[p.id]) || '';
+}
+
+function toPsychologicalPrice(price) {
+  if (!Number.isFinite(price) || price <= 0) return 0;
+  // Round up to nearest X4.90 or X9.90 or X.90 depending on magnitude
+  const ceilInt = Math.ceil(price);
+  if (price < 20) return Math.max(price, ceilInt - 0.10);
+  const mod5 = Math.ceil((price + 0.11) / 5) * 5 - 0.10;
+  return mod5;
+}
+
+function computeCosts(item) {
+  const fils = getProductFilaments(item);
+  const totalHours = (Number(item.hours) || 0) + (Number(item.mins) || 0) / 60;
+  let filCost = 0;
+  let weightedWatts = 0;
+  let totalWeight = 0;
+
+  for (const fItem of fils) {
+    const fil = getFilament(fItem.filId);
+    const w = Number(fItem.weight) || 0;
+    filCost += w * (fil.priceKg / 1000) * (1 + state.config.failRate / 100);
+    weightedWatts += fil.watts * w;
+    totalWeight += w;
+  }
+
+  const avgWatts = totalWeight > 0 ? weightedWatts / totalWeight : (getFilament(item.filId).watts || 100);
+  const energyCost = totalHours * (avgWatts / 1000) * getKwhRate();
+  const machineCost = totalHours * (getDepRate() + state.config.maintPerHour);
+  const laborCost = ((Number(item.labor) || 0) / 60) * state.config.laborRate;
+  const packExtras = (Number(item.extras) || 0) + (Number(item.pack) || 0);
+  const total = filCost + energyCost + machineCost + laborCost + packExtras;
+  return { filCost, energyCost, machineCost, laborCost, packExtras, total, totalHours, totalWeight };
+}
+
+function computeChannelPrice(costTotal, channel, marginPct, opts = {}) {
+  const couponPct = Number(opts.couponPct) || 0;
+  const applyPsych = Boolean(opts.psychPrice);
+  const applyMlFreeShip = Boolean(opts.mlFreeShip);
+  const isMl = channel.id && channel.id.startsWith('ml_');
+  const mlShipCost = Number(state.config.mlFreeShipCost) || 19.90;
+
+  const denom = 1 - (channel.comm / 100) - (couponPct / 100) - (state.config.taxRate / 100) - (marginPct / 100);
+  if (denom <= 0.02) return { price: 0, fees: 0, profit: 0, margin: 0, valid: false, mlFreeShipApplied: false };
+
+  let price = (costTotal + channel.fixed) / denom;
+  let mlFreeShipApplied = false;
+
+  // If Mercado Livre >= R$ 79, fixed fee is replaced by seller-paid free shipping
+  if (isMl && applyMlFreeShip && price >= 79) {
+    price = (costTotal + mlShipCost) / denom;
+    mlFreeShipApplied = true;
+  }
+
+  if (applyPsych) {
+    price = toPsychologicalPrice(price);
+    if (isMl && applyMlFreeShip && price >= 79) mlFreeShipApplied = true;
+  }
+
+  const fixedFee = mlFreeShipApplied ? mlShipCost : channel.fixed;
+  const fees = price * ((channel.comm + couponPct) / 100) + fixedFee;
+  const tax = price * (state.config.taxRate / 100);
+  const profit = price - fees - tax - costTotal;
+  const margin = price > 0 ? (profit / price) * 100 : 0;
+
+  return { price, fees, tax, profit, margin, valid: true, mlFreeShipApplied };
+}
+
+function computeTotalPrinterHours() {
+  const base = Number(state.config.basePrinterHours) || 0;
+  const fromSales = state.sales.reduce((sum, s) => sum + (Number(s.printHours) || 0), 0);
+  return base + fromSales;
+}
+
+// =========================================================================
+// NAVIGATION
+// =========================================================================
+function switchTab(tab) {
+  ['dashboard', 'calculadora', 'catalogo', 'producao', 'config'].forEach((t) => {
+    document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+    const btn = document.getElementById('tab-' + t);
+    btn.className = (t === tab ? 'tab-active' : 'tab-inactive') + ' flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer';
+  });
+  renderAll();
+}
+
+function renderAll() {
+  document.getElementById('hdrKwh').textContent = brl(getKwhRate()) + '/kWh';
+  updateNavProdBadge();
+  renderCalcFilamentsUI();
+  renderConfigView();
+  recalc();
+  renderKitBuilder();
+  renderCatalogAndSales();
+  renderProductionBoard();
+  renderDashboard();
+}
+
+function updateNavProdBadge() {
+  const active = state.orders.filter((o) => o.status !== 'enviado').length;
+  const badge = document.getElementById('navProdBadge');
+  if (!badge) return;
+  if (active > 0) {
+    badge.textContent = active;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
+// =========================================================================
+// TAB 1: DASHBOARD (PERIOD FILTER, CHANNEL CHART, PAYBACK, MAINTENANCE)
+// =========================================================================
+function filterByPeriod(items, period) {
+  if (period === 'all') return items;
+  const now = new Date();
+  return items.filter((item) => {
+    const d = parseBrDate(item.date, item.ts);
+    if (period === 'today') {
+      return d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    }
+    if (period === 'month') {
+      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    }
+    if (period === '30d') {
+      return (now - d) <= 30 * 86400 * 1000;
+    }
+    return true;
+  });
+}
+
+function renderDashboard() {
+  const period = (document.getElementById('dashPeriod') && document.getElementById('dashPeriod').value) || 'all';
+  const periodSales = filterByPeriod(state.sales, period);
+  const periodExpenses = filterByPeriod(state.expenses, period);
+
+  const allProfit = state.sales.reduce((s, x) => s + x.profit, 0);
+  const totalRev = periodSales.reduce((s, x) => s + x.totalRev, 0);
+  const totalProfit = periodSales.reduce((s, x) => s + x.profit, 0);
+  const totalExpenses = periodExpenses.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+  const cashflow = totalProfit - totalExpenses;
+  const roiPct = Math.min(100, (allProfit / state.config.printerVal) * 100);
+  const totalStock = state.filaments.reduce((s, f) => s + Math.max(0, f.leftGrams), 0);
+
+  document.getElementById('kpiRoiVal').textContent = brl(allProfit);
+  document.getElementById('kpiRoiPct').textContent = roiPct.toFixed(1).replace('.', ',') + '%';
+  document.getElementById('kpiRoiBar').style.width = Math.max(0, roiPct) + '%';
+  const remaining = Math.max(0, state.config.printerVal - allProfit);
+  document.getElementById('kpiRoiSub').textContent = remaining > 0
+    ? `Faltam ${brl(remaining)} para pagar a A1`
+    : 'Parabéns! Impressora 100% paga!';
+
+  document.getElementById('kpiRev').textContent = brl(totalRev);
+  document.getElementById('kpiOrders').textContent = `${periodSales.length} ${periodSales.length === 1 ? 'venda' : 'vendas'} no período`;
+  document.getElementById('kpiProfit').textContent = brl(totalProfit);
+  const avgMargin = totalRev > 0 ? totalProfit / totalRev : 0;
+  document.getElementById('kpiMargin').textContent = `Margem média: ${pct(avgMargin)}`;
+
+  const cfEl = document.getElementById('kpiCashflow');
+  cfEl.textContent = brl(cashflow);
+  cfEl.style.color = cashflow >= 0 ? 'var(--success)' : 'var(--error)';
+  document.getElementById('kpiExpensesSub').textContent = `Despesas: ${brl(totalExpenses)}`;
+
+  document.getElementById('kpiStock').textContent = `${Math.round(totalStock).toLocaleString('pt-BR')} g`;
+  document.getElementById('kpiStockSub').textContent = `${state.filaments.length} ${state.filaments.length === 1 ? 'rolo ativo' : 'rolos ativos'}`;
+
+  // Monthly Goal & Payback Forecast
+  const monthSales = filterByPeriod(state.sales, 'month');
+  const monthProfit = monthSales.reduce((s, x) => s + x.profit, 0);
+  const goal = Math.max(1, Number(state.config.monthlyGoal) || 1500);
+  const goalPct = Math.min(100, (monthProfit / goal) * 100);
+  document.getElementById('monthlyProfitVal').textContent = brl(monthProfit);
+  document.getElementById('monthlyGoalVal').textContent = brl(goal);
+  document.getElementById('monthlyGoalPct').textContent = `${goalPct.toFixed(0)}%`;
+  document.getElementById('monthlyGoalBar').style.width = `${Math.max(0, goalPct)}%`;
+
+  const last30Sales = filterByPeriod(state.sales, '30d');
+  const last30Profit = last30Sales.reduce((s, x) => s + x.profit, 0);
+  const forecastEl = document.getElementById('paybackForecastText');
+  if (remaining <= 0) {
+    forecastEl.textContent = '🎉 Sua Bambu Lab A1 Combo já está 100% paga! Agora é lucro puro.';
+  } else if (last30Profit > 0) {
+    const dailyProfit = last30Profit / 30;
+    const daysLeft = Math.ceil(remaining / dailyProfit);
+    forecastEl.textContent = `No ritmo dos últimos 30 dias (${brl(dailyProfit)}/dia), a A1 se paga em aprox. ${daysLeft} dias.`;
+  } else {
+    forecastEl.textContent = 'Registre vendas para calcular automaticamente em quantos dias a A1 Combo se paga.';
+  }
+
+  // Sales by Channel Chart
+  const byCh = {};
+  for (const ch of state.config.channels) {
+    byCh[ch.id] = { name: ch.name, rev: 0, profit: 0, count: 0 };
+  }
+  for (const s of periodSales) {
+    if (!byCh[s.channelId]) byCh[s.channelId] = { name: s.channelName, rev: 0, profit: 0, count: 0 };
+    byCh[s.channelId].rev += s.totalRev;
+    byCh[s.channelId].profit += s.profit;
+    byCh[s.channelId].count += s.qty;
+  }
+  const chArr = Object.values(byCh).filter((x) => x.rev > 0).sort((a, b) => b.rev - a.rev);
+  const chChart = document.getElementById('dashChannelChart');
+  if (chArr.length === 0) {
+    chChart.innerHTML = `<p class="text-xs text-[var(--muted-foreground)] py-3">Nenhuma venda registrada neste período ainda.</p>`;
+  } else {
+    const maxRev = Math.max(1, ...chArr.map((x) => x.rev));
+    chChart.innerHTML = chArr.map((x, i) => `
+      <div class="space-y-1">
+        <div class="flex justify-between text-xs gap-2">
+          <span class="font-medium truncate">${escapeHtml(x.name)} <span class="text-[var(--muted-foreground)]">(${x.count} un.)</span></span>
+          <span class="tabular-nums shrink-0"><strong>${brl(x.rev)}</strong> <span class="text-[var(--success)] font-semibold">(${brl(x.profit)})</span></span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
+          <div class="h-full rounded-full" style="width:${Math.max(8, (x.rev / maxRev) * 100)}%; background-color: var(--chart-${(i % 5) + 1});"></div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // Smart Alerts
+  const alerts = [];
+  const lowFils = state.filaments.filter((f) => f.leftGrams < 200);
+  if (lowFils.length > 0) {
+    alerts.push({ text: `Estoque baixo (< 200 g): ${lowFils.map((f) => f.name).join(', ')}. Hora de repor!` });
+  }
+  const shopeeOrders = state.sales.filter((s) => s.channelId === 'shopee').reduce((a, b) => a + b.qty, 0);
+  if (shopeeOrders >= 350) {
+    alerts.push({ text: `Atenção CPF na Shopee: ${shopeeOrders} itens. Acima de 450 pedidos/90 dias como CPF a taxa sobe +R$ 3,00/item.` });
+  }
+  const totalHrs = computeTotalPrinterHours();
+  const overdueMaint = MAINTENANCE_TASKS.filter((t) => (totalHrs - (state.maintenance[t.id] || 0)) >= t.intervalHours);
+  if (overdueMaint.length > 0) {
+    alerts.push({ text: `Manutenção pendente na A1 Combo: ${overdueMaint.map((t) => t.title).join(', ')}.` });
+  }
+  document.getElementById('alertsBox').innerHTML = alerts.map((a) => `
+    <div class="px-4 py-3 rounded-2xl border border-[var(--warning)] bg-[var(--card)] text-xs flex items-center gap-2.5">
+      <span class="w-5 h-5 rounded-full bg-[var(--warning)] text-white font-bold flex items-center justify-center shrink-0">!</span>
+      <span>${escapeHtml(a.text)}</span>
+    </div>
+  `).join('');
+
+  // Chart: Profit per Machine Hour
+  const shopeeCh = state.config.channels.find((c) => c.id === 'shopee') || state.config.channels[0];
+  const ranked = state.catalog.map((p) => {
+    const c = computeCosts(p);
+    const res = computeChannelPrice(c.total, shopeeCh, p.margin);
+    const profitPerHr = c.totalHours > 0 ? res.profit / c.totalHours : 0;
+    return { name: p.name, profitPerHr };
+  }).sort((a, b) => b.profitPerHr - a.profitPerHr);
+
+  const maxHr = Math.max(1, ...ranked.map((r) => r.profitPerHr));
+  document.getElementById('chartProfitHour').innerHTML = ranked.slice(0, 6).map((r, i) => `
+    <div class="space-y-1.5">
+      <div class="flex justify-between text-xs gap-2">
+        <span class="truncate font-medium">${escapeHtml(r.name)}</span>
+        <span class="font-bold tabular-nums shrink-0 text-[var(--success)]">${brl(r.profitPerHr)}/h</span>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
+        <div class="h-full rounded-full transition-all" style="width:${Math.max(8, (r.profitPerHr / maxHr) * 100)}%; background-color: var(--chart-${(i % 5) + 1});"></div>
+      </div>
+    </div>
+  `).join('');
+
+  // Stock Bars
+  document.getElementById('dashStockBars').innerHTML = state.filaments.map((f) => {
+    const ratio = Math.max(0, Math.min(100, (f.leftGrams / f.totalGrams) * 100));
+    const low = f.leftGrams < 200;
+    return `
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-3.5 h-3.5 rounded-full border border-[var(--border)] shrink-0" style="background:${f.color}"></span>
+            <span class="truncate font-medium">${escapeHtml(f.name)}</span>
+          </div>
+          <span class="tabular-nums font-bold shrink-0 ${low ? 'text-[var(--error)]' : ''}">${Math.round(f.leftGrams)} g / ${f.totalGrams} g</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
+          <div class="h-full rounded-full transition-all" style="width:${ratio}%; background-color:${low ? 'var(--error)' : 'var(--primary)'};"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // A1 Horímetro & Preventive Maintenance
+  document.getElementById('a1TotalHoursBadge').textContent = `${totalHrs.toFixed(1).replace('.', ',')} h impressas`;
+  document.getElementById('maintenanceGrid').innerHTML = MAINTENANCE_TASKS.map((t) => {
+    const lastDone = Number(state.maintenance[t.id]) || 0;
+    const elapsed = Math.max(0, totalHrs - lastDone);
+    const pctUsed = Math.min(100, (elapsed / t.intervalHours) * 100);
+    const due = elapsed >= t.intervalHours;
+    return `
+      <div class="p-3.5 rounded-2xl border ${due ? 'border-[var(--warning)] bg-[var(--warning)]/5' : 'border-[var(--border)] bg-[var(--background)]'} space-y-2 flex flex-col justify-between">
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold">${t.title}</span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md ${due ? 'bg-[var(--warning)] text-white' : 'bg-[var(--secondary)] text-[var(--primary)]'} tabular-nums">a cada ${t.intervalHours}h</span>
+          </div>
+          <p class="text-[11px] text-[var(--muted-foreground)]">${t.tip}</p>
+        </div>
+        <div class="space-y-1.5 pt-1">
+          <div class="flex justify-between text-[11px] tabular-nums">
+            <span class="${due ? 'text-[var(--warning)] font-bold' : 'text-[var(--muted-foreground)]'}">${due ? 'Manutenção vencida!' : `Faltam ${(t.intervalHours - elapsed).toFixed(1).replace('.', ',')}h`}</span>
+            <span class="font-semibold">${elapsed.toFixed(0)}/${t.intervalHours}h</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
+            <div class="h-full rounded-full" style="width:${pctUsed}%; background-color:${due ? 'var(--warning)' : 'var(--success)'};"></div>
+          </div>
+          <button onclick="markMaintenanceDone('${t.id}')" class="w-full py-1.5 rounded-lg text-[11px] font-bold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">✓ Marcar como feita</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function markMaintenanceDone(taskId) {
+  state.maintenance[taskId] = computeTotalPrinterHours();
+  persist();
+  renderDashboard();
+  toast('Manutenção registrada e horímetro zerado para este item!');
+}
+
+// =========================================================================
+// TAB 2: CALCULADORA (AMS MULTI-COLOR, EDIT FIX, GCODE/3MF, PSYCH, BATCH, KITS)
+// =========================================================================
+function renderCalcFilamentsUI() {
+  const container = document.getElementById('calcFilamentsList');
+  if (!container) return;
+  if (!calcFilamentRows.length) {
+    calcFilamentRows = [{ filId: state.filaments[0].id, weight: 45 }];
+  }
+  container.innerHTML = calcFilamentRows.map((row, idx) => `
+    <div class="flex items-center gap-2">
+      <select onchange="updateCalcFilamentRow(${idx}, 'filId', this.value)" class="flex-1 px-2.5 py-1.5 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">
+        ${state.filaments.map((f) => `<option value="${f.id}" ${f.id === row.filId ? 'selected' : ''}>${escapeHtml(f.name)} (${brl(f.priceKg)}/kg)</option>`).join('')}
+      </select>
+      <div class="flex items-center gap-1 shrink-0">
+        <input type="number" min="0" step="1" value="${row.weight}" oninput="updateCalcFilamentRow(${idx}, 'weight', this.value)" class="w-16 px-2 py-1.5 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] tabular-nums text-right" />
+        <span class="text-[11px] text-[var(--muted-foreground)]">g</span>
+      </div>
+      ${calcFilamentRows.length > 1 ? `<button type="button" onclick="removeCalcFilamentRow(${idx})" class="text-xs text-[var(--error)] px-1 cursor-pointer" title="Remover cor">✕</button>` : ''}
+    </div>
+  `).join('');
+}
+
+function addCalcFilamentRow(filId, weight) {
+  if (calcFilamentRows.length >= 4) {
+    toast('O AMS Lite suporta até 4 cores simultâneas.');
+    return;
+  }
+  const nextFil = filId || (state.filaments[calcFilamentRows.length] || state.filaments[0]).id;
+  calcFilamentRows.push({ filId: nextFil, weight: weight !== undefined ? weight : 15 });
+  renderCalcFilamentsUI();
+  recalc();
+}
+
+function removeCalcFilamentRow(idx) {
+  if (calcFilamentRows.length <= 1) return;
+  calcFilamentRows.splice(idx, 1);
+  renderCalcFilamentsUI();
+  recalc();
+}
+
+function updateCalcFilamentRow(idx, field, val) {
+  if (!calcFilamentRows[idx]) return;
+  calcFilamentRows[idx][field] = field === 'weight' ? (parseFloat(val) || 0) : val;
+  recalc();
+}
+
+function getCalcItem() {
+  const validRows = calcFilamentRows.map((r) => ({
+    filId: state.filaments.some((f) => f.id === r.filId) ? r.filId : state.filaments[0].id,
+    weight: Number(r.weight) || 0
+  }));
+  const totalWeight = validRows.reduce((s, r) => s + r.weight, 0);
+  return {
+    name: document.getElementById('cName').value.trim() || 'Peça sem nome',
+    filId: validRows[0].filId,
+    weight: totalWeight,
+    filaments: validRows,
+    hours: parseFloat(document.getElementById('cHours').value) || 0,
+    mins: parseFloat(document.getElementById('cMins').value) || 0,
+    labor: parseFloat(document.getElementById('cLabor').value) || 0,
+    extras: parseFloat(document.getElementById('cExtras').value) || 0,
+    pack: parseFloat(document.getElementById('cPack').value) || 0,
+    margin: parseFloat(document.getElementById('cMargin').value) || 35
+  };
+}
+
+function recalc() {
+  const item = getCalcItem();
+  document.getElementById('cMarginLabel').textContent = item.margin + '%';
+  document.getElementById('cTotalWeightLabel').textContent = `${Math.round(item.weight * 10) / 10} g`;
+  const c = computeCosts(item);
+  document.getElementById('outTotalCost').textContent = brl(c.total);
+
+  const psychPrice = document.getElementById('cPsychPrice').checked;
+  const couponPct = parseFloat(document.getElementById('cCouponPct').value) || 0;
+  const mlFreeShip = document.getElementById('cMlFreeShip').checked;
+
+  const parts = [
+    { label: 'Filamento(s) (+margem falha)', val: c.filCost, color: 'var(--chart-1)' },
+    { label: 'Energia CEMIG', val: c.energyCost, color: 'var(--chart-2)' },
+    { label: 'Depreciação + Manutenção', val: c.machineCost, color: 'var(--chart-3)' },
+    { label: 'Seu Tempo (Mão de Obra)', val: c.laborCost, color: 'var(--chart-4)' },
+    { label: 'Embalagem + Extras', val: c.packExtras, color: 'var(--chart-5)' }
+  ];
+
+  const svg = document.getElementById('costDonut');
+  const r = 64, cx = 88, cy = 88, circ = 2 * Math.PI * r;
+  let offset = 0;
+  const circles = parts.map((p) => {
+    const frac = c.total > 0 ? p.val / c.total : 0;
+    const len = frac * circ;
+    const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="transparent" stroke="${p.color}" stroke-width="22" stroke-dasharray="${len} ${circ - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})" />`;
+    offset += len;
+    return seg;
+  }).join('');
+  svg.innerHTML = `
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="transparent" stroke="var(--secondary)" stroke-width="22" />
+    ${circles}
+    <text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Custo</text>
+    <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--foreground)">${brl(c.total)}</text>
+  `;
+
+  document.getElementById('costBreakdownList').innerHTML = parts.map((p) => {
+    const share = c.total > 0 ? (p.val / c.total) * 100 : 0;
+    return `
+      <div class="flex items-center justify-between text-xs p-2 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full shrink-0" style="background:${p.color}"></span>
+          <span class="font-medium">${p.label}</span>
+        </div>
+        <div class="tabular-nums">
+          <span class="font-bold">${brl(p.val)}</span>
+          <span class="text-[var(--muted-foreground)] ml-1">(${share.toFixed(0)}%)</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('calcChannelsBody').innerHTML = state.config.channels.map((ch) => {
+    const res = computeChannelPrice(c.total, ch, item.margin, { psychPrice, couponPct, mlFreeShip });
+    const perHr = c.totalHours > 0 ? res.profit / c.totalHours : 0;
+    const roiUnits = res.profit > 0 ? Math.ceil(state.config.printerVal / res.profit) : '—';
+    const mlWarn = res.mlFreeShipApplied
+      ? ' <span class="text-[var(--warning)] font-semibold" title="Frete grátis ML aplicado">🚚 Frete ML</span>'
+      : (ch.id.startsWith('ml_') && res.price >= 79 ? ' <span class="text-[var(--warning)] font-semibold">⚠ ≥R$79</span>' : '');
+    return `
+      <tr>
+        <td class="py-2.5 pr-3 font-semibold">${escapeHtml(ch.name)}${mlWarn}</td>
+        <td class="py-2.5 px-3 text-right font-extrabold text-[var(--primary)]">${res.valid ? brl(res.price) : 'Inviável'}</td>
+        <td class="py-2.5 px-3 text-right text-[var(--muted-foreground)]">${res.valid ? brl(res.fees) : '—'}</td>
+        <td class="py-2.5 px-3 text-right font-bold text-[var(--success)]">${res.valid ? brl(res.profit) : '—'}</td>
+        <td class="py-2.5 px-3 text-right font-semibold">${res.valid ? res.margin.toFixed(1).replace('.', ',') + '%' : '—'}</td>
+        <td class="py-2.5 px-3 text-right">${res.valid ? brl(perHr) + '/h' : '—'}</td>
+        <td class="py-2.5 pl-3 text-right font-semibold">${roiUnits} un.</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Competitor Price Simulator (respecting coupon & ML free ship)
+  const manualPrice = parseFloat(document.getElementById('cManualPrice').value) || 0;
+  const mlShipCost = Number(state.config.mlFreeShipCost) || 19.90;
+  document.getElementById('manualSimGrid').innerHTML = state.config.channels.map((ch) => {
+    const isMlFree = ch.id.startsWith('ml_') && mlFreeShip && manualPrice >= 79;
+    const fixedFee = isMlFree ? mlShipCost : ch.fixed;
+    const fees = manualPrice * ((ch.comm + couponPct) / 100) + fixedFee;
+    const tax = manualPrice * (state.config.taxRate / 100);
+    const profit = manualPrice - fees - tax - c.total;
+    const m = manualPrice > 0 ? (profit / manualPrice) * 100 : 0;
+    const statusColor = profit <= 0 ? 'var(--error)' : (m < 20 ? 'var(--warning)' : 'var(--success)');
+    const badgeText = profit <= 0 ? 'Prejuízo' : (m < 20 ? 'Apertado' : 'Saudável');
+    return `
+      <div class="p-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] space-y-1.5">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs font-semibold truncate">${escapeHtml(ch.name)}</span>
+          <span class="text-xs font-bold shrink-0" style="color:${statusColor}">${badgeText}</span>
+        </div>
+        <div class="text-lg font-extrabold tabular-nums" style="color:${statusColor}">${brl(profit)}</div>
+        <div class="text-xs text-[var(--muted-foreground)] tabular-nums">Margem: <strong style="color:${statusColor}">${m.toFixed(1).replace('.', ',')}%</strong>${isMlFree ? ' • 🚚 ML' : ''}</div>
+      </div>
+    `;
+  }).join('');
+
+  // Full Plate / Wholesale Simulator (1, 2, 4, 6, 10 units)
+  const pixCh = state.config.channels.find((x) => x.id === 'pix') || state.config.channels[0];
+  const batches = [1, 2, 4, 6, 10];
+  const baseUnitPix = computeChannelPrice(c.total, pixCh, item.margin, { psychPrice }).price;
+  document.getElementById('batchSimBody').innerHTML = batches.map((qty) => {
+    // Batching on same plate dilutes setup labor (up to 65%) and packaging (up to 45%)
+    const laborFactor = qty === 1 ? 1 : (0.35 + 0.65 / qty);
+    const packFactor = qty === 1 ? 1 : (0.55 + 0.45 / qty);
+    const unitCost = c.filCost + c.energyCost + c.machineCost + (c.laborCost * laborFactor) + (item.extras || 0) + ((item.pack || 0) * packFactor);
+    const res = computeChannelPrice(unitCost, pixCh, item.margin, { psychPrice });
+    const discPct = baseUnitPix > 0 ? Math.max(0, ((baseUnitPix - res.price) / baseUnitPix) * 100) : 0;
+    return `
+      <tr>
+        <td class="py-2 pr-2 font-bold">${qty} ${qty === 1 ? 'un.' : 'un.'} ${discPct >= 2 ? `<span class="text-[10px] text-[var(--success)] font-semibold">(-${discPct.toFixed(0)}%)</span>` : ''}</td>
+        <td class="py-2 px-2 text-right text-[var(--muted-foreground)]">${brl(unitCost)}</td>
+        <td class="py-2 px-2 text-right font-extrabold text-[var(--primary)]">${brl(res.price)}</td>
+        <td class="py-2 px-2 text-right font-semibold">${brl(res.price * qty)}</td>
+        <td class="py-2 pl-2 text-right font-bold text-[var(--success)]">${brl(res.profit * qty)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// =========================================================================
+// KIT / COMBO BUILDER
+// =========================================================================
+function populateKitSelect() {
+  const sel = document.getElementById('kitProdSelect');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = state.catalog.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+  if (prev && state.catalog.some((p) => p.id === prev)) sel.value = prev;
+}
+
+function addKitItem() {
+  const id = document.getElementById('kitProdSelect').value;
+  if (!id) return;
+  const existing = kitItems.find((k) => k.prodId === id);
+  if (existing) existing.qty += 1;
+  else kitItems.push({ prodId: id, qty: 1 });
+  renderKitBuilder();
+}
+
+function removeKitItem(idx) {
+  kitItems.splice(idx, 1);
+  renderKitBuilder();
+}
+
+function renderKitBuilder() {
+  populateKitSelect();
+  const listEl = document.getElementById('kitItemsList');
+  const sumEl = document.getElementById('kitSummaryBox');
+  if (!listEl || !sumEl) return;
+
+  if (kitItems.length === 0) {
+    listEl.innerHTML = `<p class="text-xs text-[var(--muted-foreground)]">Inclua 2 ou mais peças acima para simular um combo.</p>`;
+    sumEl.innerHTML = `<span class="text-[var(--muted-foreground)]">Nenhum item no kit ainda.</span>`;
+    return;
+  }
+
+  const discPct = Math.min(50, Math.max(0, parseFloat(document.getElementById('kitDiscountPct').value) || 0));
+  const pixCh = state.config.channels.find((c) => c.id === 'pix') || state.config.channels[0];
+  const shopeeCh = state.config.channels.find((c) => c.id === 'shopee') || state.config.channels[0];
+
+  let totalCost = 0;
+  let sumPixNormal = 0;
+  let sumShopeeNormal = 0;
+
+  listEl.innerHTML = kitItems.map((k, idx) => {
+    const p = state.catalog.find((x) => x.id === k.prodId);
+    if (!p) return '';
+    const c = computeCosts(p);
+    // Shared packaging saves 1 pack per extra unit in kit
+    const kitUnitCost = c.total - (idx > 0 ? (p.pack || 0) * 0.6 : 0);
+    totalCost += kitUnitCost * k.qty;
+    sumPixNormal += computeChannelPrice(c.total, pixCh, p.margin).price * k.qty;
+    sumShopeeNormal += computeChannelPrice(c.total, shopeeCh, p.margin).price * k.qty;
+    return `
+      <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs">
+        <span class="truncate"><strong>${k.qty}x</strong> ${escapeHtml(p.name)}</span>
+        <button onclick="removeKitItem(${idx})" class="text-[var(--error)] font-bold cursor-pointer shrink-0">✕</button>
+      </div>
+    `;
+  }).join('');
+
+  const kitPix = sumPixNormal * (1 - discPct / 100);
+  const kitPixProfit = kitPix - (kitPix * state.config.taxRate / 100) - totalCost;
+  const kitShopee = sumShopeeNormal * (1 - discPct / 100);
+  const kitShopeeFees = kitShopee * (shopeeCh.comm / 100) + shopeeCh.fixed;
+  const kitShopeeProfit = kitShopee - kitShopeeFees - (kitShopee * state.config.taxRate / 100) - totalCost;
+
+  sumEl.innerHTML = `
+    <div class="flex justify-between"><span>Custo total do kit:</span><strong class="tabular-nums">${brl(totalCost)}</strong></div>
+    <div class="flex justify-between"><span>Kit no Pix (-${discPct}%):</span><strong class="tabular-nums text-[var(--primary)]">${brl(kitPix)} <span class="${kitPixProfit > 0 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">(lucro ${brl(kitPixProfit)})</span></strong></div>
+    <div class="flex justify-between"><span>Kit na Shopee (-${discPct}%):</span><strong class="tabular-nums">${brl(kitShopee)} <span class="${kitShopeeProfit > 0 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">(lucro ${brl(kitShopeeProfit)})</span></strong></div>
+  `;
+}
+
+// =========================================================================
+// EDIT PRODUCT FIX & SAVE TO CATALOG
+// =========================================================================
+function updateEditModeUI() {
+  const banner = document.getElementById('editModeBanner');
+  const saveBtn = document.getElementById('btnSaveCatalog');
+  if (editingProductId) {
+    const p = state.catalog.find((x) => x.id === editingProductId);
+    if (p) {
+      document.getElementById('editModeName').textContent = p.name;
+      banner.classList.remove('hidden');
+      saveBtn.textContent = '✓ Atualizar';
+      return;
+    }
+    editingProductId = null;
+  }
+  banner.classList.add('hidden');
+  saveBtn.textContent = '+ Salvar';
+}
+
+function cancelEditMode() {
+  editingProductId = null;
+  updateEditModeUI();
+}
+
+function loadToCalc(prodId) {
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p) return;
+  editingProductId = p.id;
+  document.getElementById('cName').value = p.name;
+  calcFilamentRows = getProductFilaments(p).map((x) => ({ ...x }));
+  renderCalcFilamentsUI();
+  document.getElementById('cHours').value = p.hours;
+  document.getElementById('cMins').value = p.mins;
+  document.getElementById('cLabor').value = p.labor;
+  document.getElementById('cExtras').value = p.extras;
+  document.getElementById('cPack').value = p.pack;
+  document.getElementById('cMargin').value = p.margin;
+  updateEditModeUI();
+  switchTab('calculadora');
+  toast(`Editando "${p.name}". Ao salvar, o item será atualizado.`);
+}
+
+function saveCalcToCatalog(forceNew) {
+  const item = getCalcItem();
+  if (editingProductId && !forceNew) {
+    const idx = state.catalog.findIndex((p) => p.id === editingProductId);
+    if (idx !== -1) {
+      state.catalog[idx] = { ...state.catalog[idx], ...item, id: editingProductId };
+      editingProductId = null;
+      updateEditModeUI();
+      persist();
+      renderAll();
+      toast(`"${item.name}" atualizado no catálogo!`);
+      return;
+    }
+  }
+  state.catalog.unshift({ id: 'p_' + Date.now(), ...item });
+  editingProductId = null;
+  updateEditModeUI();
+  persist();
+  renderAll();
+  toast(`"${item.name}" adicionado ao catálogo!`);
+}
+
+// =========================================================================
+// BAMBU STUDIO .GCODE / .3MF IMPORTER
+// =========================================================================
+function matchFilamentFromSlicer(typeStr, colorHex, fallbackIdx) {
+  const t = (typeStr || '').toUpperCase();
+  const byType = state.filaments.filter((f) => f.type.toUpperCase() === t);
+  const pool = byType.length > 0 ? byType : state.filaments;
+  if (colorHex && colorHex.startsWith('#') && colorHex.length >= 7) {
+    const target = [
+      parseInt(colorHex.slice(1, 3), 16),
+      parseInt(colorHex.slice(3, 5), 16),
+      parseInt(colorHex.slice(5, 7), 16)
+    ];
+    let best = pool[0];
+    let bestDist = Infinity;
+    for (const f of pool) {
+      const hex = f.color || '#000000';
+      const rgb = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+      const dist = Math.hypot(target[0] - rgb[0], target[1] - rgb[1], target[2] - rgb[2]);
+      if (dist < bestDist) { bestDist = dist; best = f; }
+    }
+    return best.id;
+  }
+  return (pool[fallbackIdx % pool.length] || state.filaments[0]).id;
+}
+
+async function processBambuFile(file) {
+  const statusEl = document.getElementById('gcodeStatusMsg');
+  statusEl.textContent = `Lendo "${file.name}"...`;
+  try {
+    const parsed = await window.parseBambuFile(file);
+    if (parsed.name) document.getElementById('cName').value = parsed.name;
+    document.getElementById('cHours').value = parsed.hours;
+    document.getElementById('cMins').value = parsed.mins;
+
+    if (parsed.filaments && parsed.filaments.length > 0) {
+      calcFilamentRows = parsed.filaments.slice(0, 4).map((f, idx) => ({
+        filId: matchFilamentFromSlicer(f.type, f.color, idx),
+        weight: Math.max(1, Math.round(f.weight))
+      }));
+    } else if (parsed.totalWeight > 0) {
+      calcFilamentRows = [{ filId: state.filaments[0].id, weight: Math.round(parsed.totalWeight) }];
+    }
+
+    renderCalcFilamentsUI();
+    recalc();
+    const changesTxt = parsed.filamentChanges > 0 ? ` • ${parsed.filamentChanges} trocas AMS` : '';
+    statusEl.textContent = `✓ Importado: ${parsed.totalWeight}g • ${parsed.hours}h${String(parsed.mins).padStart(2, '0')} (${calcFilamentRows.length} ${calcFilamentRows.length === 1 ? 'cor' : 'cores'})${changesTxt}`;
+    toast('Dados do Bambu Studio preenchidos automaticamente!');
+  } catch (err) {
+    statusEl.textContent = `⚠ ${err.message || 'Não foi possível ler o arquivo.'}`;
+    toast(err.message || 'Erro ao importar arquivo.');
+  }
+}
+
+function handleBambuFileInput(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (file) processBambuFile(file);
+  ev.target.value = '';
+}
+
+function initGcodeDropZone() {
+  const dz = document.getElementById('gcodeDropZone');
+  if (!dz) return;
+  ['dragenter', 'dragover'].forEach((evt) => {
+    dz.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dz.classList.add('drop-active');
+    });
+  });
+  ['dragleave', 'drop'].forEach((evt) => {
+    dz.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dz.classList.remove('drop-active');
+    });
+  });
+  dz.addEventListener('drop', (e) => {
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) processBambuFile(file);
+  });
+}
+
+// =========================================================================
+// WHATSAPP QUOTES, VITRINE SHARING & CARE CARDS
+// =========================================================================
+function copyTextToClipboard(text, successMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(successMsg)).catch(() => {
+      prompt('Copie o texto abaixo:', text);
+    });
+  } else {
+    prompt('Copie o texto abaixo:', text);
+  }
+}
+
+function formatQuoteMessage(item) {
+  const c = computeCosts(item);
+  const pixCh = state.config.channels.find((x) => x.id === 'pix') || state.config.channels[0];
+  const cardCh = state.config.channels.find((x) => x.id === 'card') || state.config.channels[1] || pixCh;
+  const psych = document.getElementById('cPsychPrice') && document.getElementById('cPsychPrice').checked;
+  const pPix = computeChannelPrice(c.total, pixCh, item.margin, { psychPrice: psych }).price;
+  const pCard = computeChannelPrice(c.total, cardCh, item.margin, { psychPrice: psych }).price;
+  const fils = getProductFilaments(item).map((x) => getFilament(x.filId).name).join(' + ');
+
+  return [
+    `✨ *Orçamento — Meu Mundo 3D*`,
+    ``,
+    `📦 *Peça:* ${item.name}`,
+    `🎨 *Material/Cor:* ${fils}`,
+    `💰 *Valor no Pix:* ${brl(pPix)}`,
+    `💳 *No Cartão:* ${brl(pCard)}`,
+    `⏱️ *Produção sob encomenda:* 1 a 2 dias úteis`,
+    ``,
+    `Qualquer dúvida ou se quiser outra cor, é só me chamar! 🚀`
+  ].join('\n');
+}
+
+function copyCalcWhatsAppQuote() {
+  copyTextToClipboard(formatQuoteMessage(getCalcItem()), 'Orçamento copiado! Cole no WhatsApp.');
+}
+
+function copyProductWhatsAppQuote(prodId) {
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p) return;
+  copyTextToClipboard(formatQuoteMessage(p), 'Orçamento da peça copiado pro WhatsApp!');
+}
+
+window._buildVitrinePayload = function (compactForHash) {
+  const pixCh = state.config.channels.find((c) => c.id === 'pix') || state.config.channels[0];
+  const cardCh = state.config.channels.find((c) => c.id === 'card') || state.config.channels[1] || pixCh;
+  return {
+    whatsapp: state.config.whatsapp || '',
+    instagram: state.config.instagram || '@meumundo3d',
+    colors: state.filaments
+      .filter((f) => (f.leftGrams || 0) >= 50)
+      .map((f) => ({ name: f.name, type: f.type, color: f.color })),
+    products: state.catalog.map((p) => {
+      const c = computeCosts(p);
+      const primary = getFilament(getProductFilaments(p)[0].filId);
+      const entry = {
+        id: p.id,
+        name: p.name,
+        type: primary.type,
+        color: primary.color,
+        pixPrice: Math.round(computeChannelPrice(c.total, pixCh, p.margin).price * 100) / 100,
+        cardPrice: Math.round(computeChannelPrice(c.total, cardCh, p.margin).price * 100) / 100
+      };
+      if (!compactForHash && customImages[p.id]) {
+        entry.image = customImages[p.id];
+      }
+      return entry;
+    })
+  };
+};
+
+function shareVitrineLink() {
+  const origin = window.location.origin;
+  const compact = window._buildVitrinePayload(true);
+  const bytes = new TextEncoder().encode(JSON.stringify(compact));
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  const b64url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const uidPart = window._currentUid ? `?u=${encodeURIComponent(window._currentUid)}` : '';
+  const url = `${origin}/vitrine${uidPart}#d=${b64url}`;
+  copyTextToClipboard(url, 'Link da Vitrine Pública copiado! Envie aos seus clientes.');
+}
+
+function openCareCardModal() {
+  document.getElementById('careCardModal').classList.remove('hidden');
+}
+function closeCareCardModal() {
+  document.getElementById('careCardModal').classList.add('hidden');
+}
+
+function generateCareCardPdf() {
+  const material = document.getElementById('ccMaterial').value;
+  const layout = document.getElementById('ccLayout').value;
+  const qrTarget = document.getElementById('ccQrTarget').value;
+  const customNote = document.getElementById('ccNote').value.trim();
+
+  const waDigits = String(state.config.whatsapp || '').replace(/\D/g, '');
+  const fullWa = waDigits ? (waDigits.startsWith('55') ? waDigits : '55' + waDigits) : '';
+  const ig = (state.config.instagram || '@meumundo3d').replace(/^@/, '');
+
+  let qrUrl = `${window.location.origin}/vitrine`;
+  if (qrTarget === 'whatsapp' && fullWa) qrUrl = `https://wa.me/${fullWa}`;
+  else if (qrTarget === 'instagram') qrUrl = `https://instagram.com/${ig}`;
+
+  window.openCareCardPrint({
+    material,
+    layout,
+    qrUrl,
+    handleText: '@' + ig,
+    whatsappDisplay: waDigits ? `WhatsApp: ${state.config.whatsapp}` : '',
+    customNote
+  });
+  closeCareCardModal();
+}
+
+// =========================================================================
+// TAB 3: CATÁLOGO & VENDAS (SEARCH, FILTER, SORT, CSV EXPORT)
+// =========================================================================
+function renderCatalogAndSales() {
+  const pixCh = state.config.channels.find((c) => c.id === 'pix') || state.config.channels[0];
+  const shopeeCh = state.config.channels.find((c) => c.id === 'shopee') || state.config.channels[0];
+  const mlCh = state.config.channels.find((c) => c.id === 'ml_classic') || state.config.channels[0];
+
+  // Dynamic Catalog Header Count
+  document.getElementById('catalogHeaderTitle').textContent = `Meu Catálogo Visual (${state.catalog.length} ${state.catalog.length === 1 ? 'Produto' : 'Produtos'})`;
+
+  // Populate Material Filter
+  const matSel = document.getElementById('catMatFilter');
+  const prevMat = matSel.value;
+  const mats = Array.from(new Set(state.filaments.map((f) => f.type)));
+  matSel.innerHTML = `<option value="ALL">Todos os materiais</option>` + mats.map((m) => `<option value="${m}">${m}</option>`).join('');
+  if (prevMat && (prevMat === 'ALL' || mats.includes(prevMat))) matSel.value = prevMat;
+
+  const q = (document.getElementById('catSearch').value || '').trim().toLowerCase();
+  const matFilter = matSel.value;
+  const sortMode = document.getElementById('catSort').value;
+
+  let enriched = state.catalog.map((p) => {
+    const fils = getProductFilaments(p);
+    const primary = getFilament(fils[0].filId);
+    const c = computeCosts(p);
+    const pPix = computeChannelPrice(c.total, pixCh, p.margin);
+    const pShopee = computeChannelPrice(c.total, shopeeCh, p.margin);
+    const pMl = computeChannelPrice(c.total, mlCh, p.margin);
+    const profitHr = c.totalHours > 0 ? pShopee.profit / c.totalHours : 0;
+    return { p, fils, primary, c, pPix, pShopee, pMl, profitHr };
+  });
+
+  if (q) {
+    enriched = enriched.filter((x) => x.p.name.toLowerCase().includes(q));
+  }
+  if (matFilter !== 'ALL') {
+    enriched = enriched.filter((x) => x.fils.some((f) => getFilament(f.filId).type === matFilter));
+  }
+
+  if (sortMode === 'profit_hr') enriched.sort((a, b) => b.profitHr - a.profitHr);
+  else if (sortMode === 'cost_asc') enriched.sort((a, b) => a.c.total - b.c.total);
+  else if (sortMode === 'pix_asc') enriched.sort((a, b) => a.pPix.price - b.pPix.price);
+  else if (sortMode === 'name_asc') enriched.sort((a, b) => a.p.name.localeCompare(b.p.name, 'pt-BR'));
+
+  const grid = document.getElementById('catalogGrid');
+  if (enriched.length === 0) {
+    grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-[var(--muted-foreground)]">Nenhum produto encontrado com esses filtros.</div>`;
+  } else {
+    grid.innerHTML = enriched.map(({ p, fils, primary, c, pPix, pShopee, pMl, profitHr }) => {
+      const imgSrc = getProductImage(p);
+      const colorDots = fils.map((f) => `<span class="w-2.5 h-2.5 rounded-full border border-white/60" style="background:${getFilament(f.filId).color}"></span>`).join('');
+      const amsTag = fils.length > 1 ? ` • ${fils.length} cores AMS` : '';
+      return `
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--background)] overflow-hidden flex flex-col transition-shadow hover:shadow-md">
+          <div class="relative aspect-square bg-[var(--secondary)] overflow-hidden group">
+            ${imgSrc
+              ? `<img src="${imgSrc}" alt="${escapeHtml(p.name)}" onclick="openPhotoModal('${p.id}')" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-105" />`
+              : `<div class="w-full h-full flex flex-col items-center justify-center text-xs text-[var(--muted-foreground)] gap-1"><span>Sem foto</span></div>`
+            }
+            <label class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-black/65 text-white hover:bg-black/80 cursor-pointer">
+              Trocar foto
+              <input type="file" accept="image/*" onchange="uploadProductPhoto('${p.id}', event)" class="hidden" />
+            </label>
+            <span class="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-black/65 text-white">
+              <span class="inline-flex items-center gap-0.5">${colorDots}</span>
+              ${primary.type} • ${Math.round(c.totalWeight)}g • ${p.hours}h${String(p.mins).padStart(2, '0')}${amsTag}
+            </span>
+          </div>
+
+          <div class="p-3.5 flex-1 flex flex-col justify-between space-y-3">
+            <div>
+              <h3 class="text-xs sm:text-sm font-bold leading-snug">${escapeHtml(p.name)}</h3>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums flex justify-between">
+                <span>Custo: <strong>${brl(c.total)}</strong></span>
+                <span class="text-[var(--success)] font-semibold">${brl(profitHr)}/h</span>
+              </p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 text-center tabular-nums">
+              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Pix</div>
+                <div class="text-xs font-extrabold text-[var(--success)]">${brl(pPix.price)}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Shopee</div>
+                <div class="text-xs font-extrabold text-[var(--primary)]">${brl(pShopee.price)}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
+                <div class="text-[11px] text-[var(--muted-foreground)]">ML</div>
+                <div class="text-xs font-extrabold">${brl(pMl.price)}</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 pt-1">
+              <button onclick="openSaleModal('${p.id}')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Vender</button>
+              <button onclick="copyProductWhatsAppQuote('${p.id}')" title="Copiar orçamento WhatsApp" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
+              <button onclick="loadToCalc('${p.id}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] hover:opacity-90 cursor-pointer">Editar</button>
+              <button onclick="deleteProduct('${p.id}')" class="px-2 py-2 rounded-xl text-xs text-[var(--error)] hover:bg-[var(--secondary)] cursor-pointer" title="Excluir">✕</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // Sales Channel Filter
+  const chFilterEl = document.getElementById('salesChannelFilter');
+  const prevCh = chFilterEl.value;
+  chFilterEl.innerHTML = `<option value="ALL">Todos os canais</option>` + state.config.channels.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  if (prevCh) chFilterEl.value = prevCh;
+
+  const filteredSales = chFilterEl.value === 'ALL'
+    ? state.sales
+    : state.sales.filter((s) => s.channelId === chFilterEl.value);
+
+  document.getElementById('salesCountBadge').textContent = `${filteredSales.length} ${filteredSales.length === 1 ? 'venda' : 'vendas'}`;
+  const salesBody = document.getElementById('salesBody');
+  if (filteredSales.length === 0) {
+    salesBody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-[var(--muted-foreground)]">Nenhuma venda encontrada. Clique em <strong>Vender</strong> em qualquer produto acima para registrar!</td></tr>`;
+  } else {
+    salesBody.innerHTML = filteredSales.map((s) => `
+      <tr>
+        <td class="py-2.5 pr-3 text-[var(--muted-foreground)]">${escapeHtml(s.date)}</td>
+        <td class="py-2.5 px-2 font-semibold">${escapeHtml(s.prodName)}</td>
+        <td class="py-2.5 px-2">${escapeHtml(s.channelName)}</td>
+        <td class="py-2.5 px-2 text-right">${s.qty}</td>
+        <td class="py-2.5 px-2 text-right font-semibold">${brl(s.totalRev)}</td>
+        <td class="py-2.5 px-2 text-right font-bold text-[var(--success)]">${brl(s.profit)}</td>
+        <td class="py-2.5 pl-2 text-right">
+          <button onclick="deleteSale('${s.id}')" class="text-xs text-[var(--error)] hover:underline cursor-pointer">Estornar</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+}
+
+function exportSalesCSV() {
+  if (state.sales.length === 0) {
+    toast('Não há vendas para exportar ainda.');
+    return;
+  }
+  const header = ['Data', 'Produto', 'Canal', 'Quantidade', 'Total Venda (R$)', 'Lucro Liquido (R$)', 'Filamento Usado (g)'];
+  const rows = state.sales.map((s) => [
+    s.date,
+    `"${String(s.prodName || '').replace(/"/g, '""')}"`,
+    `"${String(s.channelName || '').replace(/"/g, '""')}"`,
+    s.qty,
+    (s.totalRev || 0).toFixed(2).replace('.', ','),
+    (s.profit || 0).toFixed(2).replace('.', ','),
+    Math.round(s.gramsUsed || 0)
+  ]);
+  const csv = '\uFEFF' + [header.join(';'), ...rows.map((r) => r.join(';'))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `vendas-meu-mundo-3d-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Planilha CSV exportada!');
+}
+
+function openPhotoModal(prodId) {
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p) return;
+  const src = getProductImage(p);
+  if (!src) return;
+  const fils = getProductFilaments(p).map((f) => `${getFilament(f.filId).name} (${f.weight}g)`).join(' + ');
+  document.getElementById('pmImg').src = src;
+  document.getElementById('pmTitle').textContent = p.name;
+  document.getElementById('pmSub').textContent = `${fils} • ${p.hours}h${String(p.mins).padStart(2, '0')}`;
+  document.getElementById('photoModal').classList.remove('hidden');
+}
+function closePhotoModal() { document.getElementById('photoModal').classList.add('hidden'); }
+
+function uploadProductPhoto(prodId, ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxDim = 360;
+      let w = img.width, h = img.height;
+      if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+      else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+      customImages[prodId] = dataUrl;
+      saveCustomImages();
+      if (window._saveProductImageToCloud) window._saveProductImageToCloud(prodId, dataUrl);
+      renderCatalogAndSales();
+      toast('Foto atualizada e salva separadamente na nuvem!');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function deleteProduct(prodId) {
+  if (!confirm('Remover este produto do catálogo?')) return;
+  state.catalog = state.catalog.filter((p) => p.id !== prodId);
+  if (editingProductId === prodId) cancelEditMode();
+  persist();
+  renderAll();
+  toast('Produto removido.');
+}
+
+// =========================================================================
+// SALES REGISTRATION & MULTI-COLOR STOCK DEDUCTION
+// =========================================================================
+function recordSaleFromProduct(p, ch, qty, unitPrice) {
+  const c = computeCosts(p);
+  const isMlFree = ch.id.startsWith('ml_') && unitPrice >= 79;
+  const fixedFee = isMlFree ? (Number(state.config.mlFreeShipCost) || 19.90) : ch.fixed;
+  const fees = unitPrice * (ch.comm / 100) + fixedFee;
+  const tax = unitPrice * (state.config.taxRate / 100);
+  const profit = (unitPrice - fees - tax - c.total) * qty;
+
+  const filsUsed = getProductFilaments(p).map((f) => ({
+    filId: f.filId,
+    grams: f.weight * qty
+  }));
+  let totalGrams = 0;
+  for (const u of filsUsed) {
+    const fil = getFilament(u.filId);
+    if (fil) fil.leftGrams = Math.max(0, fil.leftGrams - u.grams);
+    totalGrams += u.grams;
+  }
+
+  state.sales.unshift({
+    id: 's_' + Date.now(),
+    ts: Date.now(),
+    date: new Date().toLocaleDateString('pt-BR'),
+    prodName: p.name,
+    filId: filsUsed[0].filId,
+    filamentsUsed: filsUsed,
+    gramsUsed: totalGrams,
+    printHours: c.totalHours * qty,
+    channelId: ch.id,
+    channelName: ch.name,
+    qty,
+    totalRev: unitPrice * qty,
+    profit
+  });
+}
+
+function openSaleModal(prodId) {
+  activeSaleProductId = prodId;
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p) return;
+  document.getElementById('mProdName').textContent = p.name;
+  const sel = document.getElementById('mChannel');
+  sel.innerHTML = state.config.channels.map((ch) => `<option value="${ch.id}">${escapeHtml(ch.name)}</option>`).join('');
+  sel.value = 'shopee';
+  document.getElementById('mQty').value = 1;
+  updateModalSuggested();
+  document.getElementById('saleModal').classList.remove('hidden');
+}
+function closeSaleModal() { document.getElementById('saleModal').classList.add('hidden'); }
+
+function updateModalSuggested() {
+  const p = state.catalog.find((x) => x.id === activeSaleProductId);
+  const ch = state.config.channels.find((c) => c.id === document.getElementById('mChannel').value);
+  const c = computeCosts(p);
+  const res = computeChannelPrice(c.total, ch, p.margin);
+  document.getElementById('mPrice').value = res.price.toFixed(2);
+  updateModalPreview();
+}
+
+function updateModalPreview() {
+  const p = state.catalog.find((x) => x.id === activeSaleProductId);
+  const ch = state.config.channels.find((c) => c.id === document.getElementById('mChannel').value);
+  const qty = Math.max(1, parseInt(document.getElementById('mQty').value, 10) || 1);
+  const unitPrice = parseFloat(document.getElementById('mPrice').value) || 0;
+  const c = computeCosts(p);
+  const fees = unitPrice * (ch.comm / 100) + ch.fixed;
+  const tax = unitPrice * (state.config.taxRate / 100);
+  const unitProfit = unitPrice - fees - tax - c.total;
+  document.getElementById('mTotalVal').textContent = brl(unitPrice * qty);
+  document.getElementById('mProfitVal').textContent = brl(unitProfit * qty);
+  const deductTxt = getProductFilaments(p)
+    .map((f) => `${Math.round(f.weight * qty)}g ${getFilament(f.filId).name.split(' ')[1] || getFilament(f.filId).type}`)
+    .join(' + ');
+  document.getElementById('mStockDeduct').textContent = deductTxt;
+}
+
+function confirmSale() {
+  const p = state.catalog.find((x) => x.id === activeSaleProductId);
+  const ch = state.config.channels.find((c) => c.id === document.getElementById('mChannel').value);
+  const qty = Math.max(1, parseInt(document.getElementById('mQty').value, 10) || 1);
+  const unitPrice = parseFloat(document.getElementById('mPrice').value) || 0;
+  recordSaleFromProduct(p, ch, qty, unitPrice);
+  persist();
+  closeSaleModal();
+  renderAll();
+  toast('Venda registrada, estoque e horímetro atualizados!');
+}
+
+function deleteSale(saleId) {
+  const sale = state.sales.find((s) => s.id === saleId);
+  if (!sale) return;
+  if (Array.isArray(sale.filamentsUsed) && sale.filamentsUsed.length > 0) {
+    for (const u of sale.filamentsUsed) {
+      const fil = state.filaments.find((f) => f.id === u.filId);
+      if (fil) fil.leftGrams = Math.min(fil.totalGrams, fil.leftGrams + u.grams);
+    }
+  } else {
+    const fil = state.filaments.find((f) => f.id === sale.filId);
+    if (fil) fil.leftGrams = Math.min(fil.totalGrams, fil.leftGrams + (sale.gramsUsed || 0));
+  }
+  state.sales = state.sales.filter((s) => s.id !== saleId);
+  persist();
+  renderAll();
+  toast('Venda estornada e filamento devolvido ao estoque.');
+}
+
+// =========================================================================
+// TAB 4: FILA DE PRODUÇÃO / PEDIDOS (KANBAN)
+// =========================================================================
+const ORDER_STAGES = [
+  { id: 'afazer', label: 'A Fazer', color: 'var(--muted-foreground)', next: 'imprimindo', nextLabel: '▶ Imprimir' },
+  { id: 'imprimindo', label: 'Imprimindo', color: 'var(--chart-1)', next: 'embalando', nextLabel: '📦 Embalar' },
+  { id: 'embalando', label: 'Embalando', color: 'var(--warning)', next: 'enviado', nextLabel: '✓ Enviar & Vender' },
+  { id: 'enviado', label: 'Enviado', color: 'var(--success)', next: null, nextLabel: '' }
+];
+
+function openOrderModal() {
+  const prodSel = document.getElementById('oProduct');
+  prodSel.innerHTML = state.catalog.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+  const chSel = document.getElementById('oChannel');
+  chSel.innerHTML = state.config.channels.map((ch) => `<option value="${ch.id}">${escapeHtml(ch.name)}</option>`).join('');
+  chSel.value = 'pix';
+  document.getElementById('oClient').value = '';
+  document.getElementById('oWhatsapp').value = '';
+  document.getElementById('oQty').value = 1;
+  document.getElementById('oNotes').value = '';
+  const d = new Date(Date.now() + 2 * 86400 * 1000);
+  document.getElementById('oDeadline').value = d.toISOString().slice(0, 10);
+  updateOrderSuggestedPrice();
+  document.getElementById('orderModal').classList.remove('hidden');
+}
+function closeOrderModal() { document.getElementById('orderModal').classList.add('hidden'); }
+
+function updateOrderSuggestedPrice() {
+  const p = state.catalog.find((x) => x.id === document.getElementById('oProduct').value);
+  const ch = state.config.channels.find((c) => c.id === document.getElementById('oChannel').value);
+  if (!p || !ch) return;
+  const c = computeCosts(p);
+  const res = computeChannelPrice(c.total, ch, p.margin);
+  document.getElementById('oPrice').value = res.price.toFixed(2);
+}
+
+function confirmAddOrder() {
+  const client = document.getElementById('oClient').value.trim() || 'Cliente sem nome';
+  const whatsapp = document.getElementById('oWhatsapp').value.trim();
+  const prodId = document.getElementById('oProduct').value;
+  const p = state.catalog.find((x) => x.id === prodId);
+  const channelId = document.getElementById('oChannel').value;
+  const ch = state.config.channels.find((c) => c.id === channelId);
+  const qty = Math.max(1, parseInt(document.getElementById('oQty').value, 10) || 1);
+  const unitPrice = parseFloat(document.getElementById('oPrice').value) || 0;
+  const deadline = document.getElementById('oDeadline').value;
+  const notes = document.getElementById('oNotes').value.trim();
+
+  if (!p || !ch) return;
+  state.orders.unshift({
+    id: 'o_' + Date.now(),
+    status: 'afazer',
+    client,
+    whatsapp,
+    prodId: p.id,
+    prodName: p.name,
+    channelId: ch.id,
+    channelName: ch.name,
+    qty,
+    unitPrice,
+    deadline,
+    notes,
+    saleRecorded: false,
+    createdAt: Date.now()
+  });
+  persist();
+  closeOrderModal();
+  renderAll();
+  toast('Pedido adicionado à fila de produção!');
+}
+
+function advanceOrderStatus(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return;
+  const stage = ORDER_STAGES.find((s) => s.id === order.status);
+  if (!stage || !stage.next) return;
+
+  order.status = stage.next;
+
+  if (order.status === 'enviado' && !order.saleRecorded) {
+    const p = state.catalog.find((x) => x.id === order.prodId);
+    const ch = state.config.channels.find((c) => c.id === order.channelId) || state.config.channels[0];
+    if (p && ch) {
+      recordSaleFromProduct(p, ch, order.qty, order.unitPrice);
+      order.saleRecorded = true;
+      toast('Pedido concluído! Venda lançada e estoque atualizado.');
+    }
+  } else {
+    toast(`Pedido movido para "${ORDER_STAGES.find((s) => s.id === order.status).label}".`);
+  }
+  persist();
+  renderAll();
+}
+
+function deleteOrder(orderId) {
+  state.orders = state.orders.filter((o) => o.id !== orderId);
+  persist();
+  renderAll();
+  toast('Pedido removido da fila.');
+}
+
+function renderProductionBoard() {
+  const board = document.getElementById('kanbanBoard');
+  if (!board) return;
+
+  board.innerHTML = ORDER_STAGES.map((st) => {
+    const items = state.orders.filter((o) => o.status === st.id);
+    return `
+      <div class="friendly-card p-3.5 space-y-3 flex flex-col">
+        <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${st.color}"></span>
+            <h3 class="text-xs font-extrabold uppercase tracking-wide">${st.label}</h3>
+          </div>
+          <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)] tabular-nums">${items.length}</span>
+        </div>
+        <div class="space-y-2.5 flex-1">
+          ${items.length === 0
+            ? `<p class="text-xs text-[var(--muted-foreground)] text-center py-6">Nenhum pedido aqui</p>`
+            : items.map((o) => {
+                const waDigits = String(o.whatsapp || '').replace(/\D/g, '');
+                const waLink = waDigits ? `https://wa.me/${waDigits.startsWith('55') ? waDigits : '55' + waDigits}` : '';
+                return `
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
+                    <div class="flex items-start justify-between gap-2">
+                      <div>
+                        <div class="font-bold text-[var(--foreground)]">${escapeHtml(o.client)}</div>
+                        <div class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(o.channelName)} • ${o.qty}x</div>
+                      </div>
+                      <button onclick="deleteOrder('${o.id}')" class="text-[var(--error)] hover:opacity-80 cursor-pointer" title="Excluir pedido">✕</button>
+                    </div>
+                    <div class="font-semibold text-[var(--primary)] leading-snug">${escapeHtml(o.prodName)}</div>
+                    ${o.notes ? `<div class="text-[11px] text-[var(--muted-foreground)] bg-[var(--card)] px-2 py-1 rounded-lg border border-[var(--border)]">🎨 ${escapeHtml(o.notes)}</div>` : ''}
+                    <div class="flex items-center justify-between text-[11px] tabular-nums text-[var(--muted-foreground)]">
+                      <span>Total: <strong class="text-[var(--foreground)]">${brl(o.unitPrice * o.qty)}</strong></span>
+                      ${o.deadline ? `<span>📅 ${o.deadline.split('-').reverse().join('/')}</span>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5 pt-1">
+                      ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">✓ Venda lançada</span>`}
+                      ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white">💬</a>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')
+          }
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// =========================================================================
+// TAB 5: ESTOQUE (PERDA/CONSUMO), DESPESAS & CONFIGURAÇÕES
+// =========================================================================
+function renderConfigView() {
+  document.getElementById('filamentsHeaderTitle').textContent = `Estoque de Filamentos (${state.filaments.length} ${state.filaments.length === 1 ? 'Rolo' : 'Rolos'})`;
+
+  document.getElementById('filamentsGrid').innerHTML = state.filaments.map((f) => {
+    const ratio = Math.max(0, Math.min(100, (f.leftGrams / f.totalGrams) * 100));
+    const low = f.leftGrams < 200;
+    return `
+      <div class="p-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-4 h-4 rounded-full border border-[var(--border)] shrink-0" style="background:${f.color}"></span>
+            <div class="min-w-0">
+              <div class="text-xs font-bold truncate">${escapeHtml(f.name)}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${f.type} • ${f.watts}W</div>
+            </div>
+          </div>
+          ${state.filaments.length > 1 ? `<button onclick="deleteFilament('${f.id}')" class="text-xs text-[var(--error)] cursor-pointer">✕</button>` : ''}
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs tabular-nums">
+            <span class="text-[var(--muted-foreground)]">Restante</span>
+            <span class="font-bold ${low ? 'text-[var(--error)]' : ''}">${Math.round(f.leftGrams)} g</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
+            <div class="h-full rounded-full" style="width:${ratio}%; background-color:${low ? 'var(--error)' : 'var(--primary)'};"></div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-1.5 pt-1 flex-wrap">
+          <div class="flex items-center gap-1">
+            <span class="text-[11px] text-[var(--muted-foreground)]">R$/kg:</span>
+            <input type="number" step="0.10" value="${f.priceKg.toFixed(2)}" onchange="updateFilPrice('${f.id}', this.value)" class="w-18 px-1.5 py-1 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] tabular-nums" />
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="openConsumeModal('${f.id}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-[var(--warning)]/15 text-[var(--warning)] hover:opacity-90 cursor-pointer">- Perda</button>
+            <button onclick="restockFil('${f.id}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">+1 kg</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Recent Consumption / Loss Log
+  const logBox = document.getElementById('consumptionLogBox');
+  const logList = document.getElementById('consumptionLogList');
+  if (state.consumptionLog.length > 0) {
+    logBox.classList.remove('hidden');
+    logList.innerHTML = state.consumptionLog.slice(0, 5).map((item) => `
+      <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
+        <span>${escapeHtml(item.date)} • <strong>${escapeHtml(item.filName)}</strong> — ${escapeHtml(item.reason)}</span>
+        <span class="font-bold text-[var(--warning)] tabular-nums">-${Math.round(item.grams)} g</span>
+      </div>
+    `).join('');
+  } else {
+    logBox.classList.add('hidden');
+  }
+
+  // Expenses Table
+  const totalExp = state.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  document.getElementById('totalExpensesBadge').textContent = `Total: ${brl(totalExp)}`;
+  const expBody = document.getElementById('expensesBody');
+  if (state.expenses.length === 0) {
+    expBody.innerHTML = `<tr><td colspan="5" class="py-5 text-center text-[var(--muted-foreground)]">Nenhuma despesa registrada. Clique em <strong>+ Lançar Despesa</strong> ao comprar filamentos ou embalagens.</td></tr>`;
+  } else {
+    expBody.innerHTML = state.expenses.map((e) => `
+      <tr>
+        <td class="py-2 pr-2 text-[var(--muted-foreground)]">${escapeHtml(e.date)}</td>
+        <td class="py-2 px-2"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--secondary)] text-[var(--primary)]">${escapeHtml(e.category)}</span></td>
+        <td class="py-2 px-2 font-medium">${escapeHtml(e.desc)}</td>
+        <td class="py-2 px-2 text-right font-bold text-[var(--error)]">-${brl(e.amount)}</td>
+        <td class="py-2 pl-2 text-right"><button onclick="deleteExpense('${e.id}')" class="text-[var(--error)] hover:underline cursor-pointer">Excluir</button></td>
+      </tr>
+    `).join('');
+  }
+
+  // Config inputs
+  document.getElementById('cfgPrinterVal').value = state.config.printerVal;
+  document.getElementById('cfgPrinterLife').value = state.config.printerLife;
+  document.getElementById('cfgKwhQty').value = state.config.kwhQty;
+  document.getElementById('cfgKwhTotal').value = state.config.kwhTotal;
+  document.getElementById('cfgMaint').value = state.config.maintPerHour;
+  document.getElementById('cfgLaborRate').value = state.config.laborRate;
+  document.getElementById('cfgFailRate').value = state.config.failRate;
+  document.getElementById('cfgTaxRate').value = state.config.taxRate;
+  document.getElementById('cfgMonthlyGoal').value = state.config.monthlyGoal;
+  document.getElementById('cfgMlFreeShipCost').value = state.config.mlFreeShipCost;
+  document.getElementById('cfgWhatsapp').value = state.config.whatsapp || '';
+  document.getElementById('cfgInstagram').value = state.config.instagram || '@meumundo3d';
+  document.getElementById('cfgBaseHours').value = state.config.basePrinterHours || 0;
+
+  document.getElementById('cfgKwhCalc').textContent = brl(getKwhRate());
+  document.getElementById('cfgDepCalc').textContent = brl(getDepRate()) + '/h';
+
+  document.getElementById('channelsConfigList').innerHTML = state.config.channels.map((ch, idx) => `
+    <div class="grid grid-cols-12 gap-2 items-center text-xs">
+      <div class="col-span-6 font-medium truncate">${escapeHtml(ch.name)}</div>
+      <div class="col-span-3 flex items-center gap-1">
+        <input type="number" step="0.1" value="${ch.comm}" onchange="updateChannel(${idx}, 'comm', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] tabular-nums text-right" />
+        <span class="text-[var(--muted-foreground)]">%</span>
+      </div>
+      <div class="col-span-3 flex items-center gap-1">
+        <span class="text-[var(--muted-foreground)]">R$</span>
+        <input type="number" step="0.50" value="${ch.fixed.toFixed(2)}" onchange="updateChannel(${idx}, 'fixed', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] tabular-nums text-right" />
+      </div>
+    </div>
+  `).join('');
+}
+
+function saveConfig() {
+  state.config.printerVal = parseFloat(document.getElementById('cfgPrinterVal').value) || 3277.49;
+  state.config.printerLife = parseFloat(document.getElementById('cfgPrinterLife').value) || 3000;
+  state.config.kwhQty = parseFloat(document.getElementById('cfgKwhQty').value) || 242;
+  state.config.kwhTotal = parseFloat(document.getElementById('cfgKwhTotal').value) || 285.53;
+  state.config.maintPerHour = parseFloat(document.getElementById('cfgMaint').value) || 0.25;
+  state.config.laborRate = parseFloat(document.getElementById('cfgLaborRate').value) || 25;
+  state.config.failRate = parseFloat(document.getElementById('cfgFailRate').value) || 10;
+  state.config.taxRate = parseFloat(document.getElementById('cfgTaxRate').value) || 0;
+  state.config.monthlyGoal = parseFloat(document.getElementById('cfgMonthlyGoal').value) || 1500;
+  state.config.mlFreeShipCost = parseFloat(document.getElementById('cfgMlFreeShipCost').value) || 19.90;
+  state.config.whatsapp = document.getElementById('cfgWhatsapp').value.trim();
+  state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@meumundo3d';
+  state.config.basePrinterHours = parseFloat(document.getElementById('cfgBaseHours').value) || 0;
+  persist();
+  renderAll();
+  toast('Configurações salvas!');
+}
+
+function updateChannel(idx, field, val) {
+  state.config.channels[idx][field] = parseFloat(val) || 0;
+  persist();
+  renderAll();
+  toast('Taxa atualizada!');
+}
+
+function updateFilPrice(id, val) {
+  const f = getFilament(id);
+  if (f) f.priceKg = parseFloat(val) || 74.90;
+  persist();
+  renderAll();
+  toast('Preço do filamento atualizado!');
+}
+
+function restockFil(id) {
+  const f = getFilament(id);
+  if (f) {
+    f.leftGrams += 1000;
+    f.totalGrams = Math.max(f.totalGrams, f.leftGrams);
+  }
+  persist();
+  renderAll();
+  toast('+1 kg adicionado ao estoque!');
+}
+
+function openAddFilamentModal() { document.getElementById('filModal').classList.remove('hidden'); }
+function closeFilModal() { document.getElementById('filModal').classList.add('hidden'); }
+
+function confirmAddFilament() {
+  const name = document.getElementById('nfName').value.trim();
+  if (!name) return toast('Informe o nome do filamento.');
+  const grams = parseFloat(document.getElementById('nfGrams').value) || 1000;
+  state.filaments.push({
+    id: 'fil_' + Date.now(),
+    name,
+    type: document.getElementById('nfType').value,
+    watts: parseFloat(document.getElementById('nfWatts').value) || 100,
+    priceKg: parseFloat(document.getElementById('nfPrice').value) || 74.90,
+    totalGrams: grams,
+    leftGrams: grams,
+    color: document.getElementById('nfColor').value
+  });
+  document.getElementById('nfName').value = '';
+  persist();
+  closeFilModal();
+  renderAll();
+  toast('Novo rolo adicionado ao estoque!');
+}
+
+function deleteFilament(id) {
+  if (state.filaments.length <= 1) return;
+  if (!confirm('Remover este rolo do estoque?')) return;
+  state.filaments = state.filaments.filter((f) => f.id !== id);
+  persist();
+  renderAll();
+  toast('Rolo removido.');
+}
+
+function openConsumeModal(filId) {
+  activeConsumeFilId = filId;
+  const f = getFilament(filId);
+  if (!f) return;
+  document.getElementById('cmFilName').textContent = `${f.name} (Restam ${Math.round(f.leftGrams)} g)`;
+  document.getElementById('cmGrams').value = 35;
+  document.getElementById('consumeModal').classList.remove('hidden');
+}
+function closeConsumeModal() { document.getElementById('consumeModal').classList.add('hidden'); }
+
+function confirmConsumeFil() {
+  const f = getFilament(activeConsumeFilId);
+  if (!f) return;
+  const grams = Math.max(1, parseFloat(document.getElementById('cmGrams').value) || 0);
+  const reason = document.getElementById('cmReason').value;
+  f.leftGrams = Math.max(0, f.leftGrams - grams);
+  state.consumptionLog.unshift({
+    id: 'cl_' + Date.now(),
+    date: new Date().toLocaleDateString('pt-BR'),
+    filId: f.id,
+    filName: f.name,
+    grams,
+    reason
+  });
+  if (state.consumptionLog.length > 30) state.consumptionLog.length = 30;
+  persist();
+  closeConsumeModal();
+  renderAll();
+  toast(`Baixa de ${grams}g registrada (${reason}).`);
+}
+
+function openExpenseModal() {
+  document.getElementById('eDesc').value = '';
+  document.getElementById('eAmount').value = '';
+  document.getElementById('eDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('expenseModal').classList.remove('hidden');
+}
+function closeExpenseModal() { document.getElementById('expenseModal').classList.add('hidden'); }
+
+function confirmAddExpense() {
+  const desc = document.getElementById('eDesc').value.trim();
+  const amount = parseFloat(document.getElementById('eAmount').value) || 0;
+  const category = document.getElementById('eCategory').value;
+  const rawDate = document.getElementById('eDate').value;
+  if (!desc || amount <= 0) return toast('Informe a descrição e um valor maior que zero.');
+  const dateBr = rawDate ? rawDate.split('-').reverse().join('/') : new Date().toLocaleDateString('pt-BR');
+  state.expenses.unshift({
+    id: 'exp_' + Date.now(),
+    ts: rawDate ? new Date(rawDate + 'T12:00:00').getTime() : Date.now(),
+    date: dateBr,
+    category,
+    desc,
+    amount
+  });
+  persist();
+  closeExpenseModal();
+  renderAll();
+  toast('Despesa registrada no fluxo de caixa!');
+}
+
+function deleteExpense(id) {
+  state.expenses = state.expenses.filter((e) => e.id !== id);
+  persist();
+  renderAll();
+  toast('Despesa removida.');
+}
+
+// =========================================================================
+// BACKUP & RESTORE
+// =========================================================================
+function exportBackup() {
+  const payload = { ...state, _customImages: customImages };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `meu-mundo-3d-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Backup JSON baixado!');
+}
+
+function importBackup(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (parsed._customImages) {
+        customImages = { ...customImages, ...parsed._customImages };
+        saveCustomImages();
+      }
+      state = normalizeState(parsed);
+      persist();
+      renderAll();
+      toast('Backup restaurado com sucesso!');
+    } catch {
+      toast('Arquivo JSON inválido.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function resetAllData() {
+  if (!confirm('Restaurar todos os dados para o padrão inicial da Meu Mundo 3D?')) return;
+  state = structuredClone(DEFAULT_STATE);
+  persist();
+  renderAll();
+  toast('Dados restaurados para o padrão.');
+}
+
+// =========================================================================
+// KEYBOARD SHORTCUTS & BOOTSTRAP
+// =========================================================================
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') {
+    closeVersionModal();
+    closeSaleModal();
+    closeFilModal();
+    closeConsumeModal();
+    closeOrderModal();
+    closeExpenseModal();
+    closeCareCardModal();
+    closePhotoModal();
+  }
+});
+
+initBranding();
+initGcodeDropZone();
+renderAll();

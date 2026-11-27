@@ -9,6 +9,10 @@
     ],
     "rewrites": [
       {
+        "source": "/vitrine",
+        "destination": "/vitrine.html"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
