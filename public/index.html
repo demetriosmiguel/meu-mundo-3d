@@ -51,7 +51,12 @@
       --warning: #fb923c;
       --error: #f87171;
     }
+    html { font-size: 18px; }
+    html[data-font="normal"] { font-size: 16px; }
+    html[data-font="large"] { font-size: 18px; }
+    html[data-font="xlarge"] { font-size: 20px; }
     body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    .text-xs { font-size: 0.85rem !important; line-height: 1.3rem !important; }
     .brand-bar {
       background: linear-gradient(90deg, #0099FF 0%, #FF8C00 52%, #84CC16 100%);
     }
@@ -84,79 +89,153 @@
       border-color: var(--primary) !important;
       background-color: var(--secondary) !important;
     }
+    /* Collapsible Sidebar */
+    #appSidebar {
+      transition: width 0.22s ease, transform 0.22s ease;
+    }
+    @media (min-width: 1024px) {
+      #appSidebar.sidebar-collapsed {
+        width: 4.5rem;
+      }
+      #appSidebar.sidebar-collapsed .sb-label,
+      #appSidebar.sidebar-collapsed .sb-hide-collapsed {
+        display: none !important;
+      }
+      #appSidebar.sidebar-collapsed .sb-nav-btn {
+        justify-content: center;
+        padding-left: 0;
+        padding-right: 0;
+      }
+      #appSidebar.sidebar-collapsed .sb-brand-row {
+        justify-content: center;
+      }
+    }
   </style>
   <script>
     (function () {
-      const saved = localStorage.getItem('meu_mundo_3d_theme');
-      if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+      const savedTheme = localStorage.getItem('meu_mundo_3d_theme');
+      if (savedTheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+      const savedFont = localStorage.getItem('meu_mundo_3d_font_scale') || 'large';
+      document.documentElement.setAttribute('data-font', savedFont);
     })();
   </script>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 transition-colors">
   <!-- Subtle Brand Accent Strip -->
-  <div class="brand-bar h-1.5 w-full"></div>
+  <div class="brand-bar h-1.5 w-full sticky top-0 z-50"></div>
 
-  <!-- Cloud Sync Status Bar -->
-  <div id="cloudBar" class="bg-[var(--card)] border-b border-[var(--border)] px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2">
-    <div class="flex items-center gap-2">
-      <span id="syncDot" class="w-2 h-2 rounded-full bg-[var(--warning)] inline-block"></span>
-      <span id="syncLabel" class="text-[var(--muted-foreground)] font-medium">Conectando ao Firebase...</span>
-    </div>
-    <div class="flex items-center gap-2">
-      <button id="btnThemeToggle" onclick="toggleTheme()" title="Alternar modo claro/escuro" class="px-2 py-1 rounded-lg font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">🌙</button>
-      <span id="userEmailBadge" class="text-[var(--muted-foreground)] hidden sm:inline"></span>
-      <button id="btnAuthAction" onclick="handleAuthButton()" class="px-2.5 py-1 rounded-lg font-semibold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">Entrar com Google</button>
-    </div>
-  </div>
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" onclick="closeMobileSidebar()" class="hidden fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px] lg:hidden"></div>
 
-  <div class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+  <!-- App Shell: Collapsible Sidebar + Main Content -->
+  <div class="flex min-h-[calc(100vh-6px)]">
 
-    <!-- Friendly Branded Header -->
-    <header class="friendly-card p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-      <div class="flex items-center gap-3.5 min-w-0">
-        <div class="w-14 h-14 rounded-2xl bg-white p-1.5 flex items-center justify-center shrink-0 shadow-sm border border-[var(--border)] overflow-hidden">
-          <img id="hdrLogo" src="/icon-192.png" alt="Logo Meu Mundo 3D" class="w-full h-full object-contain" />
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">Meu Mundo 3D</h1>
-            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)]">A1 Combo</span>
-            <button onclick="openVersionModal()" title="Ver histórico de versões" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition cursor-pointer inline-flex items-center gap-1.5 tabular-nums">
-              <span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span>
-              <span id="appVersionBadge">v2.0.0</span>
-            </button>
+    <!-- Left Collapsible Sidebar -->
+    <aside id="appSidebar" class="fixed lg:sticky top-1.5 left-0 z-40 h-[calc(100vh-6px)] w-64 bg-[var(--card)] border-r border-[var(--border)] flex flex-col justify-between shrink-0 -translate-x-full lg:translate-x-0 shadow-xl lg:shadow-none">
+      <!-- Top Brand + Nav -->
+      <div class="p-3 space-y-4 overflow-y-auto flex-1">
+        <div class="sb-brand-row flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-sm border border-[var(--border)] overflow-hidden">
+              <img id="hdrLogo" src="/icon-192.png" alt="Logo Meu Mundo 3D" class="w-full h-full object-contain" />
+            </div>
+            <div class="sb-label min-w-0">
+              <div class="font-extrabold text-sm leading-tight truncate">Meu Mundo 3D</div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="text-[11px] font-semibold px-1.5 py-0.2 rounded-full bg-[var(--secondary)] text-[var(--primary)]">A1 Combo</span>
+                <button onclick="openVersionModal()" title="Ver histórico de versões" class="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer tabular-nums" id="appVersionBadge">v2.1.0</button>
+              </div>
+            </div>
           </div>
-          <p class="text-xs text-[var(--muted-foreground)] truncate">
-            Criando ideias, peça por peça! • Energia CEMIG: <strong id="hdrKwh" class="text-[var(--foreground)]">R$ 1,18/kWh</strong>
-          </p>
+          <button onclick="toggleSidebar()" id="btnSidebarCollapse" title="Recolher/Expandir menu" class="sb-hide-collapsed w-8 h-8 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--primary)] flex items-center justify-center shrink-0 cursor-pointer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+        </div>
+
+        <!-- Navigation Menu -->
+        <nav class="space-y-1.5">
+          <button onclick="switchTab('dashboard')" id="tab-dashboard" title="Painel" class="sb-nav-btn tab-active w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
+            <svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span class="sb-label truncate">Painel</span>
+          </button>
+          <button onclick="switchTab('calculadora')" id="tab-calculadora" title="Calculadora" class="sb-nav-btn tab-inactive w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
+            <svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8" y2="11.01"/><line x1="12" y1="11" x2="12" y2="11.01"/><line x1="16" y1="11" x2="16" y2="11.01"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="12" y1="15" x2="12" y2="15.01"/><line x1="16" y1="15" x2="16" y2="15.01"/></svg>
+            <span class="sb-label truncate">Calculadora</span>
+          </button>
+          <button onclick="switchTab('catalogo')" id="tab-catalogo" title="Catálogo & Vendas" class="sb-nav-btn tab-inactive w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
+            <svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            <span class="sb-label truncate">Catálogo &amp; Vendas</span>
+          </button>
+          <button onclick="switchTab('producao')" id="tab-producao" title="Produção" class="sb-nav-btn tab-inactive w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
+            <svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span class="sb-label truncate flex-1 text-left">Produção</span>
+            <span id="navProdBadge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--warning)] text-white tabular-nums">0</span>
+          </button>
+          <button onclick="switchTab('config')" id="tab-config" title="Estoque & Config" class="sb-nav-btn tab-inactive w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
+            <svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="sb-label truncate">Estoque &amp; Config</span>
+          </button>
+        </nav>
+
+        <!-- Sidebar Shortcuts -->
+        <div class="sb-hide-collapsed pt-3 border-t border-[var(--border)] space-y-2">
+          <a href="/vitrine" target="_blank" rel="noopener" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] transition">
+            <span>🛍️</span>
+            <span class="truncate">Abrir Vitrine Pública</span>
+          </a>
+          <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[var(--muted-foreground)] font-medium">Tamanho da letra</span>
+              <span id="fontScaleLabel" class="font-bold text-[var(--primary)]">Grande</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1">
+              <button onclick="setFontScale('normal')" id="btnFontNormal" class="py-1 rounded-lg text-xs font-bold border border-[var(--border)] cursor-pointer">A-</button>
+              <button onclick="setFontScale('large')" id="btnFontLarge" class="py-1 rounded-lg text-xs font-bold border border-[var(--border)] cursor-pointer">A</button>
+              <button onclick="setFontScale('xlarge')" id="btnFontXlarge" class="py-1 rounded-lg text-xs font-bold border border-[var(--border)] cursor-pointer">A+</button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Friendly Pill Navigation Tabs -->
-      <nav class="flex items-center gap-1 p-1 rounded-xl bg-[var(--background)] border border-[var(--border)] overflow-x-auto whitespace-nowrap">
-        <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-active flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-          Painel
+      <!-- Sidebar Footer -->
+      <div class="p-3 border-t border-[var(--border)] space-y-2">
+        <button onclick="toggleSidebar()" title="Expandir/Recolher menu" class="hidden lg:flex w-full items-center justify-center gap-2 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">
+          <span id="sbToggleIcon">◧</span>
+          <span class="sb-label">Recolher menu</span>
         </button>
-        <button onclick="switchTab('calculadora')" id="tab-calculadora" class="tab-inactive flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8" y2="11.01"/><line x1="12" y1="11" x2="12" y2="11.01"/><line x1="16" y1="11" x2="16" y2="11.01"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="12" y1="15" x2="12" y2="15.01"/><line x1="16" y1="15" x2="16" y2="15.01"/></svg>
-          Calculadora
-        </button>
-        <button onclick="switchTab('catalogo')" id="tab-catalogo" class="tab-inactive flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-          Catálogo &amp; Vendas
-        </button>
-        <button onclick="switchTab('producao')" id="tab-producao" class="tab-inactive flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          Produção
-          <span id="navProdBadge" class="hidden text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-[var(--warning)] text-white tabular-nums">0</span>
-        </button>
-        <button onclick="switchTab('config')" id="tab-config" class="tab-inactive flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          Estoque &amp; Config
-        </button>
-      </nav>
-    </header>
+        <div class="sb-hide-collapsed text-[11px] text-[var(--muted-foreground)] text-center">
+          Energia CEMIG: <strong id="hdrKwh" class="text-[var(--foreground)]">R$ 1,18/kWh</strong>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Slim Sticky Top Bar -->
+      <header id="cloudBar" class="sticky top-1.5 z-20 bg-[var(--card)]/95 backdrop-blur-sm border-b border-[var(--border)] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button onclick="toggleSidebar()" title="Abrir / Recolher menu lateral" class="w-9 h-9 rounded-xl bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] flex items-center justify-center shrink-0 cursor-pointer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="min-w-0">
+            <h1 id="topbarTitle" class="text-base font-extrabold leading-tight truncate">Painel</h1>
+            <div class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+              <span id="syncDot" class="w-2 h-2 rounded-full bg-[var(--warning)] inline-block shrink-0"></span>
+              <span id="syncLabel" class="truncate">Conectando ao Firebase...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button onclick="cycleFontScale()" title="Mudar tamanho da letra" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">Aa+</button>
+          <button id="btnThemeToggle" onclick="toggleTheme()" title="Alternar modo claro/escuro" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">🌙</button>
+          <span id="userEmailBadge" class="text-xs text-[var(--muted-foreground)] hidden xl:inline"></span>
+          <button id="btnAuthAction" onclick="handleAuthButton()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">Entrar com Google</button>
+        </div>
+      </header>
+
+      <!-- Main Page Content Container -->
+      <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 flex-1">
 
     <!-- =================================================================== -->
     <!-- TAB 1: DASHBOARD                                                    -->
@@ -765,12 +844,14 @@
     <footer class="pt-2 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] border-t border-[var(--border)]">
       <span>Meu Mundo 3D — Gestão &amp; Precificação</span>
       <button onclick="openVersionModal()" class="inline-flex items-center gap-1.5 font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] transition cursor-pointer">
-        <span id="appVersionFooter" class="tabular-nums">v2.0.0</span>
+        <span id="appVersionFooter" class="tabular-nums">v2.1.0</span>
         <span>•</span>
         <span class="underline decoration-dotted underline-offset-2">Histórico de versões</span>
       </button>
     </footer>
 
+      </main>
+    </div>
   </div>
 
   <!-- Sale Registration Modal -->

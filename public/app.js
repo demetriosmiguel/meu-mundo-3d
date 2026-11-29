@@ -1,14 +1,26 @@
-// Meu Mundo 3D — Core Application Engine (v2.0.0)
+// Meu Mundo 3D — Core Application Engine (v2.1.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.0.0';
+const APP_VERSION = 'v2.1.0';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.1.0',
+    date: '29/11/2026',
+    title: 'Menu Lateral Retrátil & Letras Maiores',
+    current: true,
+    changes: [
+      'Novo menu lateral retrátil (Sidebar) no PC — clique no botão ☰ ou na seta para recolher/expandir e aproveitar a tela cheia.',
+      'Menu deslizante (Drawer) otimizado para celular e tablets.',
+      'Tipografia aumentada por padrão para leitura muito mais confortável em todo o sistema.',
+      'Controle rápido de tamanho da letra (A- / A / A+ e botão Aa+ no topo) salvo por dispositivo.'
+    ]
+  },
   {
     version: 'v2.0.0',
     date: '27/11/2026',
     title: 'Mega Atualização — Gestão Completa 3D',
-    current: true,
+    current: false,
     changes: [
       'Correção da edição de produtos: agora atualiza o item original no catálogo sem duplicar.',
       'Suporte a múltiplas cores AMS Lite (até 4 filamentos/pesos por peça) com baixa proporcional em cada rolo.',
@@ -132,6 +144,8 @@ function initBranding() {
   }
   updateThemeButton();
   initVersionUI();
+  initSidebarState();
+  updateFontScaleUI();
 }
 
 function updateThemeButton() {
@@ -150,6 +164,82 @@ function toggleTheme() {
     localStorage.setItem('meu_mundo_3d_theme', 'dark');
   }
   updateThemeButton();
+}
+
+// =========================================================================
+// COLLAPSIBLE SIDEBAR & FONT SIZE CONTROLS
+// =========================================================================
+function initSidebarState() {
+  const sidebar = document.getElementById('appSidebar');
+  if (!sidebar) return;
+  const saved = localStorage.getItem('meu_mundo_3d_sidebar');
+  if (saved === 'collapsed') {
+    sidebar.classList.add('sidebar-collapsed');
+  }
+}
+
+function toggleSidebar() {
+  const sidebar = document.getElementById('appSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (!sidebar) return;
+
+  if (window.innerWidth < 1024) {
+    // Mobile / tablet slide-in drawer
+    const isOpen = !sidebar.classList.contains('-translate-x-full');
+    if (isOpen) {
+      closeMobileSidebar();
+    } else {
+      sidebar.classList.remove('-translate-x-full');
+      if (backdrop) backdrop.classList.remove('hidden');
+    }
+  } else {
+    // Desktop expand / collapse to icon rail
+    const collapsed = sidebar.classList.toggle('sidebar-collapsed');
+    localStorage.setItem('meu_mundo_3d_sidebar', collapsed ? 'collapsed' : 'expanded');
+  }
+}
+
+function closeMobileSidebar() {
+  const sidebar = document.getElementById('appSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (sidebar && window.innerWidth < 1024) {
+    sidebar.classList.add('-translate-x-full');
+  }
+  if (backdrop) backdrop.classList.add('hidden');
+}
+
+const FONT_LABELS = { normal: 'Normal', large: 'Grande', xlarge: 'Extra' };
+
+function updateFontScaleUI() {
+  const current = document.documentElement.getAttribute('data-font') || 'large';
+  const lbl = document.getElementById('fontScaleLabel');
+  if (lbl) lbl.textContent = FONT_LABELS[current] || 'Grande';
+
+  const map = { normal: 'btnFontNormal', large: 'btnFontLarge', xlarge: 'btnFontXlarge' };
+  Object.entries(map).forEach(([key, id]) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    if (key === current) {
+      btn.className = 'py-1 rounded-lg text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] border border-[var(--primary)] cursor-pointer';
+    } else {
+      btn.className = 'py-1 rounded-lg text-xs font-bold bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer';
+    }
+  });
+}
+
+function setFontScale(scale) {
+  const valid = ['normal', 'large', 'xlarge'].includes(scale) ? scale : 'large';
+  document.documentElement.setAttribute('data-font', valid);
+  localStorage.setItem('meu_mundo_3d_font_scale', valid);
+  updateFontScaleUI();
+  toast(`Tamanho da letra: ${FONT_LABELS[valid]}`);
+}
+
+function cycleFontScale() {
+  const order = ['normal', 'large', 'xlarge'];
+  const current = document.documentElement.getAttribute('data-font') || 'large';
+  const next = order[(order.indexOf(current) + 1) % order.length];
+  setFontScale(next);
 }
 
 function initVersionUI() {
@@ -418,12 +508,23 @@ function computeTotalPrinterHours() {
 // =========================================================================
 // NAVIGATION
 // =========================================================================
+const TAB_TITLES = {
+  dashboard: 'Painel',
+  calculadora: 'Calculadora 3D',
+  catalogo: 'Catálogo & Vendas',
+  producao: 'Fila de Produção',
+  config: 'Estoque & Configurações'
+};
+
 function switchTab(tab) {
   ['dashboard', 'calculadora', 'catalogo', 'producao', 'config'].forEach((t) => {
     document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
     const btn = document.getElementById('tab-' + t);
-    btn.className = (t === tab ? 'tab-active' : 'tab-inactive') + ' flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer';
+    btn.className = 'sb-nav-btn ' + (t === tab ? 'tab-active' : 'tab-inactive') + ' w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer';
   });
+  const titleEl = document.getElementById('topbarTitle');
+  if (titleEl) titleEl.textContent = TAB_TITLES[tab] || 'Painel';
+  closeMobileSidebar();
   renderAll();
 }
 
@@ -1971,6 +2072,7 @@ document.addEventListener('keydown', (ev) => {
     closeExpenseModal();
     closeCareCardModal();
     closePhotoModal();
+    closeMobileSidebar();
   }
 });
 
