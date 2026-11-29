@@ -1,14 +1,26 @@
-// Meu Mundo 3D — Core Application Engine (v2.1.0)
+// Meu Mundo 3D — Core Application Engine (v2.2.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.1.0';
+const APP_VERSION = 'v2.2.0';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.2.0',
+    date: '29/11/2026',
+    title: 'Vitrine Turbinada para Vendas',
+    current: true,
+    changes: [
+      'Sacola / Carrinho de Compras na Vitrine Pública com barra flutuante e envio do pedido completo no WhatsApp.',
+      'Seletor clicável de cores direto em cada produto (puxado do estoque real).',
+      'Categorias amigáveis para o cliente final (Gamer, Casa & Organização, Tech & Escritório, Chaveiros & Presentes).',
+      'Banner de loja com selos de confiança, destaque de desconto no Pix, seção de Peça Personalizada e FAQ rápido.'
+    ]
+  },
   {
     version: 'v2.1.0',
     date: '29/11/2026',
     title: 'Menu Lateral Retrátil & Letras Maiores',
-    current: true,
+    current: false,
     changes: [
       'Novo menu lateral retrátil (Sidebar) no PC — clique no botão ☰ ou na seta para recolher/expandir e aproveitar a tela cheia.',
       'Menu deslizante (Drawer) otimizado para celular e tablets.',

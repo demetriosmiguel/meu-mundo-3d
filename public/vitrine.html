@@ -4,9 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Vitrine — Meu Mundo 3D</title>
+  <meta name="description" content="Catálogo oficial da Meu Mundo 3D — Impressão 3D sob encomenda com cores personalizáveis e desconto no Pix." />
   <meta name="theme-color" content="#0b4db8" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/default-images.js"></script>
   <style>
@@ -20,65 +22,252 @@
       --primary-foreground: #ffffff;
       --secondary: #e8f0fe;
       --success: #16a34a;
+      --wa: #25D366;
     }
+    html { font-size: 16px; scroll-behavior: smooth; }
     body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
     .brand-bar { background: linear-gradient(90deg, #0099FF 0%, #FF8C00 52%, #84CC16 100%); }
+    .hero-bg {
+      background: linear-gradient(135deg, rgba(11,77,184,0.06) 0%, rgba(0,153,255,0.07) 50%, rgba(132,204,22,0.08) 100%);
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 1rem;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      border-radius: 1.125rem;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
       transition: box-shadow 0.2s ease, transform 0.2s ease;
     }
-    .card:hover { box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.12); }
+    .card:hover { box-shadow: 0 10px 26px -8px rgba(15, 23, 42, 0.12); }
     .tabular-nums { font-variant-numeric: tabular-nums; }
+    .swatch-selected {
+      box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--primary);
+      transform: scale(1.12);
+    }
+    details summary::-webkit-details-marker { display: none; }
   </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
-  <div class="brand-bar h-1.5 w-full"></div>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col pb-24">
+  <div class="brand-bar h-1.5 w-full sticky top-0 z-40"></div>
 
-  <div class="max-w-6xl w-full mx-auto px-4 py-6 space-y-6 flex-1">
-    <!-- Storefront Header -->
-    <header class="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div class="flex items-center gap-3.5">
-        <div class="w-14 h-14 rounded-2xl bg-white p-1.5 border border-[var(--border)] shadow-sm shrink-0 flex items-center justify-center overflow-hidden">
+  <!-- Top Sticky Bar -->
+  <header class="sticky top-1.5 z-30 bg-[var(--card)]/95 backdrop-blur-md border-b border-[var(--border)]">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-11 h-11 rounded-xl bg-white p-1 border border-[var(--border)] shadow-sm shrink-0 flex items-center justify-center overflow-hidden">
           <img id="vLogo" src="/icon-192.png" alt="Meu Mundo 3D" class="w-full h-full object-contain" />
         </div>
-        <div>
-          <h1 class="text-xl font-extrabold tracking-tight">Meu Mundo 3D</h1>
-          <p class="text-xs text-[var(--muted-foreground)]">Criando ideias, peça por peça! • Impressão 3D sob encomenda</p>
+        <div class="min-w-0">
+          <div class="text-base sm:text-lg font-extrabold tracking-tight leading-tight truncate">Meu Mundo 3D</div>
+          <div class="text-xs text-[var(--muted-foreground)] truncate">Criando ideias, peça por peça!</div>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <a id="vHeaderWa" href="#" target="_blank" rel="noopener" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition inline-flex items-center gap-2 shadow-sm">
-          <span>💬</span> Falar no WhatsApp
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="openCartModal()" class="relative px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 transition inline-flex items-center gap-1.5 cursor-pointer">
+          <span>🛍️</span>
+          <span class="hidden sm:inline">Sacola</span>
+          <span id="hdrCartCount" class="px-1.5 py-0.5 rounded-full text-xs font-extrabold bg-[var(--primary)] text-white tabular-nums">0</span>
+        </button>
+        <a id="vHeaderWa" href="#" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#25D366] text-white hover:opacity-90 transition inline-flex items-center gap-1.5 shadow-sm">
+          <span>💬</span>
+          <span class="hidden sm:inline">WhatsApp</span>
         </a>
       </div>
-    </header>
+    </div>
+  </header>
+
+  <main class="max-w-6xl w-full mx-auto px-4 py-5 space-y-6 flex-1">
+
+    <!-- Storefront Hero Banner -->
+    <section class="card hero-bg p-5 sm:p-7 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-2 max-w-2xl">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[var(--card)] border border-[var(--border)] text-[var(--primary)] shadow-xs">
+            ✨ Impressão 3D de Alta Precisão • Sob Encomenda
+          </span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+            Escolha suas peças, personalize a cor e peça direto no WhatsApp
+          </h1>
+          <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+            Monte sua sacola com quantas peças quiser e receba atendimento rápido. Pagamento facilitado no <strong>Pix com desconto</strong> ou cartão.
+          </p>
+        </div>
+        <div class="flex flex-col sm:flex-row md:flex-col gap-2 shrink-0">
+          <a href="#catalogo" class="px-5 py-3 rounded-xl text-sm font-bold bg-[var(--primary)] text-white hover:opacity-95 transition text-center shadow-sm">
+            Ver Catálogo ↓
+          </a>
+          <a id="vHeroCustomWa" href="#" target="_blank" rel="noopener" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] transition text-center">
+            🎨 Pedir Peça Personalizada
+          </a>
+        </div>
+      </div>
+
+      <!-- Trust Badges -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2">
+        <div class="p-3 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] flex items-center gap-2.5">
+          <span class="text-lg">🎯</span>
+          <div class="text-xs leading-tight">
+            <div class="font-bold">Alta Precisão</div>
+            <div class="text-[var(--muted-foreground)]">Acabamento fino 3D</div>
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] flex items-center gap-2.5">
+          <span class="text-lg">🎨</span>
+          <div class="text-xs leading-tight">
+            <div class="font-bold">Cores à Escolha</div>
+            <div class="text-[var(--muted-foreground)]">Estoque atualizado</div>
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] flex items-center gap-2.5">
+          <span class="text-lg">⚡</span>
+          <div class="text-xs leading-tight">
+            <div class="font-bold">Desconto no Pix</div>
+            <div class="text-[var(--muted-foreground)]">Melhor preço direto</div>
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] flex items-center gap-2.5">
+          <span class="text-lg">🚀</span>
+          <div class="text-xs leading-tight">
+            <div class="font-bold">Produção Rápida</div>
+            <div class="text-[var(--muted-foreground)]">Feito sob encomenda</div>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Available Colors Strip -->
     <section class="card p-4 space-y-2.5">
       <div class="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h2 class="text-xs font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Cores disponíveis em estoque agora</h2>
-        </div>
-        <span id="vColorsCount" class="text-xs font-semibold text-[var(--primary)]"></span>
+        <h2 class="text-xs font-extrabold uppercase tracking-wide text-[var(--muted-foreground)]">🎨 Cores prontas para impressão hoje</h2>
+        <span id="vColorsCount" class="text-xs font-bold text-[var(--primary)]"></span>
       </div>
       <div id="vColorsList" class="flex flex-wrap gap-2"></div>
     </section>
 
-    <!-- Search & Material Filter -->
-    <section class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
-      <input id="vSearch" type="search" oninput="renderVitrine()" placeholder="Buscar peça (ex: suporte, gamer, alexa, chaveiro)..." class="flex-1 px-4 py-2.5 rounded-xl text-xs bg-[var(--card)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
-      <div id="vMatFilters" class="flex flex-wrap gap-1.5"></div>
+    <!-- Catalog Section: Categories + Search -->
+    <section id="catalogo" class="space-y-4 scroll-mt-20">
+      <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+        <div id="vCatFilters" class="flex flex-wrap gap-2"></div>
+        <div class="relative md:w-72">
+          <input id="vSearch" type="search" oninput="renderVitrine()" placeholder="Buscar peça (ex: gamer, alexa...)" class="w-full pl-9 pr-4 py-2.5 rounded-xl text-sm bg-[var(--card)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] text-sm">🔍</span>
+        </div>
+      </div>
+
+      <!-- Products Grid -->
+      <div id="vGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
     </section>
 
-    <!-- Products Grid -->
-    <section id="vGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></section>
+    <!-- Custom 3D Order CTA -->
+    <section class="card p-5 sm:p-6 border-2 border-[var(--primary)]/25 hero-bg flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="space-y-1.5">
+        <span class="text-xs font-extrabold uppercase tracking-wide text-[var(--primary)]">Sob Medida</span>
+        <h2 class="text-lg sm:text-xl font-extrabold">Não encontrou a peça que procura?</h2>
+        <p class="text-sm text-[var(--muted-foreground)] max-w-2xl">
+          Fazemos projetos personalizados em impressão 3D! Envie sua ideia, foto de referência ou link do MakerWorld / Printables no WhatsApp e fazemos um orçamento sem compromisso.
+        </p>
+      </div>
+      <a id="vCustomCtaWa" href="#" target="_blank" rel="noopener" class="px-5 py-3 rounded-xl text-sm font-bold bg-[#25D366] text-white hover:opacity-90 transition text-center shrink-0 shadow-sm">
+        💬 Orçar Peça Personalizada
+      </a>
+    </section>
+
+    <!-- Quick FAQ Accordion -->
+    <section class="card p-5 sm:p-6 space-y-3">
+      <h2 class="text-base sm:text-lg font-extrabold">Dúvidas Frequentes</h2>
+      <div class="divide-y divide-[var(--border)]">
+        <details class="py-3 group" open>
+          <summary class="flex items-center justify-between cursor-pointer text-sm font-bold list-none">
+            <span>⏱️ Qual é o prazo de produção?</span>
+            <span class="text-[var(--primary)] font-extrabold group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-sm text-[var(--muted-foreground)] mt-2 leading-relaxed">
+            A maioria das peças fica pronta entre <strong>1 e 2 dias úteis</strong> após a confirmação do pedido. Para quantidades maiores ou peças personalizadas, informamos o prazo exato pelo WhatsApp.
+          </p>
+        </details>
+        <details class="py-3 group">
+          <summary class="flex items-center justify-between cursor-pointer text-sm font-bold list-none">
+            <span>🎨 Posso escolher outra cor ou combinar cores?</span>
+            <span class="text-[var(--primary)] font-extrabold group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-sm text-[var(--muted-foreground)] mt-2 leading-relaxed">
+            Sim! Você pode escolher qualquer uma das cores disponíveis em estoque direto no produto. Também produzimos peças multicoloridas sob consulta.
+          </p>
+        </details>
+        <details class="py-3 group">
+          <summary class="flex items-center justify-between cursor-pointer text-sm font-bold list-none">
+            <span>💳 Como funciona o pagamento e a entrega?</span>
+            <span class="text-[var(--primary)] font-extrabold group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-sm text-[var(--muted-foreground)] mt-2 leading-relaxed">
+            Aceitamos <strong>Pix (com desconto)</strong> e <strong>Cartão</strong>. Combinamos retirada ou envio direto pelo WhatsApp após você finalizar sua sacola.
+          </p>
+        </details>
+        <details class="py-3 group">
+          <summary class="flex items-center justify-between cursor-pointer text-sm font-bold list-none">
+            <span>🧼 Como cuidar da minha peça 3D?</span>
+            <span class="text-[var(--primary)] font-extrabold group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-sm text-[var(--muted-foreground)] mt-2 leading-relaxed">
+            Limpe apenas com pano macio úmido e sabão neutro. Evite deixar peças em PLA expostas ao sol forte ou dentro de carros fechados em dias muito quentes.
+          </p>
+        </details>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="max-w-6xl w-full mx-auto px-4 py-5 text-center text-xs text-[var(--muted-foreground)] border-t border-[var(--border)]">
+    Meu Mundo 3D • Criando ideias, peça por peça! • Catálogo oficial para pedidos via WhatsApp
+  </footer>
+
+  <!-- Floating Bottom Cart Bar (Mobile-first Conversion Bar) -->
+  <div id="floatingCartBar" class="hidden fixed bottom-3 left-3 right-3 z-40 max-w-3xl mx-auto">
+    <div class="rounded-2xl bg-[var(--foreground)] text-white p-3 sm:px-5 shadow-2xl flex items-center justify-between gap-3">
+      <button onclick="openCartModal()" class="flex items-center gap-3 min-w-0 text-left cursor-pointer">
+        <span class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-lg shrink-0">🛍️</span>
+        <div class="min-w-0">
+          <div class="text-xs text-white/75" id="barCartItemsText">0 itens na sacola</div>
+          <div class="text-base font-extrabold tabular-nums text-[#4ade80]" id="barCartTotalText">R$ 0,00 no Pix</div>
+        </div>
+      </button>
+      <button onclick="openCartModal()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-[#25D366] text-white hover:opacity-95 transition shrink-0 cursor-pointer">
+        Finalizar Pedido →
+      </button>
+    </div>
   </div>
 
-  <!-- Lightbox -->
-  <div id="vLightbox" onclick="closeLightbox()" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+  <!-- Cart / Bag Modal -->
+  <div id="cartModal" onclick="closeCartModal()" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-end sm:items-center justify-center sm:p-4">
+    <div onclick="event.stopPropagation()" class="bg-[var(--card)] w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-[var(--border)]">
+      <div class="p-4 sm:p-5 border-b border-[var(--border)] flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-extrabold">🛍️ Sua Sacola</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Revise suas peças e envie o pedido pronto no WhatsApp</p>
+        </div>
+        <button onclick="closeCartModal()" class="px-2.5 py-1 rounded-lg text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✕</button>
+      </div>
+
+      <div id="cartItemsContainer" class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1"></div>
+
+      <div id="cartCheckoutFooter" class="p-4 sm:p-5 border-t border-[var(--border)] bg-[var(--background)] space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="setCartPayment('pix')" id="payPixBtn" class="p-2.5 rounded-xl text-xs font-bold border-2 border-[var(--success)] bg-[var(--card)] text-[var(--success)] cursor-pointer">
+            ⚡ Pix: <span id="cartTotalPix" class="tabular-nums">R$ 0,00</span>
+          </button>
+          <button onclick="setCartPayment('card')" id="payCardBtn" class="p-2.5 rounded-xl text-xs font-bold border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">
+            💳 Cartão: <span id="cartTotalCard" class="tabular-nums">R$ 0,00</span>
+          </button>
+        </div>
+        <input id="cartCustomerName" type="text" placeholder="Seu nome (opcional, para agilizar o atendimento)" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[var(--card)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
+        <button onclick="checkoutCartWhatsApp()" class="w-full py-3 px-4 rounded-xl text-sm font-extrabold bg-[#25D366] text-white hover:opacity-95 transition shadow-sm cursor-pointer">
+          💬 Enviar Pedido Completo no WhatsApp
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Lightbox -->
+  <div id="vLightbox" onclick="closeLightbox()" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div onclick="event.stopPropagation()" class="card max-w-lg w-full overflow-hidden shadow-2xl">
       <div class="bg-[var(--background)] flex items-center justify-center p-3">
         <img id="vlImg" src="" alt="Preview" class="max-h-96 w-auto rounded-xl object-contain" />
@@ -88,14 +277,13 @@
           <h3 id="vlTitle" class="text-sm font-bold truncate"></h3>
           <p id="vlSub" class="text-xs text-[var(--muted-foreground)]"></p>
         </div>
-        <button onclick="closeLightbox()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] cursor-pointer shrink-0">Fechar</button>
+        <button onclick="closeLightbox()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] cursor-pointer shrink-0">Fechar</button>
       </div>
     </div>
   </div>
 
-  <footer class="max-w-6xl w-full mx-auto px-4 py-5 text-center text-xs text-[var(--muted-foreground)] border-t border-[var(--border)]">
-    Meu Mundo 3D • Peças produzidas sob demanda em alta precisão • Consulte prazos e cores pelo WhatsApp
-  </footer>
+  <!-- Toast -->
+  <div id="vToast" class="hidden fixed top-16 right-4 z-50 px-4 py-2.5 rounded-xl bg-[var(--foreground)] text-white text-xs font-bold shadow-lg"></div>
 
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
@@ -106,16 +294,43 @@
       document.getElementById('vLogo').src = window.BRAND_LOGO;
     }
 
+    const CATEGORIES = [
+      { id: 'ALL', label: 'Todos' },
+      { id: 'gamer', label: '🎮 Gamer' },
+      { id: 'casa', label: '🏠 Casa & Organização' },
+      { id: 'tech', label: '📱 Tech & Escritório' },
+      { id: 'presentes', label: '🎁 Chaveiros & Presentes' }
+    ];
+
     let vitrineData = {
       whatsapp: '',
       instagram: '@meumundo3d',
       colors: [],
       products: []
     };
-    let activeMaterial = 'ALL';
+    let activeCategory = 'ALL';
+    let selectedColors = {}; // { prodId: colorName }
+    let cart = []; // [{ key, prodId, name, colorName, colorHex, pixPrice, cardPrice, qty }]
+    let cartPayment = 'pix';
 
     function brl(v) {
       return (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('vToast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._vToastTimer);
+      window._vToastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
     }
 
     function cleanWa(num) {
@@ -130,6 +345,14 @@
       return `https://wa.me/?text=${encodeURIComponent(msg)}`;
     }
 
+    function inferCategory(name) {
+      const n = (name || '').toLowerCase();
+      if (/gamer|controle|headset|fone|xbox|ps5|ps4/.test(n)) return 'gamer';
+      if (/alexa|echo|celular|tomada|régua|regua|notebook|tablet/.test(n)) return 'tech';
+      if (/chaveiro|drag[aã]o|drag[oõ]es|presente|miniatura|boneco/.test(n)) return 'presentes';
+      return 'casa';
+    }
+
     function decodeHashPayload() {
       const hash = window.location.hash || '';
       const m = hash.match(/d=([^&]+)/);
@@ -138,8 +361,7 @@
         const b64 = decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/');
         const bin = atob(b64);
         const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-        const json = new TextDecoder().decode(bytes);
-        return JSON.parse(json);
+        return JSON.parse(new TextDecoder().decode(bytes));
       } catch {
         return null;
       }
@@ -160,9 +382,7 @@
             ? p.filaments
             : [{ filId: p.filId, weight: p.weight }];
           const hours = (Number(p.hours) || 0) + (Number(p.mins) || 0) / 60;
-          let filCost = 0;
-          let wattsSum = 0;
-          let wSum = 0;
+          let filCost = 0, wattsSum = 0, wSum = 0;
           for (const item of fils) {
             const f = (st.filaments || []).find((x) => x.id === item.filId) || st.filaments[0];
             const w = Number(item.weight) || 0;
@@ -187,7 +407,7 @@
           instagram: (st.config && st.config.instagram) || '@meumundo3d',
           colors: (st.filaments || [])
             .filter((f) => (f.leftGrams || 0) >= 50)
-            .map((f) => ({ name: f.name, type: f.type, color: f.color })),
+            .map((f) => ({ name: f.name.replace(/\s*\([^)]*\)/g, '').trim(), type: f.type, color: f.color })),
           products: (st.catalog || []).map((p) => {
             const primary = (st.filaments || []).find((f) => f.id === p.filId) || (st.filaments || [])[0] || { type: 'PLA', color: '#1F2937' };
             return {
@@ -212,18 +432,161 @@
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
         const snap = await getDoc(doc(db, 'public_vitrine', uid));
-        if (snap.exists() && snap.data().payload) {
-          return JSON.parse(snap.data().payload);
-        }
+        if (snap.exists() && snap.data().payload) return JSON.parse(snap.data().payload);
       } catch (e) {
-        console.warn('Firestore public_vitrine read fallback:', e);
+        console.warn('Firestore public_vitrine fallback:', e);
       }
       return null;
     }
 
-    window.setMatFilter = function (mat) {
-      activeMaterial = mat;
+    function getAvailableColors() {
+      if (vitrineData.colors && vitrineData.colors.length > 0) return vitrineData.colors;
+      return [
+        { name: 'Preto', type: 'PLA', color: '#1F2937' },
+        { name: 'Branco', type: 'PLA', color: '#E5E7EB' },
+        { name: 'Azul', type: 'PLA', color: '#1D4ED8' }
+      ];
+    }
+
+    function getSelectedColorForProduct(p) {
+      const colors = getAvailableColors();
+      if (selectedColors[p.id]) {
+        const found = colors.find((c) => c.name === selectedColors[p.id]);
+        if (found) return found;
+      }
+      const matchHex = colors.find((c) => (c.color || '').toLowerCase() === (p.color || '').toLowerCase());
+      return matchHex || colors[0];
+    }
+
+    window.selectProductColor = function (prodId, colorName) {
+      selectedColors[prodId] = colorName;
       window.renderVitrine();
+    };
+
+    window.setCategory = function (catId) {
+      activeCategory = catId;
+      window.renderVitrine();
+    };
+
+    window.addToCart = function (prodId) {
+      const p = (vitrineData.products || []).find((x) => x.id === prodId);
+      if (!p) return;
+      const col = getSelectedColorForProduct(p);
+      const key = `${p.id}__${col.name}`;
+      const existing = cart.find((item) => item.key === key);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({
+          key,
+          prodId: p.id,
+          name: p.name,
+          colorName: col.name,
+          colorHex: col.color,
+          pixPrice: p.pixPrice,
+          cardPrice: p.cardPrice,
+          qty: 1
+        });
+      }
+      updateCartUI();
+      showToast(`"${p.name}" (${col.name}) adicionado à sacola!`);
+    };
+
+    window.changeCartQty = function (idx, delta) {
+      if (!cart[idx]) return;
+      cart[idx].qty += delta;
+      if (cart[idx].qty <= 0) cart.splice(idx, 1);
+      updateCartUI();
+      renderCartModal();
+    };
+
+    window.setCartPayment = function (mode) {
+      cartPayment = mode;
+      renderCartModal();
+    };
+
+    function updateCartUI() {
+      const totalQty = cart.reduce((s, i) => s + i.qty, 0);
+      const totalPix = cart.reduce((s, i) => s + i.pixPrice * i.qty, 0);
+      document.getElementById('hdrCartCount').textContent = totalQty;
+      const bar = document.getElementById('floatingCartBar');
+      if (totalQty > 0) {
+        bar.classList.remove('hidden');
+        document.getElementById('barCartItemsText').textContent = `${totalQty} ${totalQty === 1 ? 'item' : 'itens'} na sacola`;
+        document.getElementById('barCartTotalText').textContent = `${brl(totalPix)} no Pix`;
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+
+    function renderCartModal() {
+      const cont = document.getElementById('cartItemsContainer');
+      const footer = document.getElementById('cartCheckoutFooter');
+      if (cart.length === 0) {
+        cont.innerHTML = `<div class="py-10 text-center space-y-2"><div class="text-3xl">🛍️</div><p class="text-sm text-[var(--muted-foreground)]">Sua sacola está vazia.<br/>Adicione peças do catálogo para montar seu pedido!</p></div>`;
+        footer.classList.add('hidden');
+        return;
+      }
+      footer.classList.remove('hidden');
+      const totalPix = cart.reduce((s, i) => s + i.pixPrice * i.qty, 0);
+      const totalCard = cart.reduce((s, i) => s + i.cardPrice * i.qty, 0);
+      document.getElementById('cartTotalPix').textContent = brl(totalPix);
+      document.getElementById('cartTotalCard').textContent = brl(totalCard);
+
+      const pixBtn = document.getElementById('payPixBtn');
+      const cardBtn = document.getElementById('payCardBtn');
+      if (cartPayment === 'pix') {
+        pixBtn.className = 'p-2.5 rounded-xl text-xs font-extrabold border-2 border-[var(--success)] bg-[var(--success)]/10 text-[var(--success)] cursor-pointer';
+        cardBtn.className = 'p-2.5 rounded-xl text-xs font-bold border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer';
+      } else {
+        pixBtn.className = 'p-2.5 rounded-xl text-xs font-bold border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer';
+        cardBtn.className = 'p-2.5 rounded-xl text-xs font-extrabold border-2 border-[var(--primary)] bg-[var(--secondary)] text-[var(--primary)] cursor-pointer';
+      }
+
+      cont.innerHTML = cart.map((item, idx) => `
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-bold leading-snug">${esc(item.name)}</div>
+            <div class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] mt-1">
+              <span class="w-3 h-3 rounded-full border border-black/20 shrink-0" style="background:${item.colorHex}"></span>
+              <span>Cor: <strong>${esc(item.colorName)}</strong></span>
+            </div>
+            <div class="text-xs font-bold text-[var(--success)] mt-1 tabular-nums">${brl((cartPayment === 'pix' ? item.pixPrice : item.cardPrice) * item.qty)}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="changeCartQty(${idx}, -1)" class="w-8 h-8 rounded-lg bg-[var(--card)] border border-[var(--border)] font-extrabold text-sm cursor-pointer">−</button>
+            <span class="w-6 text-center text-sm font-extrabold tabular-nums">${item.qty}</span>
+            <button onclick="changeCartQty(${idx}, 1)" class="w-8 h-8 rounded-lg bg-[var(--card)] border border-[var(--border)] font-extrabold text-sm cursor-pointer">+</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.openCartModal = function () {
+      renderCartModal();
+      document.getElementById('cartModal').classList.remove('hidden');
+    };
+    window.closeCartModal = function () {
+      document.getElementById('cartModal').classList.add('hidden');
+    };
+
+    window.checkoutCartWhatsApp = function () {
+      if (cart.length === 0) return;
+      const customer = (document.getElementById('cartCustomerName').value || '').trim();
+      const isPix = cartPayment === 'pix';
+      const total = cart.reduce((s, i) => s + (isPix ? i.pixPrice : i.cardPrice) * i.qty, 0);
+      const lines = [
+        `🛍️ *Novo Pedido — Vitrine Meu Mundo 3D*`,
+        customer ? `👤 *Cliente:* ${customer}` : '',
+        ``,
+        ...cart.map((i, n) => `${n + 1}. *${i.qty}x ${i.name}*\n   🎨 Cor: ${i.colorName} — ${brl((isPix ? i.pixPrice : i.cardPrice) * i.qty)}`),
+        ``,
+        `💳 *Forma de pagamento:* ${isPix ? 'Pix (com desconto)' : 'Cartão'}`,
+        `💰 *Total estimado:* ${brl(total)}`,
+        ``,
+        `Pode me confirmar o prazo e o envio/retirada? Obrigado(a)!`
+      ].filter((x) => x !== '');
+      window.open(buildWaLink(lines.join('\n')), '_blank', 'noopener');
     };
 
     window.openLightbox = function (idx) {
@@ -231,43 +594,38 @@
       if (!p || !p.image) return;
       document.getElementById('vlImg').src = p.image;
       document.getElementById('vlTitle').textContent = p.name;
-      document.getElementById('vlSub').textContent = `${p.type} • Pix ${brl(p.pixPrice)} • Cartão ${brl(p.cardPrice)}`;
+      document.getElementById('vlSub').textContent = `Pix ${brl(p.pixPrice)} • Cartão ${brl(p.cardPrice)}`;
       document.getElementById('vLightbox').classList.remove('hidden');
     };
-
     window.closeLightbox = function () {
       document.getElementById('vLightbox').classList.add('hidden');
     };
 
     window.renderVitrine = function () {
-      const headerWa = document.getElementById('vHeaderWa');
-      headerWa.href = buildWaLink('Olá! Vi a vitrine da Meu Mundo 3D e gostaria de fazer um pedido personalizado.');
+      document.getElementById('vHeaderWa').href = buildWaLink('Olá! Vi a vitrine da Meu Mundo 3D e gostaria de tirar uma dúvida.');
+      const customMsg = 'Olá! Gostaria de fazer um orçamento de uma peça personalizada em impressão 3D.';
+      document.getElementById('vHeroCustomWa').href = buildWaLink(customMsg);
+      document.getElementById('vCustomCtaWa').href = buildWaLink(customMsg);
 
-      // Colors in stock
-      const colors = vitrineData.colors || [];
-      document.getElementById('vColorsCount').textContent = `${colors.length} ${colors.length === 1 ? 'cor pronta' : 'cores prontas'} para impressão`;
-      document.getElementById('vColorsList').innerHTML = colors.length > 0
-        ? colors.map((c) => `
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--background)] border border-[var(--border)]">
-              <span class="w-3 h-3 rounded-full border border-black/15 shrink-0" style="background:${c.color}"></span>
-              <span>${c.name}</span>
-              <span class="text-[10px] text-[var(--muted-foreground)]">${c.type}</span>
-            </span>
-          `).join('')
-        : '<span class="text-xs text-[var(--muted-foreground)]">Consulte cores disponíveis pelo WhatsApp.</span>';
+      const colors = getAvailableColors();
+      document.getElementById('vColorsCount').textContent = `${colors.length} ${colors.length === 1 ? 'cor disponível' : 'cores disponíveis'}`;
+      document.getElementById('vColorsList').innerHTML = colors.map((c) => `
+        <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--background)] border border-[var(--border)]">
+          <span class="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0" style="background:${c.color}"></span>
+          <span>${esc(c.name)}</span>
+        </span>
+      `).join('');
 
-      // Material filter chips
-      const mats = ['ALL', ...Array.from(new Set((vitrineData.products || []).map((p) => p.type || 'PLA')))];
-      document.getElementById('vMatFilters').innerHTML = mats.map((m) => `
-        <button onclick="setMatFilter('${m}')" class="px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeMaterial === m ? 'bg-[var(--primary)] text-white' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">
-          ${m === 'ALL' ? 'Todos' : m}
+      // Category buttons
+      document.getElementById('vCatFilters').innerHTML = CATEGORIES.map((cat) => `
+        <button onclick="setCategory('${cat.id}')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${activeCategory === cat.id ? 'bg-[var(--primary)] text-white shadow-sm' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)]'}">
+          ${cat.label}
         </button>
       `).join('');
 
-      // Filter products
       const q = (document.getElementById('vSearch').value || '').trim().toLowerCase();
       const filtered = (vitrineData.products || []).filter((p) => {
-        if (activeMaterial !== 'ALL' && (p.type || 'PLA') !== activeMaterial) return false;
+        if (activeCategory !== 'ALL' && inferCategory(p.name) !== activeCategory) return false;
         if (q && !(p.name || '').toLowerCase().includes(q)) return false;
         return true;
       });
@@ -275,45 +633,76 @@
 
       const grid = document.getElementById('vGrid');
       if (filtered.length === 0) {
-        grid.innerHTML = `<div class="col-span-full card p-8 text-center text-xs text-[var(--muted-foreground)]">Nenhum produto encontrado para essa busca.</div>`;
+        grid.innerHTML = `<div class="col-span-full card p-8 text-center text-sm text-[var(--muted-foreground)]">Nenhum produto encontrado para essa busca.</div>`;
         return;
       }
 
       grid.innerHTML = filtered.map((p, idx) => {
         const imgSrc = p.image || (window.DEFAULT_IMAGES && window.DEFAULT_IMAGES[p.id]) || '';
-        const waMsg = `Olá! Tenho interesse na peça "${p.name}" (${p.type}) — valor no Pix ${brl(p.pixPrice)}. Quais cores estão disponíveis?`;
+        const chosenCol = getSelectedColorForProduct(p);
+        const pixDiscount = p.cardPrice > p.pixPrice
+          ? Math.round(((p.cardPrice - p.pixPrice) / p.cardPrice) * 100)
+          : 0;
+        const quickWaMsg = `Olá! Quero encomendar a peça *${p.name}* na cor *${chosenCol.name}* (${brl(p.pixPrice)} no Pix). Qual o prazo?`;
+
         return `
           <article class="card overflow-hidden flex flex-col">
             <div class="relative aspect-square bg-[var(--secondary)] overflow-hidden group">
               ${imgSrc
-                ? `<img src="${imgSrc}" alt="${p.name}" onclick="openLightbox(${idx})" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-105" />`
-                : `<div class="w-full h-full flex items-center justify-center text-xs text-[var(--muted-foreground)]">Foto em breve</div>`
+                ? `<img src="${imgSrc}" alt="${esc(p.name)}" onclick="openLightbox(${idx})" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-105" />`
+                : `<div class="w-full h-full flex items-center justify-center text-sm text-[var(--muted-foreground)]">Foto em breve</div>`
               }
-              <span class="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-black/65 text-white">
-                <span class="w-2.5 h-2.5 rounded-full border border-white/60" style="background:${p.color || '#1F2937'}"></span>
-                ${p.type || 'PLA'}
-              </span>
+              ${pixDiscount >= 3 ? `<span class="absolute top-3 left-3 px-2.5 py-1 rounded-full text-xs font-extrabold bg-[#16a34a] text-white shadow-sm">⚡ ${pixDiscount}% OFF no Pix</span>` : ''}
             </div>
-            <div class="p-4 flex-1 flex flex-col justify-between gap-3">
-              <h3 class="text-sm font-bold leading-snug">${p.name}</h3>
-              <div class="grid grid-cols-2 gap-2 tabular-nums">
-                <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
-                  <div class="text-[11px] text-[var(--muted-foreground)]">No Pix</div>
-                  <div class="text-base font-extrabold text-[var(--success)]">${brl(p.pixPrice)}</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
-                  <div class="text-[11px] text-[var(--muted-foreground)]">Cartão</div>
-                  <div class="text-base font-extrabold text-[var(--foreground)]">${brl(p.cardPrice)}</div>
+
+            <div class="p-4 flex-1 flex flex-col justify-between gap-3.5">
+              <div class="space-y-2.5">
+                <h3 class="text-base font-extrabold leading-snug">${esc(p.name)}</h3>
+
+                <!-- Interactive Color Swatch Picker -->
+                <div class="space-y-1.5">
+                  <div class="text-xs text-[var(--muted-foreground)]">Cor: <strong class="text-[var(--foreground)]">${esc(chosenCol.name)}</strong></div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    ${colors.slice(0, 6).map((c) => `
+                      <button type="button" onclick="selectProductColor('${p.id}', '${esc(c.name)}')" title="${esc(c.name)}" class="w-6 h-6 rounded-full border border-black/20 transition cursor-pointer ${c.name === chosenCol.name ? 'swatch-selected' : 'hover:scale-110'}" style="background:${c.color}"></button>
+                    `).join('')}
+                  </div>
                 </div>
               </div>
-              <a href="${buildWaLink(waMsg)}" target="_blank" rel="noopener" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition text-center block shadow-sm">
-                💬 Pedir no WhatsApp
-              </a>
+
+              <div class="space-y-2.5">
+                <div class="flex items-end justify-between gap-2 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] tabular-nums">
+                  <div>
+                    <div class="text-xs text-[var(--muted-foreground)] font-medium">No Pix</div>
+                    <div class="text-xl font-extrabold text-[var(--success)] leading-tight">${brl(p.pixPrice)}</div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-xs text-[var(--muted-foreground)]">No Cartão</div>
+                    <div class="text-sm font-bold text-[var(--foreground)]">${brl(p.cardPrice)}</div>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-12 gap-2">
+                  <button onclick="addToCart('${p.id}')" class="col-span-8 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold bg-[var(--primary)] text-white hover:opacity-95 transition cursor-pointer shadow-sm">
+                    + Adicionar à Sacola
+                  </button>
+                  <a href="${buildWaLink(quickWaMsg)}" target="_blank" rel="noopener" title="Pedir direto no WhatsApp" class="col-span-4 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold bg-[#25D366] text-white hover:opacity-95 transition text-center flex items-center justify-center gap-1 shadow-sm">
+                    💬 Pedir
+                  </a>
+                </div>
+              </div>
             </div>
           </article>
         `;
       }).join('');
     };
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        window.closeCartModal();
+        window.closeLightbox();
+      }
+    });
 
     async function init() {
       const params = new URLSearchParams(window.location.search);
@@ -327,25 +716,24 @@
       if (loaded) {
         vitrineData = loaded;
       } else {
-        // Fallback showcase using default catalog if opened cold
         vitrineData = {
           whatsapp: '',
           instagram: '@meumundo3d',
           colors: [
             { name: 'Preto Eclipse', type: 'PLA', color: '#1F2937' },
             { name: 'Branco Aurora', type: 'PLA', color: '#E5E7EB' },
-            { name: 'Azul Horizonte', type: 'PLA', color: '#1D4ED8' },
-            { name: 'Preto Eclipse', type: 'PETG', color: '#0F172A' }
+            { name: 'Azul Horizonte', type: 'PLA', color: '#1D4ED8' }
           ],
           products: [
             { id: 'c1', name: 'Suporte de Toalha em Arco c/ Trava de Bolinha', type: 'PETG', color: '#0F172A', pixPrice: 24.90, cardPrice: 26.90 },
-            { id: 'c5', name: 'Suporte Gamer de Mesa — 2 Controles + 1 Headset', type: 'PLA', color: '#1F2937', pixPrice: 44.90, cardPrice: 47.90 },
-            { id: 'c9', name: 'Suporte de Tomada Amazon Alexa Echo Dot 3', type: 'PLA', color: '#1F2937', pixPrice: 24.90, cardPrice: 26.90 },
-            { id: 'c11', name: 'Kit 2 Chaveiros Dragões 3D Articulados (AMS)', type: 'PLA', color: '#1F2937', pixPrice: 29.90, cardPrice: 31.90 }
+            { id: 'c5', name: 'Suporte Gamer de Mesa — 2 Controles + 1 Headset (Preto)', type: 'PLA', color: '#1F2937', pixPrice: 44.90, cardPrice: 47.90 },
+            { id: 'c9', name: 'Suporte de Tomada Amazon Alexa Echo Dot 3 (Fio Oculto)', type: 'PLA', color: '#1F2937', pixPrice: 24.90, cardPrice: 26.90 },
+            { id: 'c11', name: 'Kit 2 Chaveiros Dragões 3D Articulados (Preto e Branco AMS)', type: 'PLA', color: '#1F2937', pixPrice: 29.90, cardPrice: 31.90 }
           ]
         };
       }
       window.renderVitrine();
+      updateCartUI();
     }
 
     init();
