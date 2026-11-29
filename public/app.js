@@ -1,14 +1,23 @@
-// Meu Mundo 3D — Core Application Engine (v2.2.0)
+// Meu Mundo 3D — Core Application Engine (v2.2.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.2.0';
+const APP_VERSION = 'v2.2.1';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.2.1',
+    date: '29/11/2026',
+    title: 'Preço no Cartão visível no Catálogo',
+    current: true,
+    changes: [
+      'Adicionada a caixinha de preço no Cartão direto nos cards do Catálogo (Pix, Cartão, Shopee e ML) atualizando em tempo real com a taxa configurada.'
+    ]
+  },
   {
     version: 'v2.2.0',
     date: '29/11/2026',
     title: 'Vitrine Turbinada para Vendas',
-    current: true,
+    current: false,
     changes: [
       'Sacola / Carrinho de Compras na Vitrine Pública com barra flutuante e envio do pedido completo no WhatsApp.',
       'Seletor clicável de cores direto em cada produto (puxado do estoque real).',
@@ -1305,6 +1314,7 @@ function generateCareCardPdf() {
 // =========================================================================
 function renderCatalogAndSales() {
   const pixCh = state.config.channels.find((c) => c.id === 'pix') || state.config.channels[0];
+  const cardCh = state.config.channels.find((c) => c.id === 'card') || state.config.channels[1] || pixCh;
   const shopeeCh = state.config.channels.find((c) => c.id === 'shopee') || state.config.channels[0];
   const mlCh = state.config.channels.find((c) => c.id === 'ml_classic') || state.config.channels[0];
 
@@ -1327,10 +1337,11 @@ function renderCatalogAndSales() {
     const primary = getFilament(fils[0].filId);
     const c = computeCosts(p);
     const pPix = computeChannelPrice(c.total, pixCh, p.margin);
+    const pCard = computeChannelPrice(c.total, cardCh, p.margin);
     const pShopee = computeChannelPrice(c.total, shopeeCh, p.margin);
     const pMl = computeChannelPrice(c.total, mlCh, p.margin);
     const profitHr = c.totalHours > 0 ? pShopee.profit / c.totalHours : 0;
-    return { p, fils, primary, c, pPix, pShopee, pMl, profitHr };
+    return { p, fils, primary, c, pPix, pCard, pShopee, pMl, profitHr };
   });
 
   if (q) {
@@ -1349,7 +1360,7 @@ function renderCatalogAndSales() {
   if (enriched.length === 0) {
     grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-[var(--muted-foreground)]">Nenhum produto encontrado com esses filtros.</div>`;
   } else {
-    grid.innerHTML = enriched.map(({ p, fils, primary, c, pPix, pShopee, pMl, profitHr }) => {
+    grid.innerHTML = enriched.map(({ p, fils, primary, c, pPix, pCard, pShopee, pMl, profitHr }) => {
       const imgSrc = getProductImage(p);
       const colorDots = fils.map((f) => `<span class="w-2.5 h-2.5 rounded-full border border-white/60" style="background:${getFilament(f.filId).color}"></span>`).join('');
       const amsTag = fils.length > 1 ? ` • ${fils.length} cores AMS` : '';
@@ -1379,10 +1390,14 @@ function renderCatalogAndSales() {
               </p>
             </div>
 
-            <div class="grid grid-cols-3 gap-1.5 text-center tabular-nums">
+            <div class="grid grid-cols-2 gap-1.5 text-center tabular-nums">
               <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
                 <div class="text-[11px] text-[var(--muted-foreground)]">Pix</div>
                 <div class="text-xs font-extrabold text-[var(--success)]">${brl(pPix.price)}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Cartão</div>
+                <div class="text-xs font-extrabold text-[var(--chart-4)]">${brl(pCard.price)}</div>
               </div>
               <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
                 <div class="text-[11px] text-[var(--muted-foreground)]">Shopee</div>
