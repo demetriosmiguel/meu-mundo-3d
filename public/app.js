@@ -1,14 +1,23 @@
-// Meu Mundo 3D — Core Application Engine (v2.3.0)
+// Meu Mundo 3D — Core Application Engine (v2.3.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.3.0';
+const APP_VERSION = 'v2.3.1';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.3.1',
+    date: '02/12/2026',
+    title: 'Impressão Térmica Epson TM-T20 Mais Escura e Nítida',
+    current: true,
+    changes: [
+      'Substituída a fonte fina Courier New por Arial encorpada (negrito 700/900) com maior contraste nos cupons 80mm/58mm para sair bem escuro na Epson TM-T20.'
+    ]
+  },
   {
     version: 'v2.3.0',
     date: '02/12/2026',
     title: 'Integração Impressora Térmica Epson TM-T20 (80mm)',
-    current: true,
+    current: false,
     changes: [
       'Novo formato Cupom Térmico 80mm (Epson TM-T20) no Cartão de Cuidados com logo P&B, dicas e QR Code.',
       'Botão 🖨️ Cupom no Histórico de Vendas para imprimir Comprovante Não Fiscal 80mm para o cliente.',

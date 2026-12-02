@@ -53,10 +53,11 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Courier New', Courier, system-ui, monospace;
+      font-family: Arial, Helvetica, 'Segoe UI', system-ui, sans-serif;
       background: #e2e8f0;
       color: #000000;
       padding: 14px;
+      -webkit-font-smoothing: none;
     }
     .toolbar {
       max-width: ${pageMm + 16}mm;
@@ -94,52 +95,56 @@
       padding: 4mm ${(pageMm - contentMm) / 2}mm 6mm;
       box-shadow: 0 4px 16px rgba(0,0,0,0.12);
       color: #000000;
-      font-size: ${pageMm === 58 ? '11px' : '12px'};
-      line-height: 1.35;
+      font-family: Arial, Helvetica, 'Segoe UI', sans-serif;
+      font-weight: 700;
+      font-size: ${pageMm === 58 ? '12px' : '13px'};
+      line-height: 1.38;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     .center { text-align: center; }
-    .bold { font-weight: 700; }
+    .bold { font-weight: 900; }
     .logo-bw {
-      width: 44px;
-      height: 44px;
+      width: 48px;
+      height: 48px;
       object-fit: contain;
-      filter: grayscale(100%) contrast(150%);
+      filter: grayscale(100%) contrast(220%) brightness(0.95);
       margin: 0 auto 4px;
       display: block;
     }
-    .brand { font-size: 16px; font-weight: 900; letter-spacing: 0.4px; font-family: system-ui, sans-serif; }
-    .sub { font-size: 10.5px; }
-    .hr { border: none; border-top: 1px dashed #000; margin: 7px 0; }
-    .hr-solid { border: none; border-top: 2px solid #000; margin: 7px 0; }
+    .brand { font-size: 17px; font-weight: 900; letter-spacing: 0.4px; }
+    .sub { font-size: 11.5px; font-weight: 700; }
+    .hr { border: none; border-top: 1.5px dashed #000; margin: 7px 0; }
+    .hr-solid { border: none; border-top: 2.5px solid #000; margin: 7px 0; }
     .title-box {
-      border: 1.5px solid #000;
-      padding: 4px 6px;
+      border: 2px solid #000;
+      padding: 5px 6px;
       text-align: center;
       font-weight: 900;
-      font-size: 12.5px;
-      letter-spacing: 0.5px;
-      margin: 6px 0;
-      font-family: system-ui, sans-serif;
+      font-size: 13.5px;
+      letter-spacing: 0.4px;
+      margin: 7px 0;
     }
-    .row { display: flex; justify-content: space-between; gap: 6px; margin: 3px 0; }
-    .row .k { font-weight: 700; }
-    .row .v { text-align: right; }
-    .big-val { font-size: 16px; font-weight: 900; font-family: system-ui, sans-serif; }
-    .tips-list { padding-left: 14px; font-size: 10.5px; margin-top: 4px; }
-    .tips-list li { margin-bottom: 3px; }
+    .row { display: flex; justify-content: space-between; gap: 6px; margin: 3.5px 0; }
+    .row .k { font-weight: 900; }
+    .row .v { text-align: right; font-weight: 700; }
+    .big-val { font-size: 17px; font-weight: 900; }
+    .tips-list { padding-left: 15px; font-size: 11.5px; font-weight: 700; margin-top: 5px; }
+    .tips-list li { margin-bottom: 4px; }
     .qr {
-      width: 112px;
-      height: 112px;
+      width: 118px;
+      height: 118px;
       display: block;
       margin: 6px auto 4px;
       image-rendering: pixelated;
+      filter: contrast(200%);
     }
     .check-row {
       display: flex;
       justify-content: space-between;
       gap: 4px;
-      font-weight: 700;
-      font-size: 11px;
+      font-weight: 900;
+      font-size: 11.5px;
       margin: 6px 0;
     }
     .cut-space { height: 6mm; }
