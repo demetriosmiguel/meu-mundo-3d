@@ -38,7 +38,7 @@
   // Reusable high-contrast monochrome thermal window optimized for Epson TM-T20 (80mm / 58mm)
   function openThermalWindow(title, bodyHtml, rollWidthMm) {
     const pageMm = rollWidthMm === 58 ? 58 : 80;
-    const contentMm = rollWidthMm === 58 ? 48 : 72;
+    const contentMm = rollWidthMm === 58 ? 46 : 66;
     const win = window.open('', '_blank', 'width=440,height=720');
     if (!win) {
       alert('Permita pop-ups para abrir a impressão térmica (Epson TM-T20).');
@@ -89,51 +89,54 @@
       cursor: pointer;
     }
     .ticket {
-      width: ${pageMm}mm;
+      width: ${contentMm}mm;
+      max-width: 100%;
       margin: 0 auto;
       background: #ffffff;
-      padding: 4mm ${(pageMm - contentMm) / 2}mm 6mm;
+      padding: 3mm 2mm 6mm;
       box-shadow: 0 4px 16px rgba(0,0,0,0.12);
       color: #000000;
       font-family: Arial, Helvetica, 'Segoe UI', sans-serif;
       font-weight: 700;
-      font-size: ${pageMm === 58 ? '12px' : '13px'};
-      line-height: 1.38;
+      font-size: ${pageMm === 58 ? '11.5px' : '12px'};
+      line-height: 1.36;
+      overflow-wrap: break-word;
+      word-break: break-word;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
     .center { text-align: center; }
     .bold { font-weight: 900; }
     .logo-bw {
-      width: 48px;
-      height: 48px;
+      width: 44px;
+      height: 44px;
       object-fit: contain;
       filter: grayscale(100%) contrast(220%) brightness(0.95);
       margin: 0 auto 4px;
       display: block;
     }
-    .brand { font-size: 17px; font-weight: 900; letter-spacing: 0.4px; }
-    .sub { font-size: 11.5px; font-weight: 700; }
-    .hr { border: none; border-top: 1.5px dashed #000; margin: 7px 0; }
-    .hr-solid { border: none; border-top: 2.5px solid #000; margin: 7px 0; }
+    .brand { font-size: 15.5px; font-weight: 900; letter-spacing: 0.3px; }
+    .sub { font-size: 11px; font-weight: 700; }
+    .hr { border: none; border-top: 1.5px dashed #000; margin: 6px 0; }
+    .hr-solid { border: none; border-top: 2px solid #000; margin: 6px 0; }
     .title-box {
       border: 2px solid #000;
-      padding: 5px 6px;
+      padding: 4px 5px;
       text-align: center;
       font-weight: 900;
-      font-size: 13.5px;
-      letter-spacing: 0.4px;
-      margin: 7px 0;
+      font-size: 12.5px;
+      letter-spacing: 0.3px;
+      margin: 6px 0;
     }
-    .row { display: flex; justify-content: space-between; gap: 6px; margin: 3.5px 0; }
-    .row .k { font-weight: 900; }
-    .row .v { text-align: right; font-weight: 700; }
-    .big-val { font-size: 17px; font-weight: 900; }
-    .tips-list { padding-left: 15px; font-size: 11.5px; font-weight: 700; margin-top: 5px; }
-    .tips-list li { margin-bottom: 4px; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin: 3px 0; }
+    .row .k { font-weight: 900; flex-shrink: 0; }
+    .row .v { text-align: right; font-weight: 700; min-width: 0; }
+    .big-val { font-size: 15.5px; font-weight: 900; }
+    .tips-list { padding-left: 14px; font-size: 11px; font-weight: 700; margin-top: 4px; }
+    .tips-list li { margin-bottom: 3.5px; }
     .qr {
-      width: 118px;
-      height: 118px;
+      width: 110px;
+      height: 110px;
       display: block;
       margin: 6px auto 4px;
       image-rendering: pixelated;
@@ -142,16 +145,23 @@
     .check-row {
       display: flex;
       justify-content: space-between;
+      flex-wrap: wrap;
       gap: 4px;
       font-weight: 900;
-      font-size: 11.5px;
+      font-size: 10.5px;
       margin: 6px 0;
     }
     .cut-space { height: 6mm; }
     @media print {
-      body { background: #fff; padding: 0; margin: 0; }
+      html, body { background: #fff; padding: 0; margin: 0; width: 100%; }
       .toolbar { display: none !important; }
-      .ticket { box-shadow: none; margin: 0; width: ${pageMm}mm; }
+      .ticket {
+        box-shadow: none;
+        margin: 0 auto;
+        width: 100%;
+        max-width: ${contentMm}mm;
+        padding: 2mm 2.5mm 6mm;
+      }
       @page {
         size: ${pageMm}mm auto;
         margin: 0;

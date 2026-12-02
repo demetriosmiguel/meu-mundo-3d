@@ -1,14 +1,23 @@
-// Meu Mundo 3D — Core Application Engine (v2.3.1)
+// Meu Mundo 3D — Core Application Engine (v2.3.2)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.3.1';
+const APP_VERSION = 'v2.3.2';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.3.2',
+    date: '02/12/2026',
+    title: 'Ajuste de Margens na Epson TM-T20 (Sem Cortes)',
+    current: true,
+    changes: [
+      'Ajustada a largura útil dos cupons térmicos para 66mm (dentro dos 72mm imprimíveis da Epson TM-T20) com margens laterais de segurança para evitar cortes nas bordas.'
+    ]
+  },
   {
     version: 'v2.3.1',
     date: '02/12/2026',
     title: 'Impressão Térmica Epson TM-T20 Mais Escura e Nítida',
-    current: true,
+    current: false,
     changes: [
       'Substituída a fonte fina Courier New por Arial encorpada (negrito 700/900) com maior contraste nos cupons 80mm/58mm para sair bem escuro na Epson TM-T20.'
     ]
