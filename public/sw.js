@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meu-mundo-3d-v2.2.1';
+const CACHE_NAME = 'meu-mundo-3d-v2.3.0';
 const CORE_ASSETS = [
   '/',
   '/index.html',

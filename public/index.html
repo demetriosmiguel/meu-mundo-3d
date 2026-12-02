@@ -143,7 +143,7 @@
               <div class="font-extrabold text-sm leading-tight truncate">Meu Mundo 3D</div>
               <div class="flex items-center gap-1.5 mt-0.5">
                 <span class="text-[11px] font-semibold px-1.5 py-0.2 rounded-full bg-[var(--secondary)] text-[var(--primary)]">A1 Combo</span>
-                <button onclick="openVersionModal()" title="Ver histórico de versões" class="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer tabular-nums" id="appVersionBadge">v2.2.1</button>
+                <button onclick="openVersionModal()" title="Ver histórico de versões" class="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer tabular-nums" id="appVersionBadge">v2.3.0</button>
               </div>
             </div>
           </div>
@@ -428,8 +428,9 @@
               <h2 class="text-sm font-bold">Dados do Bambu Studio</h2>
               <p class="text-xs text-[var(--muted-foreground)]">Suporte a 1 até 4 cores simultâneas (AMS Lite)</p>
             </div>
-            <div class="flex items-center gap-1.5">
-              <button onclick="copyCalcWhatsAppQuote()" title="Copiar orçamento pronto para WhatsApp" class="px-3 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition cursor-pointer">💬 Orçamento</button>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button onclick="copyCalcWhatsAppQuote()" title="Copiar orçamento pronto para WhatsApp" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition cursor-pointer">💬 Orçamento</button>
+              <button onclick="printCalcThermalQuote()" title="Imprimir orçamento na Epson TM-T20 (80mm)" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 transition cursor-pointer">🖨️ 80mm</button>
               <button id="btnSaveCatalog" onclick="saveCalcToCatalog(false)" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition shrink-0 cursor-pointer">+ Salvar</button>
             </div>
           </div>
@@ -814,6 +815,13 @@
               <label class="block text-xs text-[var(--muted-foreground)] mb-1">Horímetro Inicial A1 (h)</label>
               <input id="cfgBaseHours" type="number" step="1" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
             </div>
+            <div>
+              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Impressora Térmica (Bobina)</label>
+              <select id="cfgThermalWidth" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer">
+                <option value="80">80mm — Epson TM-T20 (Padrão)</option>
+                <option value="58">58mm — Bobina Compacta</option>
+              </select>
+            </div>
           </div>
           <div class="p-3 rounded-xl bg-[var(--secondary)] text-xs flex flex-wrap justify-between gap-2">
             <span>Custo Real kWh: <strong id="cfgKwhCalc">R$ 1,18</strong></span>
@@ -844,7 +852,7 @@
     <footer class="pt-2 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] border-t border-[var(--border)]">
       <span>Meu Mundo 3D — Gestão &amp; Precificação</span>
       <button onclick="openVersionModal()" class="inline-flex items-center gap-1.5 font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] transition cursor-pointer">
-        <span id="appVersionFooter" class="tabular-nums">v2.2.1</span>
+        <span id="appVersionFooter" class="tabular-nums">v2.3.0</span>
         <span>•</span>
         <span class="underline decoration-dotted underline-offset-2">Histórico de versões</span>
       </button>
@@ -1084,6 +1092,7 @@
           <div>
             <label class="block text-[var(--muted-foreground)] mb-1">Formato de Impressão</label>
             <select id="ccLayout" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]">
+              <option value="thermal80">Cupom Térmico 80mm (Epson TM-T20)</option>
               <option value="a4">Folha A4 (8 cartões)</option>
               <option value="thermal">Etiqueta Térmica 10×15cm</option>
             </select>

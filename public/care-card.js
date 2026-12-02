@@ -1,4 +1,4 @@
-// 1-click Printable Care Cards & Packaging Labels generator for Meu Mundo 3D
+// Print & Epson TM-T20 Thermal Receipt (80mm / 58mm) Engine for Meu Mundo 3D
 (function () {
   const CARE_TIPS = {
     PLA: [
@@ -26,16 +26,188 @@
       .replace(/"/g, '&quot;');
   }
 
+  function brl(v) {
+    return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
+  function getThermalWidthMm(opts) {
+    const w = Number(opts && opts.rollWidthMm);
+    return w === 58 ? 58 : 80;
+  }
+
+  // Reusable high-contrast monochrome thermal window optimized for Epson TM-T20 (80mm / 58mm)
+  function openThermalWindow(title, bodyHtml, rollWidthMm) {
+    const pageMm = rollWidthMm === 58 ? 58 : 80;
+    const contentMm = rollWidthMm === 58 ? 48 : 72;
+    const win = window.open('', '_blank', 'width=440,height=720');
+    if (!win) {
+      alert('Permita pop-ups para abrir a impressão térmica (Epson TM-T20).');
+      return;
+    }
+
+    win.document.write(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>${esc(title)} — Epson TM-T20</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Courier New', Courier, system-ui, monospace;
+      background: #e2e8f0;
+      color: #000000;
+      padding: 14px;
+    }
+    .toolbar {
+      max-width: ${pageMm + 16}mm;
+      margin: 0 auto 12px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .toolbar small { font-size: 11px; color: #475569; line-height: 1.35; }
+    .btn {
+      background: #0b4db8;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .ticket {
+      width: ${pageMm}mm;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 4mm ${(pageMm - contentMm) / 2}mm 6mm;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      color: #000000;
+      font-size: ${pageMm === 58 ? '11px' : '12px'};
+      line-height: 1.35;
+    }
+    .center { text-align: center; }
+    .bold { font-weight: 700; }
+    .logo-bw {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      filter: grayscale(100%) contrast(150%);
+      margin: 0 auto 4px;
+      display: block;
+    }
+    .brand { font-size: 16px; font-weight: 900; letter-spacing: 0.4px; font-family: system-ui, sans-serif; }
+    .sub { font-size: 10.5px; }
+    .hr { border: none; border-top: 1px dashed #000; margin: 7px 0; }
+    .hr-solid { border: none; border-top: 2px solid #000; margin: 7px 0; }
+    .title-box {
+      border: 1.5px solid #000;
+      padding: 4px 6px;
+      text-align: center;
+      font-weight: 900;
+      font-size: 12.5px;
+      letter-spacing: 0.5px;
+      margin: 6px 0;
+      font-family: system-ui, sans-serif;
+    }
+    .row { display: flex; justify-content: space-between; gap: 6px; margin: 3px 0; }
+    .row .k { font-weight: 700; }
+    .row .v { text-align: right; }
+    .big-val { font-size: 16px; font-weight: 900; font-family: system-ui, sans-serif; }
+    .tips-list { padding-left: 14px; font-size: 10.5px; margin-top: 4px; }
+    .tips-list li { margin-bottom: 3px; }
+    .qr {
+      width: 112px;
+      height: 112px;
+      display: block;
+      margin: 6px auto 4px;
+      image-rendering: pixelated;
+    }
+    .check-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      font-weight: 700;
+      font-size: 11px;
+      margin: 6px 0;
+    }
+    .cut-space { height: 6mm; }
+    @media print {
+      body { background: #fff; padding: 0; margin: 0; }
+      .toolbar { display: none !important; }
+      .ticket { box-shadow: none; margin: 0; width: ${pageMm}mm; }
+      @page {
+        size: ${pageMm}mm auto;
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-row">
+      <strong style="font-size:13px;">🖨️ Epson TM-T20 (${pageMm}mm)</strong>
+      <button class="btn" onclick="window.print()">Imprimir Agora</button>
+    </div>
+    <small>Dica: selecione a impressora <strong>EPSON TM-T20</strong>, marque <strong>Margens: Nenhuma</strong> e <strong>Escala: 100%</strong>. O corte automático dispara ao final.</small>
+  </div>
+  <div class="ticket">
+    ${bodyHtml}
+    <div class="cut-space"></div>
+  </div>
+</body>
+</html>`);
+    win.document.close();
+  }
+
+  // 1. Care Card / Packaging Label (A4, 10x15cm, OR 80mm/58mm Epson TM-T20)
   window.openCareCardPrint = function (opts) {
     const material = (opts && opts.material) || 'PLA';
-    const layout = (opts && opts.layout) || 'a4'; // 'a4' | 'thermal'
+    const layout = (opts && opts.layout) || 'thermal80'; // 'thermal80' | 'a4' | 'thermal'
     const qrUrl = (opts && opts.qrUrl) || 'https://meumundo3dpainel.web.app/vitrine';
     const handleText = (opts && opts.handleText) || '@meumundo3d';
     const whatsappDisplay = (opts && opts.whatsappDisplay) || '';
     const customNote = (opts && opts.customNote) || 'Escaneie para ver o catálogo ou pedir sua peça personalizada!';
     const logoSrc = window.BRAND_LOGO || '/icon-192.png';
     const tips = CARE_TIPS[material] || CARE_TIPS.GERAL;
-    const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&data=${encodeURIComponent(qrUrl)}`;
+    const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=2&data=${encodeURIComponent(qrUrl)}`;
+
+    if (layout === 'thermal80') {
+      const rollMm = getThermalWidthMm(opts);
+      const html = `
+        <div class="center">
+          <img src="${logoSrc}" alt="Meu Mundo 3D" class="logo-bw" />
+          <div class="brand">MEU MUNDO 3D</div>
+          <div class="sub">Criando ideias, peça por peça!</div>
+        </div>
+        <div class="title-box">CUIDADOS COM SUA PEÇA (${esc(material)})</div>
+        <ul class="tips-list">
+          ${tips.map((t) => `<li>${esc(t)}</li>`).join('')}
+        </ul>
+        <hr class="hr" />
+        <div class="center">
+          <div class="bold" style="font-size:11px;">${esc(customNote)}</div>
+          <img src="${qrImgSrc}" alt="QR Code" class="qr" />
+          <div class="bold">${esc(handleText)}</div>
+          ${whatsappDisplay ? `<div class="sub bold">${esc(whatsappDisplay)}</div>` : ''}
+        </div>
+        <hr class="hr" />
+        <div class="center sub bold">OBRIGADO PELA PREFERÊNCIA!</div>
+      `;
+      openThermalWindow(`Cartão de Cuidados ${material}`, html, rollMm);
+      return;
+    }
 
     const cardHtml = `
       <div class="card">
@@ -85,147 +257,39 @@
   <title>Cartões de Cuidado — Meu Mundo 3D</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-      background: #f1f5f9;
-      color: #0f172a;
-      padding: 16px;
-    }
-    .toolbar {
-      max-width: 210mm;
-      margin: 0 auto 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 10px 16px;
-    }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #f1f5f9; color: #0f172a; padding: 16px; }
+    .toolbar { max-width: 210mm; margin: 0 auto 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 16px; }
     .toolbar span { font-size: 13px; color: #475569; }
-    .btn {
-      background: #0b4db8;
-      color: #fff;
-      border: none;
-      padding: 8px 16px;
-      border-radius: 10px;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-    }
+    .btn { background: #0b4db8; color: #fff; border: none; padding: 8px 16px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; }
     .sheet {
-      margin: 0 auto;
-      background: #ffffff;
+      margin: 0 auto; background: #ffffff;
       ${layout === 'thermal'
         ? 'width: 100mm; min-height: 145mm; padding: 6mm; display: flex; align-items: center; justify-content: center;'
         : 'width: 210mm; min-height: 297mm; padding: 8mm; display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, 1fr); gap: 5mm;'}
       box-shadow: 0 4px 20px rgba(0,0,0,0.08);
     }
-    .card {
-      border: 1px dashed #cbd5e1;
-      border-radius: 10px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      background: #fff;
-      ${layout === 'thermal' ? 'width: 100%; height: 100%;' : ''}
-    }
-    .accent {
-      height: 5px;
-      background: linear-gradient(90deg, #0099FF 0%, #FF8C00 52%, #84CC16 100%);
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    .card-body {
-      padding: ${layout === 'thermal' ? '14px' : '10px 12px'};
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .top {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .logo {
-      width: ${layout === 'thermal' ? '44px' : '34px'};
-      height: ${layout === 'thermal' ? '44px' : '34px'};
-      object-fit: contain;
-      border-radius: 8px;
-      border: 1px solid #e2e8f0;
-      padding: 2px;
-    }
+    .card { border: 1px dashed #cbd5e1; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; background: #fff; ${layout === 'thermal' ? 'width: 100%; height: 100%;' : ''} }
+    .accent { height: 5px; background: linear-gradient(90deg, #0099FF 0%, #FF8C00 52%, #84CC16 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .card-body { padding: ${layout === 'thermal' ? '14px' : '10px 12px'}; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .top { display: flex; align-items: center; gap: 8px; }
+    .logo { width: ${layout === 'thermal' ? '44px' : '34px'}; height: ${layout === 'thermal' ? '44px' : '34px'}; object-fit: contain; border-radius: 8px; border: 1px solid #e2e8f0; padding: 2px; }
     .brand { font-size: ${layout === 'thermal' ? '16px' : '13px'}; font-weight: 800; color: #0f172a; }
     .tagline { font-size: ${layout === 'thermal' ? '11px' : '9.5px'}; color: #64748b; }
-    .mat-badge {
-      margin-left: auto;
-      font-size: 10px;
-      font-weight: 800;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: #e8f0fe;
-      color: #0b4db8;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    .middle {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex: 1;
-    }
+    .mat-badge { margin-left: auto; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #e8f0fe; color: #0b4db8; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .middle { display: flex; align-items: center; gap: 10px; flex: 1; }
     .tips { flex: 1; }
-    .tips-title {
-      font-size: ${layout === 'thermal' ? '12px' : '10.5px'};
-      font-weight: 800;
-      color: #0b4db8;
-      margin-bottom: 4px;
-    }
-    .tips ul {
-      padding-left: 14px;
-      font-size: ${layout === 'thermal' ? '11px' : '9px'};
-      line-height: 1.38;
-      color: #334155;
-    }
+    .tips-title { font-size: ${layout === 'thermal' ? '12px' : '10.5px'}; font-weight: 800; color: #0b4db8; margin-bottom: 4px; }
+    .tips ul { padding-left: 14px; font-size: ${layout === 'thermal' ? '11px' : '9px'}; line-height: 1.38; color: #334155; }
     .tips li { margin-bottom: 3px; }
-    .qr-box {
-      text-align: center;
-      flex-shrink: 0;
-    }
-    .qr {
-      width: ${layout === 'thermal' ? '88px' : '64px'};
-      height: ${layout === 'thermal' ? '88px' : '64px'};
-      border: 1px solid #e2e8f0;
-      border-radius: 6px;
-      padding: 2px;
-    }
-    .qr-caption {
-      font-size: 8.5px;
-      font-weight: 700;
-      color: #0f172a;
-      margin-top: 2px;
-    }
-    .footer {
-      border-top: 1px solid #e2e8f0;
-      padding-top: 5px;
-      font-size: ${layout === 'thermal' ? '10px' : '8.5px'};
-      color: #475569;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
-    }
+    .qr-box { text-align: center; flex-shrink: 0; }
+    .qr { width: ${layout === 'thermal' ? '88px' : '64px'}; height: ${layout === 'thermal' ? '88px' : '64px'}; border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px; }
+    .qr-caption { font-size: 8.5px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    .footer { border-top: 1px solid #e2e8f0; padding-top: 5px; font-size: ${layout === 'thermal' ? '10px' : '8.5px'}; color: #475569; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     @media print {
       body { background: #fff; padding: 0; }
       .toolbar { display: none !important; }
       .sheet { box-shadow: none; margin: 0; }
-      @page {
-        size: ${layout === 'thermal' ? '100mm 150mm' : 'A4'};
-        margin: 0;
-      }
+      @page { size: ${layout === 'thermal' ? '100mm 150mm' : 'A4'}; margin: 0; }
     }
   </style>
 </head>
@@ -238,5 +302,133 @@
 </body>
 </html>`);
     win.document.close();
+  };
+
+  // 2. Sale Receipt (Cupom Não Fiscal 80mm — Epson TM-T20)
+  window.printThermalReceipt = function (opts) {
+    const logoSrc = window.BRAND_LOGO || '/icon-192.png';
+    const rollMm = getThermalWidthMm(opts);
+    const qrUrl = opts.qrUrl || 'https://meumundo3dpainel.web.app/vitrine';
+    const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&margin=2&data=${encodeURIComponent(qrUrl)}`;
+    const unitPrice = (opts.qty > 0 ? opts.totalRev / opts.qty : opts.totalRev);
+
+    const html = `
+      <div class="center">
+        <img src="${logoSrc}" alt="Meu Mundo 3D" class="logo-bw" />
+        <div class="brand">MEU MUNDO 3D</div>
+        <div class="sub">Criando ideias, peça por peça!</div>
+        ${opts.instagram ? `<div class="sub">${esc(opts.instagram)}</div>` : ''}
+        ${opts.whatsapp ? `<div class="sub">WhatsApp: ${esc(opts.whatsapp)}</div>` : ''}
+      </div>
+      <div class="title-box">COMPROVANTE DE VENDA</div>
+      <div class="center sub">(Documento sem valor fiscal)</div>
+      <hr class="hr" />
+      <div class="row"><span class="k">Data:</span><span class="v">${esc(opts.date)}</span></div>
+      <div class="row"><span class="k">Canal:</span><span class="v">${esc(opts.channelName)}</span></div>
+      <hr class="hr" />
+      <div class="bold" style="margin-bottom:4px;">${esc(opts.prodName)}</div>
+      <div class="row"><span>${opts.qty}x ${brl(unitPrice)}</span><span class="bold">${brl(opts.totalRev)}</span></div>
+      <hr class="hr-solid" />
+      <div class="row"><span class="big-val">TOTAL</span><span class="big-val">${brl(opts.totalRev)}</span></div>
+      <hr class="hr" />
+      <div class="sub">
+        <strong>Cuidados com sua peça 3D:</strong><br/>
+        • Não expor ao sol forte ou carro fechado.<br/>
+        • Limpar com pano úmido e sabão neutro.
+      </div>
+      <hr class="hr" />
+      <div class="center">
+        <div class="sub bold">Veja mais peças na nossa Vitrine:</div>
+        <img src="${qrImgSrc}" alt="QR Code" class="qr" />
+        <div class="bold sub">OBRIGADO PELA COMPRA!</div>
+      </div>
+    `;
+    openThermalWindow('Comprovante de Venda', html, rollMm);
+  };
+
+  // 3. Production Order Ticket (Ficha de Produção / Embalagem 80mm — Epson TM-T20)
+  window.printProductionTicket = function (opts) {
+    const rollMm = getThermalWidthMm(opts);
+    const total = (Number(opts.unitPrice) || 0) * (Number(opts.qty) || 1);
+    const deadlineBr = opts.deadline ? opts.deadline.split('-').reverse().join('/') : 'A combinar';
+
+    const html = `
+      <div class="center">
+        <div class="brand">MEU MUNDO 3D</div>
+        <div class="sub">Bambu Lab A1 Combo • Ordem de Produção</div>
+      </div>
+      <div class="title-box">FICHA DE PRODUÇÃO</div>
+      <div class="row"><span class="k">Cliente:</span><span class="v bold">${esc(opts.client)}</span></div>
+      ${opts.whatsapp ? `<div class="row"><span class="k">WhatsApp:</span><span class="v">${esc(opts.whatsapp)}</span></div>` : ''}
+      <div class="row"><span class="k">Canal:</span><span class="v">${esc(opts.channelName)}</span></div>
+      <div class="row"><span class="k">Prazo:</span><span class="v bold">${esc(deadlineBr)}</span></div>
+      <hr class="hr" />
+      <div class="bold" style="font-size:13px; margin-bottom:4px;">${opts.qty}x ${esc(opts.prodName)}</div>
+      ${opts.notes ? `<div style="border:1px solid #000; padding:4px 6px; margin:5px 0;"><strong>Cor / Obs:</strong> ${esc(opts.notes)}</div>` : ''}
+      <div class="row"><span class="k">Valor Total:</span><span class="v bold">${brl(total)}</span></div>
+      <hr class="hr" />
+      <div class="center bold sub">CONTROLE DE QUALIDADE</div>
+      <div class="check-row">
+        <span>[ ] Impresso</span>
+        <span>[ ] Conferido</span>
+        <span>[ ] Embalado</span>
+      </div>
+      <hr class="hr" />
+      <div class="center sub">Emitido em ${new Date().toLocaleDateString('pt-BR')} ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
+    `;
+    openThermalWindow(`Ficha ${opts.client}`, html, rollMm);
+  };
+
+  // 4. Filament Spool Identification Tag (80mm — Epson TM-T20)
+  window.printFilamentLabel = function (opts) {
+    const rollMm = getThermalWidthMm(opts);
+    const html = `
+      <div class="center">
+        <div class="brand">MEU MUNDO 3D</div>
+        <div class="sub">Controle de Estoque AMS Lite</div>
+      </div>
+      <div class="title-box">${esc(opts.type)} — ${Math.round(opts.leftGrams)} g</div>
+      <div class="center bold" style="font-size:14px; margin:4px 0;">${esc(opts.name)}</div>
+      <hr class="hr" />
+      <div class="row"><span class="k">Restante:</span><span class="v bold">${Math.round(opts.leftGrams)} g / ${opts.totalGrams} g</span></div>
+      <div class="row"><span class="k">Custo/kg:</span><span class="v">${brl(opts.priceKg)}</span></div>
+      <div class="row"><span class="k">Potência:</span><span class="v">${opts.watts} W</span></div>
+      <div class="row"><span class="k">Atualizado:</span><span class="v">${new Date().toLocaleDateString('pt-BR')}</span></div>
+      <hr class="hr" />
+      <div class="center sub">Guardar em saco hermético c/ sílica gel</div>
+    `;
+    openThermalWindow(`Etiqueta ${opts.name}`, html, rollMm);
+  };
+
+  // 5. Thermal Quote Ticket from Calculator (80mm — Epson TM-T20)
+  window.printThermalQuote = function (opts) {
+    const logoSrc = window.BRAND_LOGO || '/icon-192.png';
+    const rollMm = getThermalWidthMm(opts);
+    const qrUrl = opts.qrUrl || 'https://meumundo3dpainel.web.app/vitrine';
+    const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=2&data=${encodeURIComponent(qrUrl)}`;
+
+    const html = `
+      <div class="center">
+        <img src="${logoSrc}" alt="Meu Mundo 3D" class="logo-bw" />
+        <div class="brand">MEU MUNDO 3D</div>
+        <div class="sub">Criando ideias, peça por peça!</div>
+      </div>
+      <div class="title-box">ORÇAMENTO 3D</div>
+      <div class="bold" style="font-size:13px; margin:4px 0;">${esc(opts.name)}</div>
+      <div class="sub">Material/Cor: ${esc(opts.filamentsText)}</div>
+      <div class="sub">Data: ${new Date().toLocaleDateString('pt-BR')}</div>
+      <hr class="hr" />
+      <div class="row"><span class="k">Valor no PIX:</span><span class="big-val">${brl(opts.pixPrice)}</span></div>
+      <div class="row"><span class="k">No Cartão:</span><span class="v bold">${brl(opts.cardPrice)}</span></div>
+      <hr class="hr" />
+      <div class="sub">• Produção sob encomenda: 1 a 2 dias úteis.<br/>• Validade do orçamento: 7 dias.</div>
+      <hr class="hr" />
+      <div class="center">
+        <img src="${qrImgSrc}" alt="QR Code" class="qr" />
+        ${opts.instagram ? `<div class="bold sub">${esc(opts.instagram)}</div>` : ''}
+        ${opts.whatsapp ? `<div class="sub">WhatsApp: ${esc(opts.whatsapp)}</div>` : ''}
+      </div>
+    `;
+    openThermalWindow(`Orçamento ${opts.name}`, html, rollMm);
   };
 })();

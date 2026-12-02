@@ -1,14 +1,28 @@
-// Meu Mundo 3D — Core Application Engine (v2.2.1)
+// Meu Mundo 3D — Core Application Engine (v2.3.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.2.1';
+const APP_VERSION = 'v2.3.0';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.3.0',
+    date: '02/12/2026',
+    title: 'Integração Impressora Térmica Epson TM-T20 (80mm)',
+    current: true,
+    changes: [
+      'Novo formato Cupom Térmico 80mm (Epson TM-T20) no Cartão de Cuidados com logo P&B, dicas e QR Code.',
+      'Botão 🖨️ Cupom no Histórico de Vendas para imprimir Comprovante Não Fiscal 80mm para o cliente.',
+      'Botão 🖨️ nos pedidos da Fila de Produção para imprimir Ficha de Produção / Conferência 80mm.',
+      'Botão 🖨️ nos rolos de filamento para imprimir Etiqueta de Identificação do carretel (peso, material e data).',
+      'Botão 🖨️ 80mm na Calculadora para imprimir Orçamento rápido para clientes presenciais.',
+      'Configuração de largura da bobina (80mm Epson TM-T20 ou 58mm) em Estoque & Config.'
+    ]
+  },
   {
     version: 'v2.2.1',
     date: '29/11/2026',
     title: 'Preço no Cartão visível no Catálogo',
-    current: true,
+    current: false,
     changes: [
       'Adicionada a caixinha de preço no Cartão direto nos cards do Catálogo (Pix, Cartão, Shopee e ML) atualizando em tempo real com a taxa configurada.'
     ]
@@ -105,6 +119,7 @@ const DEFAULT_STATE = {
     whatsapp: '',
     instagram: '@meumundo3d',
     basePrinterHours: 0,
+    thermalRollWidth: 80,
     channels: [
       { id: 'pix', name: 'Venda Direta (Pix)', comm: 0, fixed: 0 },
       { id: 'card', name: 'Venda Direta (Cartão)', comm: 4.99, fixed: 0 },
@@ -1304,9 +1319,66 @@ function generateCareCardPdf() {
     qrUrl,
     handleText: '@' + ig,
     whatsappDisplay: waDigits ? `WhatsApp: ${state.config.whatsapp}` : '',
-    customNote
+    customNote,
+    rollWidthMm: Number(state.config.thermalRollWidth) || 80
   });
   closeCareCardModal();
+}
+
+function printCalcThermalQuote() {
+  const item = getCalcItem();
+  const c = computeCosts(item);
+  const pixCh = state.config.channels.find((x) => x.id === 'pix') || state.config.channels[0];
+  const cardCh = state.config.channels.find((x) => x.id === 'card') || state.config.channels[1] || pixCh;
+  const psych = document.getElementById('cPsychPrice') && document.getElementById('cPsychPrice').checked;
+  const pixPrice = computeChannelPrice(c.total, pixCh, item.margin, { psychPrice: psych }).price;
+  const cardPrice = computeChannelPrice(c.total, cardCh, item.margin, { psychPrice: psych }).price;
+  const filamentsText = getProductFilaments(item).map((x) => getFilament(x.filId).name).join(' + ');
+
+  window.printThermalQuote({
+    name: item.name,
+    filamentsText,
+    pixPrice,
+    cardPrice,
+    qrUrl: `${window.location.origin}/vitrine`,
+    instagram: state.config.instagram || '@meumundo3d',
+    whatsapp: state.config.whatsapp || '',
+    rollWidthMm: Number(state.config.thermalRollWidth) || 80
+  });
+}
+
+function printSaleReceipt(saleId) {
+  const s = state.sales.find((x) => x.id === saleId);
+  if (!s) return;
+  window.printThermalReceipt({
+    date: s.date,
+    prodName: s.prodName,
+    channelName: s.channelName,
+    qty: s.qty,
+    totalRev: s.totalRev,
+    qrUrl: `${window.location.origin}/vitrine`,
+    instagram: state.config.instagram || '@meumundo3d',
+    whatsapp: state.config.whatsapp || '',
+    rollWidthMm: Number(state.config.thermalRollWidth) || 80
+  });
+}
+
+function printOrderTicket(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return;
+  window.printProductionTicket({
+    ...o,
+    rollWidthMm: Number(state.config.thermalRollWidth) || 80
+  });
+}
+
+function printFilamentTag(filId) {
+  const f = getFilament(filId);
+  if (!f) return;
+  window.printFilamentLabel({
+    ...f,
+    rollWidthMm: Number(state.config.thermalRollWidth) || 80
+  });
 }
 
 // =========================================================================
@@ -1444,7 +1516,8 @@ function renderCatalogAndSales() {
         <td class="py-2.5 px-2 text-right">${s.qty}</td>
         <td class="py-2.5 px-2 text-right font-semibold">${brl(s.totalRev)}</td>
         <td class="py-2.5 px-2 text-right font-bold text-[var(--success)]">${brl(s.profit)}</td>
-        <td class="py-2.5 pl-2 text-right">
+        <td class="py-2.5 pl-2 text-right whitespace-nowrap space-x-2">
+          <button onclick="printSaleReceipt('${s.id}')" title="Imprimir comprovante 80mm (Epson TM-T20)" class="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer">🖨️ Cupom</button>
           <button onclick="deleteSale('${s.id}')" class="text-xs text-[var(--error)] hover:underline cursor-pointer">Estornar</button>
         </td>
       </tr>
@@ -1774,6 +1847,7 @@ function renderProductionBoard() {
                     </div>
                     <div class="flex items-center gap-1.5 pt-1">
                       ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">✓ Venda lançada</span>`}
+                      <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
                       ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white">💬</a>` : ''}
                     </div>
                   </div>
@@ -1822,6 +1896,7 @@ function renderConfigView() {
             <input type="number" step="0.10" value="${f.priceKg.toFixed(2)}" onchange="updateFilPrice('${f.id}', this.value)" class="w-18 px-1.5 py-1 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] tabular-nums" />
           </div>
           <div class="flex items-center gap-1">
+            <button onclick="printFilamentTag('${f.id}')" title="Imprimir etiqueta do rolo 80mm (Epson TM-T20)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">🖨️</button>
             <button onclick="openConsumeModal('${f.id}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-[var(--warning)]/15 text-[var(--warning)] hover:opacity-90 cursor-pointer">- Perda</button>
             <button onclick="restockFil('${f.id}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">+1 kg</button>
           </div>
@@ -1877,6 +1952,7 @@ function renderConfigView() {
   document.getElementById('cfgWhatsapp').value = state.config.whatsapp || '';
   document.getElementById('cfgInstagram').value = state.config.instagram || '@meumundo3d';
   document.getElementById('cfgBaseHours').value = state.config.basePrinterHours || 0;
+  document.getElementById('cfgThermalWidth').value = String(state.config.thermalRollWidth || 80);
 
   document.getElementById('cfgKwhCalc').textContent = brl(getKwhRate());
   document.getElementById('cfgDepCalc').textContent = brl(getDepRate()) + '/h';
@@ -1910,6 +1986,7 @@ function saveConfig() {
   state.config.whatsapp = document.getElementById('cfgWhatsapp').value.trim();
   state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@meumundo3d';
   state.config.basePrinterHours = parseFloat(document.getElementById('cfgBaseHours').value) || 0;
+  state.config.thermalRollWidth = parseInt(document.getElementById('cfgThermalWidth').value, 10) || 80;
   persist();
   renderAll();
   toast('Configurações salvas!');
