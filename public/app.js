@@ -1,14 +1,23 @@
-// Meu Mundo 3D — Core Application Engine (v2.3.5)
+// Meu Mundo 3D — Core Application Engine (v2.3.6)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.3.5';
+const APP_VERSION = 'v2.3.6';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.3.6',
+    date: '02/12/2026',
+    title: 'Prévia em Modal Integrado + Impressão Direta (--kiosk-printing)',
+    current: true,
+    changes: [
+      'Mantido o modal bonito de prévia do cupom 80mm com botão Imprimir Agora pronto para saída direta na Epson TM-T20.'
+    ]
+  },
   {
     version: 'v2.3.5',
     date: '02/12/2026',
     title: 'Impressão Direta na Prévia do Chrome',
-    current: true,
+    current: false,
     changes: [
       'Removido o modal intermediário: ao clicar em imprimir, já abre direto a tela de prévia e impressão da Epson TM-T20.'
     ]
