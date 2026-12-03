@@ -35,10 +35,18 @@
     return w === 58 ? 58 : 80;
   }
 
-  // Built-in Thermal Preview Modal + Direct Hidden Iframe Print (no about:blank popup!)
+  // Direct thermal print via hidden iframe — goes straight to Chrome print preview & Imprimir
   function openThermalWindow(title, bodyHtml, rollWidthMm) {
     const pageMm = rollWidthMm === 58 ? 58 : 80;
     const contentMm = rollWidthMm === 58 ? 46 : 66;
+
+    const oldFrame = document.getElementById('thermalPrintFrame');
+    if (oldFrame) oldFrame.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'thermalPrintFrame';
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    document.body.appendChild(iframe);
 
     const ticketCss = `
       * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -120,70 +128,48 @@
       }
     `;
 
-    const fullPrintHtml = `<!DOCTYPE html>
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(`<!DOCTYPE html>
 <html lang="pt-BR">
 <head><meta charset="UTF-8" /><title>${esc(title)} — Epson TM-T20</title><style>${ticketCss}</style></head>
 <body><div class="ticket">${bodyHtml}<div class="cut-space"></div></div></body>
-</html>`;
+</html>`);
+    doc.close();
 
-    // Remove any existing preview modal
-    const oldModal = document.getElementById('thermalPreviewModal');
-    if (oldModal) oldModal.remove();
-
-    const modal = document.createElement('div');
-    modal.id = 'thermalPreviewModal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:70;background:rgba(15,23,42,0.65);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
-
-    modal.innerHTML = `
-      <div style="background:var(--card,#fff);color:var(--foreground,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:16px;max-width:420px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.3);">
-        <div style="padding:12px 16px;border-bottom:1px solid var(--border,#e2e8f0);display:flex;align-items:center;justify-content:space-between;gap:10px;">
-          <div style="min-width:0;">
-            <div style="font-size:14px;font-weight:800;">🖨️ Epson TM-T20 (${pageMm}mm)</div>
-            <div style="font-size:11px;color:var(--muted-foreground,#64748b);">${esc(title)}</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-            <button id="btnThermalPrintNow" style="background:#0b4db8;color:#fff;border:none;padding:8px 14px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;">Imprimir Agora</button>
-            <button id="btnThermalClose" style="background:var(--secondary,#e8f0fe);color:var(--foreground,#0f172a);border:none;padding:8px 10px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;">✕</button>
-          </div>
-        </div>
-        <div style="padding:16px;overflow-y:auto;background:#e2e8f0;display:flex;justify-content:center;">
-          <iframe id="thermalPreviewFrame" style="width:${pageMm}mm;min-height:360px;border:none;background:#ffffff;box-shadow:0 4px 16px rgba(0,0,0,0.14);border-radius:4px;"></iframe>
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(modal);
-
-    const previewFrame = document.getElementById('thermalPreviewFrame');
-    const pDoc = previewFrame.contentWindow.document;
-    pDoc.open();
-    pDoc.write(fullPrintHtml);
-    pDoc.close();
-
-    // Auto-size preview iframe height to fit content cleanly
-    function resizePreview() {
+    let printed = false;
+    function triggerPrint() {
+      if (printed) return;
+      printed = true;
       try {
-        const h = pDoc.body.scrollHeight;
-        if (h > 100) previewFrame.style.height = (h + 10) + 'px';
-      } catch {}
-    }
-    setTimeout(resizePreview, 150);
-    setTimeout(resizePreview, 700);
-
-    const closeModal = () => {
-      if (modal.parentNode) modal.remove();
-    };
-    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-    document.getElementById('btnThermalClose').addEventListener('click', closeModal);
-
-    document.getElementById('btnThermalPrintNow').addEventListener('click', () => {
-      try {
-        previewFrame.contentWindow.focus();
-        previewFrame.contentWindow.print();
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
       } catch (e) {
         console.error('Print error:', e);
       }
-    });
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.remove();
+      }, 60000);
+    }
+
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    if (imgs.length === 0) {
+      setTimeout(triggerPrint, 80);
+    } else {
+      let remaining = imgs.length;
+      const done = () => {
+        remaining -= 1;
+        if (remaining <= 0) setTimeout(triggerPrint, 80);
+      };
+      imgs.forEach((img) => {
+        if (img.complete) done();
+        else {
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+        }
+      });
+      setTimeout(triggerPrint, 2000);
+    }
   }
 
   // 1. Care Card / Packaging Label (A4, 10x15cm, OR 80mm/58mm Epson TM-T20)
