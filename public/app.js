@@ -1643,8 +1643,9 @@ function uploadProductPhoto(prodId, ev) {
       customImages[prodId] = dataUrl;
       saveCustomImages();
       if (window._saveProductImageToCloud) window._saveProductImageToCloud(prodId, dataUrl);
+      if (window._saveVitrineToCloud) window._saveVitrineToCloud(window._buildVitrinePayload(false));
       renderCatalogAndSales();
-      toast('Foto atualizada e salva separadamente na nuvem!');
+      toast('Foto atualizada no catálogo e na Vitrine!');
     };
     img.src = reader.result;
   };
