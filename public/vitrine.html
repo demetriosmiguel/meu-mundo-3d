@@ -711,6 +711,7 @@
 
       if (uid) loaded = await loadFromFirestore(uid);
       if (!loaded) loaded = decodeHashPayload();
+      if (!loaded) loaded = await loadFromFirestore('loja');
       if (!loaded) loaded = buildFromLocalState();
 
       if (loaded) {

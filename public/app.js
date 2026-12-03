@@ -1,14 +1,26 @@
-// Meu Mundo 3D — Core Application Engine (v2.3.6)
+// Meu Mundo 3D — Core Application Engine (v2.4.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.3.6';
+const APP_VERSION = 'v2.4.0';
+const PUBLIC_VITRINE_URL = 'https://meumundo3d.web.app';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.4.0',
+    date: '03/12/2026',
+    title: 'Site Exclusivo e Curto da Vitrine (meumundo3d.web.app)',
+    current: true,
+    changes: [
+      'Vitrine Pública separada em site próprio e curto: https://meumundo3d.web.app (sem /vitrine.html e totalmente isolada do painel administrativo).',
+      'Painel administrativo mantido exclusivo em https://meumundo3dpainel.web.app.',
+      'QR Codes dos cupons térmicos (Epson TM-T20) e botão Copiar Link Vitrine agora apontam direto para https://meumundo3d.web.app.'
+    ]
+  },
   {
     version: 'v2.3.6',
     date: '02/12/2026',
     title: 'Prévia em Modal Integrado + Impressão Direta (--kiosk-printing)',
-    current: true,
+    current: false,
     changes: [
       'Mantido o modal bonito de prévia do cupom 80mm com botão Imprimir Agora pronto para saída direta na Epson TM-T20.'
     ]
@@ -1335,15 +1347,10 @@ window._buildVitrinePayload = function (compactForHash) {
 };
 
 function shareVitrineLink() {
-  const origin = window.location.origin;
-  const compact = window._buildVitrinePayload(true);
-  const bytes = new TextEncoder().encode(JSON.stringify(compact));
-  let bin = '';
-  bytes.forEach((b) => { bin += String.fromCharCode(b); });
-  const b64url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const uidPart = window._currentUid ? `?u=${encodeURIComponent(window._currentUid)}` : '';
-  const url = `${origin}/vitrine${uidPart}#d=${b64url}`;
-  copyTextToClipboard(url, 'Link da Vitrine Pública copiado! Envie aos seus clientes.');
+  if (window._saveVitrineToCloud) {
+    window._saveVitrineToCloud(window._buildVitrinePayload(false));
+  }
+  copyTextToClipboard(PUBLIC_VITRINE_URL, 'Link curto da Vitrine copiado: https://meumundo3d.web.app');
 }
 
 function openCareCardModal() {
@@ -1363,7 +1370,7 @@ function generateCareCardPdf() {
   const fullWa = waDigits ? (waDigits.startsWith('55') ? waDigits : '55' + waDigits) : '';
   const ig = (state.config.instagram || '@meumundo3d').replace(/^@/, '');
 
-  let qrUrl = `${window.location.origin}/vitrine`;
+  let qrUrl = PUBLIC_VITRINE_URL;
   if (qrTarget === 'whatsapp' && fullWa) qrUrl = `https://wa.me/${fullWa}`;
   else if (qrTarget === 'instagram') qrUrl = `https://instagram.com/${ig}`;
 
@@ -1394,7 +1401,7 @@ function printCalcThermalQuote() {
     filamentsText,
     pixPrice,
     cardPrice,
-    qrUrl: `${window.location.origin}/vitrine`,
+    qrUrl: PUBLIC_VITRINE_URL,
     instagram: state.config.instagram || '@meumundo3d',
     whatsapp: state.config.whatsapp || '',
     rollWidthMm: Number(state.config.thermalRollWidth) || 80
@@ -1410,7 +1417,7 @@ function printSaleReceipt(saleId) {
     channelName: s.channelName,
     qty: s.qty,
     totalRev: s.totalRev,
-    qrUrl: `${window.location.origin}/vitrine`,
+    qrUrl: PUBLIC_VITRINE_URL,
     instagram: state.config.instagram || '@meumundo3d',
     whatsapp: state.config.whatsapp || '',
     rollWidthMm: Number(state.config.thermalRollWidth) || 80

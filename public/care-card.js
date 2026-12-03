@@ -190,7 +190,7 @@
   window.openCareCardPrint = function (opts) {
     const material = (opts && opts.material) || 'PLA';
     const layout = (opts && opts.layout) || 'thermal80'; // 'thermal80' | 'a4' | 'thermal'
-    const qrUrl = (opts && opts.qrUrl) || 'https://meumundo3dpainel.web.app/vitrine';
+    const qrUrl = (opts && opts.qrUrl) || 'https://meumundo3d.web.app';
     const handleText = (opts && opts.handleText) || '@meumundo3d';
     const whatsappDisplay = (opts && opts.whatsappDisplay) || '';
     const customNote = (opts && opts.customNote) || 'Escaneie para ver o catálogo ou pedir sua peça personalizada!';
@@ -323,7 +323,7 @@
   window.printThermalReceipt = function (opts) {
     const logoSrc = window.BRAND_LOGO || '/icon-192.png';
     const rollMm = getThermalWidthMm(opts);
-    const qrUrl = opts.qrUrl || 'https://meumundo3dpainel.web.app/vitrine';
+    const qrUrl = opts.qrUrl || 'https://meumundo3d.web.app';
     const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&margin=2&data=${encodeURIComponent(qrUrl)}`;
     const unitPrice = (opts.qty > 0 ? opts.totalRev / opts.qty : opts.totalRev);
 
@@ -419,7 +419,7 @@
   window.printThermalQuote = function (opts) {
     const logoSrc = window.BRAND_LOGO || '/icon-192.png';
     const rollMm = getThermalWidthMm(opts);
-    const qrUrl = opts.qrUrl || 'https://meumundo3dpainel.web.app/vitrine';
+    const qrUrl = opts.qrUrl || 'https://meumundo3d.web.app';
     const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=2&data=${encodeURIComponent(qrUrl)}`;
 
     const html = `
