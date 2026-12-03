@@ -1,14 +1,23 @@
-// Meu Mundo 3D — Core Application Engine (v2.3.3)
+// Meu Mundo 3D — Core Application Engine (v2.3.4)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.3.3';
+const APP_VERSION = 'v2.3.4';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.3.4',
+    date: '02/12/2026',
+    title: 'Prévia Integrada do Cupom 80mm no Painel',
+    current: true,
+    changes: [
+      'A prévia do cupom térmico agora abre como um modal bonito dentro do próprio painel (sem popup about:blank), pronto para impressão direta em 1 clique com --kiosk-printing.'
+    ]
+  },
   {
     version: 'v2.3.3',
     date: '02/12/2026',
     title: 'Impressão Térmica Direta (Sem Janela Intermediária)',
-    current: true,
+    current: false,
     changes: [
       'Ao clicar em qualquer botão de impressão 80mm, o sistema chama a impressão direto sem abrir janela de prévia intermediária.'
     ]
