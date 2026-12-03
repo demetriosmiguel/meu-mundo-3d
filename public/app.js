@@ -1,14 +1,23 @@
-// Meu Mundo 3D — Core Application Engine (v2.3.2)
+// Meu Mundo 3D — Core Application Engine (v2.3.3)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.3.2';
+const APP_VERSION = 'v2.3.3';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.3.3',
+    date: '02/12/2026',
+    title: 'Impressão Térmica Direta (Sem Janela Intermediária)',
+    current: true,
+    changes: [
+      'Ao clicar em qualquer botão de impressão 80mm, o sistema chama a impressão direto sem abrir janela de prévia intermediária.'
+    ]
+  },
   {
     version: 'v2.3.2',
     date: '02/12/2026',
     title: 'Ajuste de Margens na Epson TM-T20 (Sem Cortes)',
-    current: true,
+    current: false,
     changes: [
       'Ajustada a largura útil dos cupons térmicos para 66mm (dentro dos 72mm imprimíveis da Epson TM-T20) com margens laterais de segurança para evitar cortes nas bordas.'
     ]

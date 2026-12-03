@@ -35,66 +35,49 @@
     return w === 58 ? 58 : 80;
   }
 
-  // Reusable high-contrast monochrome thermal window optimized for Epson TM-T20 (80mm / 58mm)
+  // Direct thermal printing via hidden iframe (no intermediate preview popup!)
   function openThermalWindow(title, bodyHtml, rollWidthMm) {
     const pageMm = rollWidthMm === 58 ? 58 : 80;
     const contentMm = rollWidthMm === 58 ? 46 : 66;
-    const win = window.open('', '_blank', 'width=440,height=720');
-    if (!win) {
-      alert('Permita pop-ups para abrir a impressão térmica (Epson TM-T20).');
-      return;
-    }
 
-    win.document.write(`<!DOCTYPE html>
+    const oldFrame = document.getElementById('thermalPrintFrame');
+    if (oldFrame) oldFrame.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'thermalPrintFrame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(`<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <title>${esc(title)} — Epson TM-T20</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
+    html, body {
       font-family: Arial, Helvetica, 'Segoe UI', system-ui, sans-serif;
-      background: #e2e8f0;
+      background: #ffffff;
       color: #000000;
-      padding: 14px;
+      margin: 0;
+      padding: 0;
+      width: 100%;
       -webkit-font-smoothing: none;
     }
-    .toolbar {
-      max-width: ${pageMm + 16}mm;
-      margin: 0 auto 12px;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-family: system-ui, -apple-system, sans-serif;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .toolbar-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .toolbar small { font-size: 11px; color: #475569; line-height: 1.35; }
-    .btn {
-      background: #0b4db8;
-      color: #fff;
-      border: none;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-    }
     .ticket {
-      width: ${contentMm}mm;
-      max-width: 100%;
+      width: 100%;
+      max-width: ${contentMm}mm;
       margin: 0 auto;
       background: #ffffff;
-      padding: 3mm 2mm 6mm;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      padding: 2mm 2.5mm 6mm;
       color: #000000;
       font-family: Arial, Helvetica, 'Segoe UI', sans-serif;
       font-weight: 700;
@@ -152,38 +135,56 @@
       margin: 6px 0;
     }
     .cut-space { height: 6mm; }
-    @media print {
-      html, body { background: #fff; padding: 0; margin: 0; width: 100%; }
-      .toolbar { display: none !important; }
-      .ticket {
-        box-shadow: none;
-        margin: 0 auto;
-        width: 100%;
-        max-width: ${contentMm}mm;
-        padding: 2mm 2.5mm 6mm;
-      }
-      @page {
-        size: ${pageMm}mm auto;
-        margin: 0;
-      }
+    @page {
+      size: ${pageMm}mm auto;
+      margin: 0;
     }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <div class="toolbar-row">
-      <strong style="font-size:13px;">🖨️ Epson TM-T20 (${pageMm}mm)</strong>
-      <button class="btn" onclick="window.print()">Imprimir Agora</button>
-    </div>
-    <small>Dica: selecione a impressora <strong>EPSON TM-T20</strong>, marque <strong>Margens: Nenhuma</strong> e <strong>Escala: 100%</strong>. O corte automático dispara ao final.</small>
-  </div>
   <div class="ticket">
     ${bodyHtml}
     <div class="cut-space"></div>
   </div>
 </body>
 </html>`);
-    win.document.close();
+    doc.close();
+
+    // Wait for logo & QR code images to finish loading, then trigger print directly
+    let printed = false;
+    function triggerPrint() {
+      if (printed) return;
+      printed = true;
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch (e) {
+        console.error('Print trigger error:', e);
+      }
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.remove();
+      }, 60000);
+    }
+
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    if (imgs.length === 0) {
+      setTimeout(triggerPrint, 80);
+    } else {
+      let remaining = imgs.length;
+      const done = () => {
+        remaining -= 1;
+        if (remaining <= 0) setTimeout(triggerPrint, 80);
+      };
+      imgs.forEach((img) => {
+        if (img.complete) done();
+        else {
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+        }
+      });
+      // Safety fallback in case QR code server is slow
+      setTimeout(triggerPrint, 2000);
+    }
   }
 
   // 1. Care Card / Packaging Label (A4, 10x15cm, OR 80mm/58mm Epson TM-T20)
