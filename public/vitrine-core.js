@@ -1,0 +1,285 @@
+// Regras da Vitrine 3DEMIX, sem DOM, sem Firebase e sem localStorage: o navegador e o
+// `node --test` importam este mesmo arquivo. Quem toca a tela é o vitrine.js.
+//
+// Os campos em inglês (products, pixPrice, colors, filaments...) são o contrato com o Painel: o
+// payload gravado em public_vitrine/{uid} (app.js, _buildVitrinePayload) e o estado guardado no
+// localStorage. Não renomear aqui. O que é só da Vitrine (a sacola) está em português.
+
+export const CATEGORIAS = [
+  { id: 'ALL', rotulo: 'Todos' },
+  { id: 'gamer', rotulo: 'Gamer' },
+  { id: 'casa', rotulo: 'Casa & Organização' },
+  { id: 'tech', rotulo: 'Tech & Escritório' },
+  { id: 'presentes', rotulo: 'Chaveiros & Presentes' },
+];
+
+// Usadas quando o payload chega sem nenhuma cor.
+export const CORES_GENERICAS = [
+  { name: 'Preto', type: 'PLA', color: '#1F2937' },
+  { name: 'Branco', type: 'PLA', color: '#E5E7EB' },
+  { name: 'Azul', type: 'PLA', color: '#1D4ED8' },
+];
+
+// Catálogo de reserva, quando nenhuma fonte de dados responde.
+export const DADOS_FIXOS = {
+  whatsapp: '',
+  instagram: '@meumundo3d',
+  colors: [
+    { name: 'Preto Eclipse', type: 'PLA', color: '#1F2937' },
+    { name: 'Branco Aurora', type: 'PLA', color: '#E5E7EB' },
+    { name: 'Azul Horizonte', type: 'PLA', color: '#1D4ED8' },
+  ],
+  products: [
+    { id: 'c1', name: 'Suporte de Toalha em Arco c/ Trava de Bolinha', type: 'PETG', color: '#0F172A', pixPrice: 24.9, cardPrice: 26.9 },
+    { id: 'c5', name: 'Suporte Gamer de Mesa — 2 Controles + 1 Headset (Preto)', type: 'PLA', color: '#1F2937', pixPrice: 44.9, cardPrice: 47.9 },
+    { id: 'c9', name: 'Suporte de Tomada Amazon Alexa Echo Dot 3 (Fio Oculto)', type: 'PLA', color: '#1F2937', pixPrice: 24.9, cardPrice: 26.9 },
+    { id: 'c11', name: 'Kit 2 Chaveiros Dragões 3D Articulados (Preto e Branco AMS)', type: 'PLA', color: '#1F2937', pixPrice: 29.9, cardPrice: 31.9 },
+  ],
+};
+
+export const MENSAGEM_DUVIDA = 'Olá! Vi a vitrine da 3DEMIX e gostaria de tirar uma dúvida.';
+export const MENSAGEM_SOB_MEDIDA = 'Olá! Gostaria de fazer um orçamento de uma peça personalizada em impressão 3D.';
+
+export function formatarBrl(valor) {
+  return (valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+// Só dígitos, com o DDI 55 na frente. Número que já começa com 55 fica como está
+// (inclusive um DDD 55 sem DDI): é a mesma regra do Painel, preservada.
+export function limparWhatsapp(telefone) {
+  const digitos = String(telefone || '').replace(/\D/g, '');
+  if (!digitos) return '';
+  return digitos.startsWith('55') ? digitos : '55' + digitos;
+}
+
+export function montarLinkWhatsapp(whatsapp, mensagem) {
+  return `https://wa.me/${limparWhatsapp(whatsapp)}?text=${encodeURIComponent(mensagem)}`;
+}
+
+// A ordem importa: gamer vence tech, que vence presentes. O resto é casa.
+export function inferirCategoria(nome) {
+  const minusculo = (nome || '').toLowerCase();
+  if (/gamer|controle|headset|fone|xbox|ps5|ps4/.test(minusculo)) return 'gamer';
+  if (/alexa|echo|celular|tomada|régua|regua|notebook|tablet/.test(minusculo)) return 'tech';
+  if (/chaveiro|drag[aã]o|drag[oõ]es|presente|miniatura|boneco/.test(minusculo)) return 'presentes';
+  return 'casa';
+}
+
+// Lê o payload de um link antigo no formato #d=<base64url de JSON em UTF-8>.
+export function decodificarPayloadDoHash(hash) {
+  const achado = String(hash || '').match(/d=([^&]+)/);
+  if (!achado) return null;
+  try {
+    const base64 = decodeURIComponent(achado[1]).replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(base64), (caractere) => caractere.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+// Monta a vitrine a partir do estado que o Painel guarda no localStorage (mesma origem).
+// O cálculo de preço é uma cópia do Painel com diferenças conhecidas (margem, mão de obra e
+// manutenção em 0 viram 35, 25 e 0,25). Preservado como está: não unificar sem pedido.
+export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) {
+  try {
+    const kwh = estado.config.kwhQty > 0 ? estado.config.kwhTotal / estado.config.kwhQty : 1.18;
+    const depreciacao = estado.config.printerLife > 0 ? estado.config.printerVal / estado.config.printerLife : 1.09;
+    const canalPix = (estado.config.channels || []).find((canal) => canal.id === 'pix') || { comm: 0, fixed: 0 };
+    const canalCartao = (estado.config.channels || []).find((canal) => canal.id === 'card') || { comm: 4.99, fixed: 0 };
+
+    function calcularPreco(produto, canal) {
+      const filamentos = Array.isArray(produto.filaments) && produto.filaments.length > 0
+        ? produto.filaments
+        : [{ filId: produto.filId, weight: produto.weight }];
+      const horas = (Number(produto.hours) || 0) + (Number(produto.mins) || 0) / 60;
+      let custoFilamento = 0;
+      let somaWatts = 0;
+      let somaPeso = 0;
+      for (const item of filamentos) {
+        const filamento = (estado.filaments || []).find((candidato) => candidato.id === item.filId) || estado.filaments[0];
+        const peso = Number(item.weight) || 0;
+        custoFilamento += peso * ((filamento ? filamento.priceKg : 74.9) / 1000) * (1 + (estado.config.failRate || 0) / 100);
+        somaWatts += (filamento ? filamento.watts : 100) * peso;
+        somaPeso += peso;
+      }
+      const wattsMedio = somaPeso > 0 ? somaWatts / somaPeso : 100;
+      const total = custoFilamento
+        + horas * (wattsMedio / 1000) * kwh
+        + horas * (depreciacao + (estado.config.maintPerHour || 0.25))
+        + ((Number(produto.labor) || 0) / 60) * (estado.config.laborRate || 25)
+        + (Number(produto.extras) || 0) + (Number(produto.pack) || 0);
+      const denominador = 1 - (canal.comm / 100) - ((estado.config.taxRate || 0) / 100) - ((produto.margin || 35) / 100);
+      return denominador > 0.02 ? (total + canal.fixed) / denominador : 0;
+    }
+
+    return {
+      whatsapp: (estado.config && estado.config.whatsapp) || '',
+      instagram: (estado.config && estado.config.instagram) || '@meumundo3d',
+      colors: (estado.filaments || [])
+        .filter((filamento) => (filamento.leftGrams || 0) >= 50)
+        .map((filamento) => ({ name: filamento.name.replace(/\s*\([^)]*\)/g, '').trim(), type: filamento.type, color: filamento.color })),
+      products: (estado.catalog || []).map((produto) => {
+        const principal = (estado.filaments || []).find((filamento) => filamento.id === produto.filId) || (estado.filaments || [])[0] || { type: 'PLA', color: '#1F2937' };
+        return {
+          id: produto.id,
+          name: produto.name,
+          type: principal.type,
+          color: principal.color,
+          pixPrice: Math.round(calcularPreco(produto, canalPix) * 100) / 100,
+          cardPrice: Math.round(calcularPreco(produto, canalCartao) * 100) / 100,
+          image: imagensCustomizadas[produto.id] || produto.image || (imagensPadrao && imagensPadrao[produto.id]) || '',
+        };
+      }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Só texto e número viram texto: um objeto com toString adulterado derrubaria a página.
+const texto = (valor) => (typeof valor === 'string' ? valor : typeof valor === 'number' ? String(valor) : '');
+const numero = (valor) => {
+  const convertido = Number(valor);
+  return Number.isFinite(convertido) ? convertido : 0;
+};
+const lista = (valor) => (Array.isArray(valor) ? valor.filter((item) => item && typeof item === 'object') : []);
+
+// O payload vem de fora (Firestore, link, localStorage). Aqui ele ganha formato garantido:
+// listas são listas, texto é texto e preço é número. A tela nunca recebe o dado cru.
+export function normalizarPayload(bruto) {
+  const entrada = bruto && typeof bruto === 'object' ? bruto : {};
+  return {
+    whatsapp: texto(entrada.whatsapp),
+    instagram: texto(entrada.instagram),
+    colors: lista(entrada.colors).map((cor) => ({ name: texto(cor.name), type: texto(cor.type), color: texto(cor.color) })),
+    products: lista(entrada.products).map((produto) => ({
+      id: texto(produto.id),
+      name: texto(produto.name),
+      type: texto(produto.type),
+      color: texto(produto.color),
+      pixPrice: numero(produto.pixPrice),
+      cardPrice: numero(produto.cardPrice),
+      image: texto(produto.image),
+    })),
+  };
+}
+
+// Ordem das fontes: a primeira que devolver algo vence.
+// ?u=<uid> na nuvem, link #d=, vitrine "loja" na nuvem, estado local do Painel, catálogo fixo.
+export async function carregarDados({ uid, lerNuvem, lerHash, lerLocal }) {
+  const fontes = [
+    ['uid', () => (uid ? lerNuvem(uid) : null)],
+    ['hash', lerHash],
+    ['loja', () => lerNuvem('loja')],
+    ['local', lerLocal],
+  ];
+  for (const [origem, ler] of fontes) {
+    const dados = await ler();
+    if (dados) return { origem, dados: normalizarPayload(dados) };
+  }
+  return { origem: 'fixo', dados: normalizarPayload(DADOS_FIXOS) };
+}
+
+export function coresDisponiveis(dados) {
+  return dados.colors.length > 0 ? dados.colors : CORES_GENERICAS;
+}
+
+// A cor escolhida pelo cliente, se ainda existir; senão a que tem o mesmo hex do produto;
+// senão a primeira da lista.
+export function corDoProduto(produto, cores, nomeEscolhido) {
+  if (nomeEscolhido) {
+    const escolhida = cores.find((cor) => cor.name === nomeEscolhido);
+    if (escolhida) return escolhida;
+  }
+  const mesmoHex = cores.find((cor) => (cor.color || '').toLowerCase() === (produto.color || '').toLowerCase());
+  return mesmoHex || cores[0];
+}
+
+export function filtrarProdutos(produtos, categoria, busca) {
+  const termo = (busca || '').trim().toLowerCase();
+  return produtos.filter((produto) => {
+    if (categoria !== 'ALL' && inferirCategoria(produto.name) !== categoria) return false;
+    if (termo && !(produto.name || '').toLowerCase().includes(termo)) return false;
+    return true;
+  });
+}
+
+export function percentualDescontoPix(pix, cartao) {
+  return cartao > pix ? Math.round(((cartao - pix) / cartao) * 100) : 0;
+}
+
+// O selo "N% OFF no Pix" só aparece a partir de 3%. Devolve 0 quando não há selo.
+const DESCONTO_MINIMO_DO_SELO = 3;
+export function seloDeDesconto(pix, cartao) {
+  const percentual = percentualDescontoPix(pix, cartao);
+  return percentual >= DESCONTO_MINIMO_DO_SELO ? percentual : 0;
+}
+
+// Cada peça mostra só as 6 primeiras cores para escolher.
+const CORES_POR_PECA = 6;
+export function coresDaPeca(cores) {
+  return cores.slice(0, CORES_POR_PECA);
+}
+
+// Uma linha por produto + cor. Os preços são copiados no momento em que a peça entra.
+export function adicionarASacola(sacola, produto, cor) {
+  const chave = `${produto.id}__${cor.name}`;
+  const existente = sacola.find((item) => item.chave === chave);
+  if (existente) {
+    existente.quantidade += 1;
+    return;
+  }
+  sacola.push({
+    chave,
+    idDoProduto: produto.id,
+    nome: produto.name,
+    nomeDaCor: cor.name,
+    cor: cor.color,
+    precoPix: produto.pixPrice,
+    precoCartao: produto.cardPrice,
+    quantidade: 1,
+  });
+}
+
+export function alterarQuantidade(sacola, indice, delta) {
+  if (!sacola[indice]) return;
+  sacola[indice].quantidade += delta;
+  if (sacola[indice].quantidade <= 0) sacola.splice(indice, 1);
+}
+
+export function totaisDaSacola(sacola) {
+  return {
+    quantidade: sacola.reduce((soma, item) => soma + item.quantidade, 0),
+    pix: sacola.reduce((soma, item) => soma + item.precoPix * item.quantidade, 0),
+    cartao: sacola.reduce((soma, item) => soma + item.precoCartao * item.quantidade, 0),
+  };
+}
+
+export function textoQuantidade(quantidade) {
+  return `${quantidade} ${quantidade === 1 ? 'item' : 'itens'} na sacola`;
+}
+
+// Texto do pedido enviado ao WhatsApp. As linhas vazias são filtradas de propósito (a mensagem
+// sai sem linha em branco): é o formato que a loja já recebe hoje.
+export function mensagemPedido(sacola, pagamento, cliente) {
+  const noPix = pagamento === 'pix';
+  const preco = (item) => (noPix ? item.precoPix : item.precoCartao) * item.quantidade;
+  const total = sacola.reduce((soma, item) => soma + preco(item), 0);
+  const nome = (cliente || '').trim();
+  return [
+    '🛍️ *Novo Pedido — Vitrine 3DEMIX*',
+    nome ? `👤 *Cliente:* ${nome}` : '',
+    '',
+    ...sacola.map((item, posicao) => `${posicao + 1}. *${item.quantidade}x ${item.nome}*\n   🎨 Cor: ${item.nomeDaCor} — ${formatarBrl(preco(item))}`),
+    '',
+    `💳 *Forma de pagamento:* ${noPix ? 'Pix (com desconto)' : 'Cartão'}`,
+    `💰 *Total estimado:* ${formatarBrl(total)}`,
+    '',
+    'Pode me confirmar o prazo e o envio/retirada? Obrigado(a)!',
+  ].filter((linha) => linha !== '').join('\n');
+}
+
+export function mensagemPedirProduto(produto, cor) {
+  return `Olá! Quero encomendar a peça *${produto.name}* na cor *${cor.name}* (${formatarBrl(produto.pixPrice)} no Pix). Qual o prazo?`;
+}

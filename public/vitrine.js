@@ -1,0 +1,519 @@
+// Tela da Vitrine 3DEMIX: carrega os dados, desenha e responde aos cliques.
+// As regras (preço, sacola, mensagens) moram em vitrine-core.js.
+//
+// Segurança: o payload vem de fora (Firestore, link #d=, localStorage). Nada dele entra na
+// página como HTML: todo texto vai por textContent e todo atributo por propriedade do elemento.
+// Não use innerHTML nem onclick montado em texto neste arquivo.
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { firebaseConfig } from '/firebase-config.js';
+import {
+  CATEGORIAS,
+  MENSAGEM_DUVIDA,
+  MENSAGEM_SOB_MEDIDA,
+  adicionarASacola,
+  alterarQuantidade,
+  carregarDados,
+  corDoProduto,
+  coresDaPeca,
+  coresDisponiveis,
+  decodificarPayloadDoHash,
+  filtrarProdutos,
+  formatarBrl,
+  mensagemPedido,
+  mensagemPedirProduto,
+  montarDoEstadoLocal,
+  montarLinkWhatsapp,
+  normalizarPayload,
+  seloDeDesconto,
+  textoQuantidade,
+  totaisDaSacola,
+} from '/vitrine-core.js';
+import { FORMAS, iniciarMesa } from '/vitrine-mesa.js';
+
+const TEMPO_DO_AVISO_MS = 2400;
+const CORES_NA_MESA = 8;
+const PAUSA_ENTRE_PECAS_MS = 2600; // tempo da peça pronta na mesa antes da próxima
+
+let dados = normalizarPayload(null);
+let categoriaAtiva = 'ALL';
+let pagamento = 'pix';
+let pecaAberta = null; // produto mostrado na janela de detalhe
+const coresEscolhidas = new Map(); // id do produto -> nome da cor
+const sacola = [];
+
+const porId = (id) => document.getElementById(id);
+
+function criar(tag, classe, texto) {
+  const elemento = document.createElement(tag);
+  if (classe) elemento.className = classe;
+  if (texto !== undefined) elemento.textContent = texto;
+  return elemento;
+}
+
+function icone(idDoModelo) {
+  return porId(idDoModelo).content.cloneNode(true);
+}
+
+// backgroundColor só aceita cor: valor inválido é ignorado pelo navegador.
+function amostra(cor) {
+  const bolinha = criar('span', 'amostra');
+  bolinha.style.backgroundColor = cor;
+  return bolinha;
+}
+
+function linkWhatsapp(mensagem) {
+  return montarLinkWhatsapp(dados.whatsapp, mensagem);
+}
+
+let temporizadorDoAviso;
+function avisar(mensagem) {
+  const aviso = porId('aviso');
+  // Janela aberta fica acima de tudo na página: o aviso entra nela para continuar visível.
+  (document.querySelector('dialog[open]') || document.body).append(aviso);
+  aviso.textContent = mensagem;
+  aviso.hidden = false;
+  clearTimeout(temporizadorDoAviso);
+  temporizadorDoAviso = setTimeout(() => { aviso.hidden = true; }, TEMPO_DO_AVISO_MS);
+}
+
+function imagemDoProduto(produto) {
+  const padrao = window.DEFAULT_IMAGES;
+  return produto.image || (padrao && Object.hasOwn(padrao, produto.id) ? padrao[produto.id] : '') || '';
+}
+
+function corAtualDe(produto) {
+  return corDoProduto(produto, coresDisponiveis(dados), coresEscolhidas.get(produto.id));
+}
+
+// ---------- Partes da peça, usadas no cartão do catálogo e na janela de detalhe ----------
+
+function fotoDaPeca(produto) {
+  const origem = imagemDoProduto(produto);
+  if (!origem) return criar('div', 'peca__sem-foto', 'Foto em breve');
+  const imagem = criar('img');
+  imagem.src = origem;
+  imagem.alt = produto.name;
+  imagem.loading = 'lazy';
+  return imagem;
+}
+
+function seloDaPeca(produto) {
+  const desconto = seloDeDesconto(produto.pixPrice, produto.cardPrice);
+  return desconto > 0 ? criar('span', 'selo', `${desconto}% OFF no Pix`) : '';
+}
+
+// `opcoes` são as cores oferecidas; `prefixoDeFoco` identifica cada bolinha para devolver o foco
+// depois que a tela é redesenhada.
+function seletorDeCor(produto, opcoes, prefixoDeFoco) {
+  const cor = corAtualDe(produto);
+  const bloco = criar('div', 'peca__cor');
+  const rotulo = criar('span', '', 'Cor: ');
+  rotulo.append(criar('strong', '', cor.name));
+  const amostras = criar('div', 'amostras');
+  opcoes.forEach((opcao, indiceCor) => {
+    const botao = criar('button', 'amostra-botao');
+    botao.type = 'button';
+    botao.title = opcao.name;
+    botao.setAttribute('aria-label', `Cor ${opcao.name}`);
+    botao.setAttribute('aria-pressed', String(opcao.name === cor.name));
+    botao.dataset.foco = `${prefixoDeFoco}-${indiceCor}`;
+    botao.append(amostra(opcao.color));
+    botao.addEventListener('click', () => {
+      coresEscolhidas.set(produto.id, opcao.name);
+      desenhar();
+      document.querySelector(`[data-foco="${prefixoDeFoco}-${indiceCor}"]`)?.focus();
+    });
+    amostras.append(botao);
+  });
+  bloco.append(rotulo, amostras);
+  return bloco;
+}
+
+function precosDaPeca(produto) {
+  const precos = criar('div', 'peca__precos numeros');
+  const pix = criar('div', 'preco--pix');
+  pix.append(criar('span', 'preco__rotulo', 'No Pix'), criar('span', 'preco__valor', formatarBrl(produto.pixPrice)));
+  const cartao = criar('div', 'preco--cartao');
+  cartao.append(criar('span', 'preco__rotulo', 'No cartão'), criar('span', 'preco__valor', formatarBrl(produto.cardPrice)));
+  precos.append(pix, cartao);
+  return precos;
+}
+
+function acoesDaPeca(produto, rotuloDoPedir) {
+  const acoes = criar('div', 'peca__acoes');
+  const adicionar = criar('button', 'botao botao--acao', 'Adicionar à sacola');
+  adicionar.type = 'button';
+  adicionar.addEventListener('click', () => {
+    const cor = corAtualDe(produto);
+    adicionarASacola(sacola, produto, cor);
+    atualizarResumoDaSacola();
+    avisar(`"${produto.name}" (${cor.name}) adicionado à sacola!`);
+  });
+  const pedir = criar('a', 'botao botao--contorno');
+  pedir.href = linkWhatsapp(mensagemPedirProduto(produto, corAtualDe(produto)));
+  pedir.target = '_blank';
+  pedir.rel = 'noopener';
+  pedir.title = 'Pedir direto no WhatsApp';
+  pedir.append(icone('iconeWhatsapp'), criar('span', '', rotuloDoPedir));
+  acoes.append(adicionar, pedir);
+  return acoes;
+}
+
+// ---------- Mesa de impressão do palco ----------
+
+let mesa = null;
+let filamentoDaMesa = ''; // nome da cor escolhida na mesa; vazio até a primeira escolha
+let formaNaMesa = 0; // índice em FORMAS
+// As peças se revezam sozinhas; quem pede menos movimento escolhe a peça pelos botões.
+let trocaAutomatica = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let esperaDaTroca = 0;
+
+// Marca o botão escolhido sem refazer o grupo, para o foco do teclado ficar onde está.
+function marcarEscolhido(grupo, escolhido) {
+  for (const botao of grupo.children) botao.setAttribute('aria-pressed', String(botao === escolhido));
+}
+
+function escolherForma(indice) {
+  formaNaMesa = indice;
+  const formas = porId('mesaFormas');
+  marcarEscolhido(formas, formas.children[indice]);
+  mesa.definirForma(FORMAS[indice].id);
+}
+
+function agendarProximaPeca() {
+  clearTimeout(esperaDaTroca);
+  if (!trocaAutomatica) return;
+  esperaDaTroca = setTimeout(() => {
+    // Aba em segundo plano, janela aberta ou ponteiro sobre a mesa: a peça fica onde está.
+    // No toque o :hover fica preso depois do toque, então só vale para quem tem mouse.
+    const comPonteiro = window.matchMedia('(hover: hover)').matches && porId('mesa').matches(':hover');
+    const ocupada = document.hidden || document.querySelector('dialog[open]') || comPonteiro || mesa.estaGirando();
+    if (ocupada) agendarProximaPeca();
+    else escolherForma((formaNaMesa + 1) % FORMAS.length);
+  }, PAUSA_ENTRE_PECAS_MS);
+}
+
+function definirTrocaAutomatica(ligada) {
+  trocaAutomatica = ligada;
+  porId('mesaPausa').textContent = ligada ? 'Pausar troca' : 'Trocar sozinha';
+  if (ligada) agendarProximaPeca();
+  else clearTimeout(esperaDaTroca);
+}
+
+function ligarMesa() {
+  mesa = iniciarMesa(porId('mesaTela'), (impressas, total) => {
+    const emCor = filamentoDaMesa ? ` em ${filamentoDaMesa}` : '';
+    porId('mesaLeitura').textContent = impressas < total
+      ? `Imprimindo${emCor}: camada ${impressas} de ${total}`
+      : `Pronta${emCor}: ${total} camadas`;
+    // Reimprimindo (cor nova, peça nova): a troca que estava marcada não vale mais.
+    if (impressas === total) agendarProximaPeca();
+    else clearTimeout(esperaDaTroca);
+  }, agendarProximaPeca); // peça que não carregou não segura a fila: passa para a próxima
+  if (!mesa) {
+    porId('mesa').hidden = true;
+    return;
+  }
+  const formas = porId('mesaFormas');
+  formas.replaceChildren(...FORMAS.map((forma, indice) => {
+    const botao = criar('button', 'mesa__forma', forma.rotulo);
+    botao.type = 'button';
+    botao.setAttribute('aria-pressed', String(indice === 0));
+    botao.addEventListener('click', () => {
+      // Quem escolhe uma peça quer olhar para ela: a troca sozinha para até ser religada.
+      definirTrocaAutomatica(false);
+      escolherForma(indice);
+    });
+    return botao;
+  }));
+  const pausa = porId('mesaPausa');
+  pausa.hidden = !trocaAutomatica; // com movimento reduzido não há troca para pausar
+  pausa.addEventListener('click', () => definirTrocaAutomatica(!trocaAutomatica));
+}
+
+// As cores de teste são as do estoque real da loja.
+function desenharCoresDaMesa(cores) {
+  if (!mesa) return;
+  const grupo = porId('mesaCores');
+  grupo.replaceChildren(...cores.slice(0, CORES_NA_MESA).map((cor) => {
+    const botao = criar('button', 'amostra-botao');
+    botao.type = 'button';
+    botao.title = cor.name;
+    botao.setAttribute('aria-label', `Imprimir em ${cor.name}`);
+    botao.setAttribute('aria-pressed', 'false');
+    botao.append(amostra(cor.color));
+    botao.addEventListener('click', () => {
+      marcarEscolhido(grupo, botao);
+      filamentoDaMesa = cor.name;
+      mesa.definirCor(cor.color);
+    });
+    return botao;
+  }));
+}
+
+// ---------- Catálogo ----------
+
+function desenharCores(cores) {
+  porId('contagemCores').textContent = `${cores.length} ${cores.length === 1 ? 'cor disponível' : 'cores disponíveis'}`;
+  porId('listaCores').replaceChildren(...cores.map((cor) => {
+    const item = criar('li');
+    item.append(amostra(cor.color), criar('span', '', cor.name));
+    return item;
+  }));
+}
+
+function desenharCategorias() {
+  porId('categorias').replaceChildren(...CATEGORIAS.map((categoria, indice) => {
+    const botao = criar('button', 'categoria', categoria.rotulo);
+    botao.type = 'button';
+    botao.setAttribute('aria-pressed', String(categoria.id === categoriaAtiva));
+    botao.addEventListener('click', () => {
+      categoriaAtiva = categoria.id;
+      desenhar();
+      // Os botões são refeitos: devolve o foco ao mesmo para quem navega por teclado.
+      porId('categorias').children[indice]?.focus();
+    });
+    return botao;
+  }));
+}
+
+function desenharPeca(produto, cores, indice) {
+  const cartao = criar('article', 'peca');
+
+  const foto = criar('div', 'peca__foto');
+  const abrir = criar('button', 'peca__ampliar');
+  abrir.type = 'button';
+  abrir.setAttribute('aria-label', `Ver detalhes de ${produto.name}`);
+  abrir.dataset.peca = produto.id;
+  abrir.append(fotoDaPeca(produto));
+  abrir.addEventListener('click', () => abrirPeca(produto));
+  foto.append(abrir, seloDaPeca(produto));
+
+  const corpo = criar('div', 'peca__corpo');
+  const nome = criar('h3', 'peca__nome');
+  const linkDoNome = criar('button', 'peca__link', produto.name);
+  linkDoNome.type = 'button';
+  linkDoNome.addEventListener('click', () => abrirPeca(produto));
+  nome.append(linkDoNome);
+
+  corpo.append(nome, seletorDeCor(produto, coresDaPeca(cores), `peca${indice}`), precosDaPeca(produto), acoesDaPeca(produto, 'Pedir'));
+  cartao.append(foto, corpo);
+  return cartao;
+}
+
+function desenharDetalhe() {
+  if (!pecaAberta) return;
+  const produto = pecaAberta;
+  const foto = criar('div', 'detalhe__foto');
+  foto.append(fotoDaPeca(produto), seloDaPeca(produto));
+
+  const texto = criar('div', 'detalhe__texto');
+  const titulo = criar('h2', 'detalhe__nome', produto.name);
+  titulo.id = 'detalheNome';
+  texto.append(titulo);
+  if (produto.type) texto.append(criar('p', 'detalhe__material', `Impressão 3D em ${produto.type}, feita sob encomenda`));
+  texto.append(
+    seletorDeCor(produto, coresDisponiveis(dados), 'detalhe'),
+    precosDaPeca(produto),
+    acoesDaPeca(produto, 'Pedir no WhatsApp'),
+    criar('p', 'detalhe__nota', 'A maioria das peças fica pronta entre 1 e 2 dias úteis. Retirada ou envio combinados pelo WhatsApp.'),
+  );
+  porId('detalheConteudo').replaceChildren(foto, texto);
+}
+
+function abrirPeca(produto) {
+  pecaAberta = produto;
+  desenharDetalhe();
+  porId('janelaPeca').showModal();
+}
+
+function desenhar() {
+  // Links fixos da página: data-whatsapp diz qual das duas mensagens o link envia.
+  for (const link of document.querySelectorAll('[data-whatsapp]')) {
+    link.href = linkWhatsapp(link.dataset.whatsapp === 'sob-medida' ? MENSAGEM_SOB_MEDIDA : MENSAGEM_DUVIDA);
+  }
+
+  const cores = coresDisponiveis(dados);
+  desenharCores(cores);
+  desenharCategorias();
+  desenharDetalhe();
+
+  const filtrados = filtrarProdutos(dados.products, categoriaAtiva, porId('busca').value);
+  porId('contagemPecas').textContent = `${filtrados.length} ${filtrados.length === 1 ? 'peça' : 'peças'}`;
+  if (filtrados.length === 0) {
+    porId('grade').replaceChildren(criar('p', 'vazio', 'Nenhum produto encontrado para essa busca.'));
+    return;
+  }
+  porId('grade').replaceChildren(...filtrados.map((produto, indice) => desenharPeca(produto, cores, indice)));
+}
+
+// ---------- Sacola ----------
+
+function atualizarResumoDaSacola() {
+  const totais = totaisDaSacola(sacola);
+  porId('contadorSacola').textContent = totais.quantidade;
+  const temItens = totais.quantidade > 0;
+  porId('barraSacola').hidden = !temItens;
+  document.body.classList.toggle('com-sacola', temItens);
+  if (temItens) {
+    porId('barraItens').textContent = textoQuantidade(totais.quantidade);
+    // A barra mostra sempre o total no Pix, mesmo com cartão selecionado (regra atual).
+    porId('barraTotal').textContent = `${formatarBrl(totais.pix)} no Pix`;
+  }
+}
+
+function desenharSacola() {
+  const itens = porId('sacolaItens');
+  const vazia = sacola.length === 0;
+  porId('sacolaFecho').hidden = vazia;
+  if (vazia) {
+    const texto = criar('p', 'sacola__vazia', 'Sua sacola está vazia.');
+    texto.append(criar('br'), 'Adicione peças do catálogo para montar seu pedido!');
+    itens.replaceChildren(texto);
+    return;
+  }
+
+  const totais = totaisDaSacola(sacola);
+  porId('totalPix').textContent = formatarBrl(totais.pix);
+  porId('totalCartao').textContent = formatarBrl(totais.cartao);
+  porId('pagarPix').setAttribute('aria-pressed', String(pagamento === 'pix'));
+  porId('pagarCartao').setAttribute('aria-pressed', String(pagamento === 'card'));
+
+  itens.replaceChildren(...sacola.map((item, indice) => {
+    const linha = criar('div', 'item');
+
+    const descricao = criar('div');
+    const cor = criar('div', 'item__cor');
+    const rotulo = criar('span', '', 'Cor: ');
+    rotulo.append(criar('strong', '', item.nomeDaCor));
+    cor.append(amostra(item.cor), rotulo);
+    const preco = (pagamento === 'pix' ? item.precoPix : item.precoCartao) * item.quantidade;
+    descricao.append(criar('div', 'item__nome', item.nome), cor, criar('div', 'item__valor numeros', formatarBrl(preco)));
+
+    const quantidade = criar('div', 'quantidade');
+    const botaoDeQuantidade = (sinal, delta, descricaoDaAcao) => {
+      const botao = criar('button', '', sinal);
+      botao.type = 'button';
+      botao.setAttribute('aria-label', `${descricaoDaAcao} ${item.nome}`);
+      botao.dataset.foco = `quantidade-${indice}-${delta}`;
+      botao.addEventListener('click', () => {
+        alterarQuantidade(sacola, indice, delta);
+        atualizarResumoDaSacola();
+        desenharSacola();
+        // A linha é refeita (ou some, se a quantidade zerou): devolve o foco para quem usa teclado.
+        const destino = document.querySelector(`[data-foco="quantidade-${indice}-${delta}"]`)
+          || porId('janelaSacola').querySelector('[data-fechar]');
+        destino.focus();
+      });
+      return botao;
+    };
+    quantidade.append(
+      botaoDeQuantidade('−', -1, 'Diminuir'),
+      criar('span', 'numeros', item.quantidade),
+      botaoDeQuantidade('+', 1, 'Aumentar'),
+    );
+
+    linha.append(descricao, quantidade);
+    return linha;
+  }));
+}
+
+function abrirSacola() {
+  desenharSacola();
+  if (!porId('janelaSacola').open) porId('janelaSacola').showModal();
+}
+
+function escolherPagamento(modo) {
+  pagamento = modo;
+  desenharSacola();
+}
+
+function enviarPedido() {
+  if (sacola.length === 0) return;
+  const mensagem = mensagemPedido(sacola, pagamento, porId('nomeCliente').value);
+  window.open(linkWhatsapp(mensagem), '_blank', 'noopener');
+}
+
+// ---------- Fontes de dados ----------
+
+let banco;
+async function lerNuvem(idDaVitrine) {
+  if (!firebaseConfig || !firebaseConfig.apiKey || firebaseConfig.apiKey.includes('COLE_SUA')) return null;
+  try {
+    banco = banco || getFirestore(initializeApp(firebaseConfig));
+    const registro = await getDoc(doc(banco, 'public_vitrine', idDaVitrine));
+    if (registro.exists() && registro.data().payload) return JSON.parse(registro.data().payload);
+  } catch (erro) {
+    console.warn('[Vitrine] Falha ao ler a vitrine na nuvem; seguindo para a próxima fonte:', erro);
+  }
+  return null;
+}
+
+function lerLocal() {
+  try {
+    const estado = localStorage.getItem('meu_mundo_3d_state_v2');
+    if (!estado) return null;
+    const imagens = JSON.parse(localStorage.getItem('meu_mundo_3d_images_v2') || '{}');
+    return montarDoEstadoLocal(JSON.parse(estado), imagens, window.DEFAULT_IMAGES);
+  } catch {
+    return null;
+  }
+}
+
+async function iniciar() {
+  porId('abrirSacola').addEventListener('click', abrirSacola);
+  porId('barraResumo').addEventListener('click', abrirSacola);
+  porId('barraFinalizar').addEventListener('click', abrirSacola);
+  porId('busca').addEventListener('input', () => {
+    desenhar();
+    // A busca fica no topo: leva o catálogo para a tela enquanto a pessoa digita.
+    const catalogo = porId('catalogo').getBoundingClientRect();
+    if (catalogo.top > window.innerHeight * 0.6 || catalogo.bottom < 0) porId('catalogo').scrollIntoView();
+  });
+  porId('pagarPix').addEventListener('click', () => escolherPagamento('pix'));
+  porId('pagarCartao').addEventListener('click', () => escolherPagamento('card'));
+  porId('enviarPedido').addEventListener('click', enviarPedido);
+  porId('janelaPeca').addEventListener('close', () => {
+    const idDaPeca = pecaAberta?.id;
+    pecaAberta = null;
+    // Trocar a cor no detalhe refaz a grade e o botão que abriu a janela some: sem isto o foco
+    // do teclado cairia no início da página.
+    if (document.activeElement === document.body) {
+      [...document.querySelectorAll('.peca__ampliar')].find((botao) => botao.dataset.peca === idDaPeca)?.focus();
+    }
+  });
+  for (const janela of document.querySelectorAll('dialog')) {
+    // Clique fora do conteúdo (no fundo escuro) fecha; Esc já fecha por ser <dialog>.
+    janela.addEventListener('click', (evento) => {
+      if (evento.target === janela || evento.target.closest('[data-fechar]')) janela.close();
+    });
+  }
+
+  try {
+    ligarMesa();
+  } catch (erro) {
+    // A mesa é decoração: se falhar, some e o catálogo carrega normalmente.
+    console.error('[Vitrine] Falha ao ligar a mesa de impressão:', erro);
+    porId('mesa').hidden = true;
+  }
+
+  console.info('[Vitrine] Carregando o catálogo');
+  const { origem, dados: carregados } = await carregarDados({
+    uid: new URLSearchParams(window.location.search).get('u'),
+    lerNuvem,
+    lerHash: () => decodificarPayloadDoHash(window.location.hash),
+    lerLocal,
+  });
+  dados = carregados;
+  console.info(`[Vitrine] Catálogo carregado da fonte "${origem}": ${dados.products.length} produto(s), ${dados.colors.length} cor(es)`);
+
+  desenhar();
+  desenharCoresDaMesa(coresDisponiveis(dados));
+  atualizarResumoDaSacola();
+}
+
+iniciar().catch((erro) => {
+  console.error('[Vitrine] Falha ao montar o catálogo:', erro);
+  porId('grade').replaceChildren(criar('p', 'vazio', 'Não foi possível carregar o catálogo. Recarregue a página ou fale com a gente pelo WhatsApp.'));
+});
