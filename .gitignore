@@ -67,3 +67,7 @@ node_modules/
 
 # dataconnect generated files
 .dataconnect
+
+
+# Pasta de envio para a Hostinger, gerada por ferramentas/hostinger/montar.mjs
+/hostinger/
