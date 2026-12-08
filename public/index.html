@@ -283,6 +283,9 @@
         </div>
       </div>
 
+      <!-- Bambu Lab A1 Combo Live Monitor -->
+      <div id="bambuLiveCard" class="friendly-card p-4 sm:p-5"></div>
+
       <!-- KPI Grid (5 cards responsive) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         <div class="friendly-card p-4 space-y-2">
@@ -1170,7 +1173,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h3 class="text-base font-bold">Histórico de Versões</h3>
-              <span id="vmCurrentBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] tabular-nums">v2.6.0</span>
+              <span id="vmCurrentBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] tabular-nums">v2.7.0</span>
             </div>
             <p class="text-xs text-[var(--muted-foreground)]">Novidades e melhorias do painel 3DEMIX</p>
           </div>
@@ -1181,6 +1184,47 @@
       <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex items-center justify-between gap-2">
         <span class="text-[11px] text-[var(--muted-foreground)]">Deploy automático via GitHub + Firebase</span>
         <button onclick="closeVersionModal()" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bambu Lab A1 Combo Connection Modal -->
+  <div id="bambuModal" onclick="closeBambuModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="friendly-card max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="p-4 sm:p-5 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-bold">Conectar Bambu Lab A1 Combo (Windows)</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Acompanhe progresso, camadas, temperaturas e AMS Lite ao vivo no PC e no celular.</p>
+        </div>
+        <button onclick="closeBambuModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Fechar ✕</button>
+      </div>
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="p-3.5 rounded-xl bg-[var(--secondary)] space-y-2">
+          <div class="font-bold text-[var(--primary)]">Passo 1 — Pegue 3 dados na tela da Bambu Lab A1</div>
+          <ul class="space-y-1 text-[var(--muted-foreground)] list-disc pl-4">
+            <li><strong>IP da impressora:</strong> Configurações → Rede (WLAN) → Endereço IP</li>
+            <li><strong>Número de Série (SN):</strong> Configurações → Dispositivo</li>
+            <li><strong>Código de Acesso (8 dígitos):</strong> Configurações → Modo LAN</li>
+          </ul>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-[var(--secondary)] space-y-2">
+          <div class="font-bold text-[var(--primary)]">Passo 2 — Rode a Ponte Local no Windows (2 cliques)</div>
+          <p class="text-[var(--muted-foreground)]">Na pasta <code class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">bambu-bridge</code> do seu projeto, dê 2 cliques em <code class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">INICIAR-PONTE-A1.bat</code>.</p>
+          <p class="text-[var(--muted-foreground)]">Na primeira vez, ele instala a dependência automaticamente e pede o IP, Serial e Código de Acesso. Depois pode deixar minimizado!</p>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-[var(--muted-foreground)] font-semibold">Endereço da Ponte Local (padrão no mesmo PC)</label>
+          <div class="flex gap-2">
+            <input id="bambuBridgeUrlInput" type="text" value="http://127.0.0.1:3847/status" onchange="saveBambuBridgeUrl()" class="flex-1 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] font-mono" />
+            <button onclick="testBambuBridgeNow()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shrink-0">Testar</button>
+          </div>
+          <p id="bambuTestFeedback" class="text-[11px] text-[var(--muted-foreground)]">Enquanto o painel estiver aberto no PC, ele espelha o status para o seu celular via nuvem automaticamente.</p>
+        </div>
+      </div>
+      <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex items-center justify-end gap-2">
+        <button onclick="closeBambuModal()" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">Fechar</button>
       </div>
     </div>
   </div>
@@ -1249,10 +1293,24 @@
       const provider = new GoogleAuthProvider();
 
       let unsubSnap = null;
+      let unsubPrinterSnap = null;
       let currentUid = null;
       let saveTimer = null;
       let suppressNextCloudWrite = false;
       let didInitialVitrineSync = false;
+
+      // Espelha status ao vivo da Bambu Lab A1 para o Firestore (permite acompanhar no celular fora de casa)
+      window._savePrinterLiveToCloud = async (printerData) => {
+        if (!currentUid || !printerData) return;
+        try {
+          await setDoc(doc(db, 'users', currentUid, 'printer', 'live'), {
+            payload: JSON.stringify(printerData),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (e) {
+          console.debug('Printer live cloud sync skipped:', e.code || e.message);
+        }
+      };
 
       // Firestore 1MB protection: strip base64 images from main state and store each image in users/{uid}/images/{prodId}
       window._saveProductImageToCloud = async (prodId, dataUrl) => {
@@ -1335,6 +1393,7 @@
 
       window.firebaseLogout = async () => {
         if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+        if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
         didInitialVitrineSync = false;
         await signOut(auth);
         if (window.toast) window.toast('Você saiu da conta Google.');
@@ -1363,6 +1422,17 @@
             console.warn('Image collection read warning:', e);
           }
 
+          // Escuta status ao vivo da Bambu Lab A1 espelhado na nuvem (útil no celular)
+          const printerRef = doc(db, 'users', user.uid, 'printer', 'live');
+          if (unsubPrinterSnap) unsubPrinterSnap();
+          unsubPrinterSnap = onSnapshot(printerRef, (pSnap) => {
+            if (pSnap.exists() && pSnap.data().payload && window._applyCloudPrinterStatus) {
+              try {
+                window._applyCloudPrinterStatus(JSON.parse(pSnap.data().payload));
+              } catch { /* ignore malformed */ }
+            }
+          }, () => {});
+
           const ref = doc(db, 'users', user.uid, 'app', 'state');
           if (unsubSnap) unsubSnap();
           unsubSnap = onSnapshot(ref, (snap) => {
@@ -1387,6 +1457,7 @@
             setStatus('var(--error)', 'Sem permissão no Firestore — publique firestore.rules');
           });
         } else {
+          if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
           window._isSignedIn = false;
           window._currentUid = null;
           currentUid = null;

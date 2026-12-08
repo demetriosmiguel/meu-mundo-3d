@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.6.0)
+// 3DEMIX — Core Application Engine (v2.7.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.6.0';
+const APP_VERSION = 'v2.7.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.7.0',
+    date: '08/12/2026',
+    title: 'Integração Ao Vivo com a Bambu Lab A1 Combo (Windows + Celular)',
+    current: true,
+    changes: [
+      'Novo card Ao Vivo da Bambu Lab A1 Combo no Dashboard: progresso %, tempo restante, camada atual, temperaturas do bico/mesa e leitura dos 4 slots do AMS Lite.',
+      'Ponte local leve para Windows (bambu-bridge/INICIAR-PONTE-A1.bat) que conecta na A1 pelo Wi-Fi da casa sem precisar desligar a nuvem da Bambu.',
+      'Espelhamento automático para a nuvem (Firebase) para acompanhar sua impressão pelo celular mesmo fora de casa.',
+      'Horímetro automático: cada impressão concluída na A1 soma as horas reais nos alertas de manutenção preventiva.'
+    ]
+  },
+  {
     version: 'v2.6.0',
     date: '08/12/2026',
     title: 'Identidade Visual 3DEMIX + Sincronização Completa da Vitrine',
-    current: true,
+    current: false,
     changes: [
       'Painel administrativo, tela de login, PWA e cupons térmicos 80mm atualizados para a nova identidade visual 3DEMIX (Azul Royal, Ciano Elétrico, Azul Noite e tipografia Montserrat).',
       'Corrigida a sincronização da Vitrine Pública (https://3demix.com.br): o painel agora publica automaticamente todos os produtos no documento public_vitrine/loja no Firestore ao entrar e ao salvar alterações.',
@@ -610,7 +622,8 @@ function computeChannelPrice(costTotal, channel, marginPct, opts = {}) {
 function computeTotalPrinterHours() {
   const base = Number(state.config.basePrinterHours) || 0;
   const fromSales = state.sales.reduce((sum, s) => sum + (Number(s.printHours) || 0), 0);
-  return base + fromSales;
+  const fromBridge = Number(state.printerAutoHours) || 0;
+  return base + fromSales + fromBridge;
 }
 
 // =========================================================================
@@ -2247,11 +2260,271 @@ function resetAllData() {
 }
 
 // =========================================================================
+// BAMBU LAB A1 COMBO — MONITOR AO VIVO (LOCAL WINDOWS + NUVEM CELULAR)
+// =========================================================================
+const BAMBU_BRIDGE_URL_KEY = '3demix_bambu_bridge_url';
+const BAMBU_DEFAULT_URL = 'http://127.0.0.1:3847/status';
+
+let bambuLiveState = null;
+let bambuLiveSource = 'none'; // 'local' | 'cloud' | 'none'
+let bambuLastCloudPushTs = 0;
+let bambuLastCloudPushKey = '';
+let bambuPollTimer = null;
+
+function getBambuBridgeUrl() {
+  try {
+    return localStorage.getItem(BAMBU_BRIDGE_URL_KEY) || BAMBU_DEFAULT_URL;
+  } catch {
+    return BAMBU_DEFAULT_URL;
+  }
+}
+
+function saveBambuBridgeUrl() {
+  const input = document.getElementById('bambuBridgeUrlInput');
+  if (!input) return;
+  const val = input.value.trim() || BAMBU_DEFAULT_URL;
+  try { localStorage.setItem(BAMBU_BRIDGE_URL_KEY, val); } catch { /* ignore */ }
+  toast('Endereço da ponte atualizado!');
+}
+
+function openBambuModal() {
+  const input = document.getElementById('bambuBridgeUrlInput');
+  if (input) input.value = getBambuBridgeUrl();
+  const fb = document.getElementById('bambuTestFeedback');
+  if (fb) fb.textContent = 'Enquanto o painel estiver aberto no PC, ele espelha o status para o seu celular via nuvem automaticamente.';
+  document.getElementById('bambuModal').classList.remove('hidden');
+}
+
+function closeBambuModal() {
+  const modal = document.getElementById('bambuModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function formatRemainingMins(mins) {
+  const m = Math.max(0, Math.round(Number(mins) || 0));
+  if (m === 0) return '—';
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return h > 0 ? `${h}h ${String(rem).padStart(2, '0')}min` : `${rem} min`;
+}
+
+function getBambuStateBadge(gcodeState) {
+  switch (gcodeState) {
+    case 'RUNNING': return { label: 'Imprimindo', cls: 'bg-[#0A3FD6]/15 text-[#0A3FD6] dark:bg-[#00E5FF]/15 dark:text-[#00E5FF]' };
+    case 'PREPARE': return { label: 'Preparando / Aquecendo', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' };
+    case 'PAUSE': return { label: 'Pausada', cls: 'bg-amber-500/20 text-amber-700 dark:text-amber-300' };
+    case 'FINISH': return { label: 'Concluída', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' };
+    case 'FAILED': return { label: 'Falha / Cancelada', cls: 'bg-red-500/15 text-red-700 dark:text-red-300' };
+    default: return { label: 'Em espera (Pronta)', cls: 'bg-[var(--secondary)] text-[var(--muted-foreground)]' };
+  }
+}
+
+function handleBambuFinishedJob(data) {
+  const job = data && data.lastFinishedJob;
+  if (!job || !job.id) return;
+  if (!Array.isArray(state.printerSeenJobs)) state.printerSeenJobs = [];
+  if (state.printerSeenJobs.includes(job.id)) return;
+
+  state.printerSeenJobs.push(job.id);
+  if (state.printerSeenJobs.length > 50) state.printerSeenJobs = state.printerSeenJobs.slice(-50);
+  const addedHours = Math.round(((Number(job.durationMin) || 0) / 60) * 100) / 100;
+  if (addedHours > 0) {
+    state.printerAutoHours = Math.round(((Number(state.printerAutoHours) || 0) + addedHours) * 100) / 100;
+  }
+  persist();
+  renderDashboard();
+  toast(`🎉 Impressão concluída na A1: ${job.name} (+${job.durationMin} min no horímetro)!`);
+}
+
+function renderBambuLiveCard() {
+  const box = document.getElementById('bambuLiveCard');
+  if (!box) return;
+
+  const data = bambuLiveState;
+  const ageSec = data && data.lastUpdateTs ? Math.max(0, Math.round((Date.now() - data.lastUpdateTs) / 1000)) : Infinity;
+  const isFresh = Boolean(data && (bambuLiveSource === 'local' || ageSec < 180));
+
+  if (!data || !isFresh) {
+    box.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-[var(--secondary)] text-[var(--primary)] flex items-center justify-center shrink-0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-sm font-bold">Bambu Lab A1 Combo</h2>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)]">Offline / Ponte fechada</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">Conecte sua A1 no Windows para ver progresso ao vivo, temperaturas, AMS Lite e horímetro automático.</p>
+          </div>
+        </div>
+        <button onclick="openBambuModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shrink-0">
+          🔌 Conectar A1 (Windows)
+        </button>
+      </div>`;
+    return;
+  }
+
+  const badge = getBambuStateBadge(data.gcodeState);
+  const sourceLabel = bambuLiveSource === 'local'
+    ? (data.demo ? 'Simulador Local' : 'Ao Vivo • PC Local')
+    : (ageSec < 60 ? 'Ao Vivo • Nuvem' : `Nuvem • há ${Math.round(ageSec / 60)} min`);
+  const pct = Math.max(0, Math.min(100, Number(data.percent) || 0));
+  const jobTitle = data.subtaskName || data.gcodeFile || (data.gcodeState === 'IDLE' ? 'Nenhuma peça imprimindo agora' : 'Impressão em andamento');
+  const layersText = data.totalLayers > 0 ? `Camada ${data.layerNum || 0} / ${data.totalLayers}` : 'Camada —';
+  const remText = data.gcodeState === 'RUNNING' || data.gcodeState === 'PAUSE' || data.gcodeState === 'PREPARE'
+    ? `${formatRemainingMins(data.remainingMin)} restantes`
+    : (data.gcodeState === 'FINISH' ? 'Finalizada!' : 'Aguardando arquivo');
+
+  const hasAlert = data.gcodeState === 'PAUSE' || data.gcodeState === 'FAILED' || (data.printError && data.printError !== 0) || (data.hmsCount && data.hmsCount > 0);
+  const alertHtml = hasAlert ? `
+    <div class="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 font-semibold">
+      ⚠️ Atenção na Bambu Lab A1: ${data.gcodeState === 'PAUSE' ? 'Impressão pausada — verifique filamento ou AMS Lite.' : 'Verifique alertas na tela da impressora ou no Bambu Handy.'}
+    </div>` : '';
+
+  const trays = Array.isArray(data.amsTrays) ? data.amsTrays : [];
+  const amsHtml = trays.length > 0 ? `
+    <div class="pt-2 border-t border-[var(--border)]">
+      <div class="text-[11px] font-bold text-[var(--muted-foreground)] mb-2">AMS Lite — Carretéis Carregados</div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        ${trays.map((t) => `
+          <div class="p-2 rounded-xl border ${t.active ? 'border-[var(--primary)] bg-[var(--secondary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)] bg-[var(--background)]'} flex items-center gap-2 min-w-0">
+            <span class="w-4 h-4 rounded-full border border-black/20 shrink-0" style="background:${escapeHtml(t.color || '#94A3B8')}"></span>
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-bold truncate">Slot ${t.slot} • ${escapeHtml(t.type || 'Vazio')}</div>
+              <div class="text-[10px] text-[var(--muted-foreground)] truncate">${t.active ? '● Em uso' : (t.remain !== null && t.remain !== undefined ? `${t.remain}% restante` : escapeHtml(t.name || ''))}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>` : '';
+
+  box.innerHTML = `
+    <div class="space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span class="w-2.5 h-2.5 rounded-full ${data.connected ? 'bg-[var(--success)] animate-pulse' : 'bg-[var(--warning)]'} shrink-0"></span>
+          <h2 class="text-sm font-extrabold">${escapeHtml(data.printerName || 'Bambu Lab A1 Combo')}</h2>
+          <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${badge.cls}">${badge.label}</span>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)]">${sourceLabel}</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="openBambuModal()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] hover:opacity-90 transition cursor-pointer">⚙️ Configurar</button>
+        </div>
+      </div>
+
+      ${alertHtml}
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+        <div class="lg:col-span-7 space-y-1.5">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-bold truncate" title="${escapeHtml(jobTitle)}">${escapeHtml(jobTitle)}</span>
+            <span class="font-extrabold text-[var(--primary)] tabular-nums shrink-0">${pct}%</span>
+          </div>
+          <div class="w-full h-3 rounded-full bg-[var(--secondary)] overflow-hidden">
+            <div class="h-full rounded-full brand-bar transition-all duration-500" style="width: ${pct}%"></div>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)] tabular-nums">
+            <span>${layersText}</span>
+            <span>⏱️ ${remText}</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 grid grid-cols-3 gap-2 text-center">
+          <div class="p-2 rounded-xl bg-[var(--secondary)]">
+            <div class="text-[10px] text-[var(--muted-foreground)]">Bico</div>
+            <div class="text-xs font-extrabold tabular-nums">${Math.round(data.nozzleTemp || 0)}°C</div>
+            <div class="text-[10px] text-[var(--muted-foreground)] tabular-nums">alvo ${data.nozzleTarget || 0}°C</div>
+          </div>
+          <div class="p-2 rounded-xl bg-[var(--secondary)]">
+            <div class="text-[10px] text-[var(--muted-foreground)]">Mesa</div>
+            <div class="text-xs font-extrabold tabular-nums">${Math.round(data.bedTemp || 0)}°C</div>
+            <div class="text-[10px] text-[var(--muted-foreground)] tabular-nums">alvo ${data.bedTarget || 0}°C</div>
+          </div>
+          <div class="p-2 rounded-xl bg-[var(--secondary)]">
+            <div class="text-[10px] text-[var(--muted-foreground)]">Velocidade</div>
+            <div class="text-xs font-extrabold truncate">${escapeHtml((data.speedLabel || 'Padrão').split(' ')[0])}</div>
+            <div class="text-[10px] text-[var(--muted-foreground)]">${data.connected ? 'Wi-Fi OK' : 'Reconectando'}</div>
+          </div>
+        </div>
+      </div>
+
+      ${amsHtml}
+    </div>`;
+}
+
+async function pollLocalBambuBridge() {
+  const url = getBambuBridgeUrl();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 1600);
+  try {
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    clearTimeout(timeoutId);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    bambuLiveState = data;
+    bambuLiveSource = 'local';
+    handleBambuFinishedJob(data);
+    renderBambuLiveCard();
+
+    // Espelha no Firestore a cada 12s (ou imediatamente se mudar o estado/progresso) para o celular ver
+    const pushKey = `${data.gcodeState}|${data.percent}|${data.connected}`;
+    const now = Date.now();
+    if (window._savePrinterLiveToCloud && (now - bambuLastCloudPushTs > 12000 || pushKey !== bambuLastCloudPushKey)) {
+      bambuLastCloudPushTs = now;
+      bambuLastCloudPushKey = pushKey;
+      window._savePrinterLiveToCloud(data);
+    }
+    return { ok: true, data };
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (bambuLiveSource === 'local') {
+      bambuLiveSource = 'none';
+      renderBambuLiveCard();
+    }
+    return { ok: false, error: err && err.message ? err.message : 'Sem resposta' };
+  }
+}
+
+async function testBambuBridgeNow() {
+  saveBambuBridgeUrl();
+  const fb = document.getElementById('bambuTestFeedback');
+  if (fb) fb.textContent = 'Testando conexão com a ponte local...';
+  const res = await pollLocalBambuBridge();
+  if (res.ok) {
+    const statusTxt = res.data.connected ? 'Conectado à Bambu Lab A1!' : 'Ponte encontrada, aguardando a A1 responder no Wi-Fi...';
+    if (fb) fb.textContent = '✅ ' + statusTxt;
+    toast('✅ ' + statusTxt);
+  } else {
+    if (fb) fb.textContent = '❌ Ponte não encontrada neste PC. Abra bambu-bridge/INICIAR-PONTE-A1.bat e tente novamente.';
+  }
+}
+
+window._applyCloudPrinterStatus = function (cloudData) {
+  if (!cloudData) return;
+  // Se o PC local está conectado diretamente, prioriza o dado local que é mais rápido
+  if (bambuLiveSource === 'local') return;
+  bambuLiveState = cloudData;
+  bambuLiveSource = 'cloud';
+  handleBambuFinishedJob(cloudData);
+  renderBambuLiveCard();
+};
+
+function initBambuMonitor() {
+  renderBambuLiveCard();
+  pollLocalBambuBridge();
+  if (bambuPollTimer) clearInterval(bambuPollTimer);
+  bambuPollTimer = setInterval(pollLocalBambuBridge, 4500);
+}
+
+// =========================================================================
 // KEYBOARD SHORTCUTS & BOOTSTRAP
 // =========================================================================
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
     closeVersionModal();
+    closeBambuModal();
     closeSaleModal();
     closeFilModal();
     closeConsumeModal();
@@ -2266,3 +2539,4 @@ document.addEventListener('keydown', (ev) => {
 initBranding();
 initGcodeDropZone();
 renderAll();
+initBambuMonitor();

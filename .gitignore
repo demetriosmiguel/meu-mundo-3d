@@ -71,3 +71,6 @@ node_modules/
 
 # Pasta de envio para a Hostinger, gerada por ferramentas/hostinger/montar.mjs
 /hostinger/
+
+# Configuração local da Ponte Bambu Lab A1 (contém IP e Access Code)
+bambu-bridge/config.json
