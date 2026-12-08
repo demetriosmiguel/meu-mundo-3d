@@ -1,15 +1,28 @@
-// 3DEMIX — Core Application Engine (v2.7.0)
+// 3DEMIX — Core Application Engine (v2.8.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.7.0';
+const APP_VERSION = 'v2.8.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.8.0',
+    date: '08/12/2026',
+    title: 'Novo Menu Crachá 3DEMIX (3 Modelos + Enquadramento de Rosto)',
+    current: true,
+    changes: [
+      'Nova aba Crachá 3DEMIX no menu lateral para criar crachás profissionais Frente e Verso prontos para impressão/PDF em tamanho real (PVC 54×86mm ou Evento 70×100mm).',
+      'Escolha entre os 3 modelos oficiais: Azul Noite Tech, Clean Corporativo e Faixa Lateral Estúdio.',
+      'Opção de Crachá Sem Furo (padrão) ou Com Furo para cordão.',
+      'Upload de foto com controle de enquadramento do rosto: arraste a foto, ajuste zoom/posição e clique em 🎯 Centralizar Rosto.',
+      'QR Code real gerado automaticamente no verso apontando para https://3demix.com.br.'
+    ]
+  },
+  {
     version: 'v2.7.0',
     date: '08/12/2026',
     title: 'Integração Ao Vivo com a Bambu Lab A1 Combo (Windows + Celular)',
-    current: true,
+    current: false,
     changes: [
       'Novo card Ao Vivo da Bambu Lab A1 Combo no Dashboard: progresso %, tempo restante, camada atual, temperaturas do bico/mesa e leitura dos 4 slots do AMS Lite.',
       'Ponte local leve para Windows (bambu-bridge/INICIAR-PONTE-A1.bat) que conecta na A1 pelo Wi-Fi da casa sem precisar desligar a nuvem da Bambu.',
@@ -634,11 +647,12 @@ const TAB_TITLES = {
   calculadora: 'Calculadora 3D',
   catalogo: 'Catálogo & Vendas',
   producao: 'Fila de Produção',
+  cracha: 'Crachá 3DEMIX',
   config: 'Estoque & Configurações'
 };
 
 function switchTab(tab) {
-  ['dashboard', 'calculadora', 'catalogo', 'producao', 'config'].forEach((t) => {
+  ['dashboard', 'calculadora', 'catalogo', 'producao', 'cracha', 'config'].forEach((t) => {
     document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
     const btn = document.getElementById('tab-' + t);
     btn.className = 'sb-nav-btn ' + (t === tab ? 'tab-active' : 'tab-inactive') + ' w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer';
@@ -646,6 +660,7 @@ function switchTab(tab) {
   const titleEl = document.getElementById('topbarTitle');
   if (titleEl) titleEl.textContent = TAB_TITLES[tab] || 'Painel';
   closeMobileSidebar();
+  if (tab === 'cracha' && window.initBadgeMaker) window.initBadgeMaker();
   renderAll();
 }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = '3demix-v2.7.0';
+const CACHE_NAME = '3demix-v2.8.0';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   '/default-images.js',
   '/gcode-parser.js',
   '/care-card.js',
+  '/badge-maker.js',
   '/manifest.json',
   '/marca/icone-192.png',
   '/marca/logo-cor.webp',
