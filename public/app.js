@@ -1,15 +1,27 @@
-// Meu Mundo 3D — Core Application Engine (v2.4.0)
+// 3DEMIX — Core Application Engine (v2.6.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.4.0';
-const PUBLIC_VITRINE_URL = 'https://meumundo3d.web.app';
+const APP_VERSION = 'v2.6.0';
+const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.6.0',
+    date: '08/12/2026',
+    title: 'Identidade Visual 3DEMIX + Sincronização Completa da Vitrine',
+    current: true,
+    changes: [
+      'Painel administrativo, tela de login, PWA e cupons térmicos 80mm atualizados para a nova identidade visual 3DEMIX (Azul Royal, Ciano Elétrico, Azul Noite e tipografia Montserrat).',
+      'Corrigida a sincronização da Vitrine Pública (https://3demix.com.br): o painel agora publica automaticamente todos os produtos no documento public_vitrine/loja no Firestore ao entrar e ao salvar alterações.',
+      'Adicionado botão 🔄 Sincronizar Vitrine no Catálogo & Vendas e proteção automática contra o limite de 1 MB do Firestore.',
+      'QR Codes, compartilhamento de link e orçamentos do WhatsApp atualizados para 3DEMIX e https://3demix.com.br.'
+    ]
+  },
   {
     version: 'v2.4.0',
     date: '03/12/2026',
     title: 'Site Exclusivo e Curto da Vitrine (meumundo3d.web.app)',
-    current: true,
+    current: false,
     changes: [
       'Vitrine Pública separada em site próprio e curto: https://meumundo3d.web.app (sem /vitrine.html e totalmente isolada do painel administrativo).',
       'Painel administrativo mantido exclusivo em https://meumundo3dpainel.web.app.',
@@ -183,7 +195,7 @@ const DEFAULT_STATE = {
     monthlyGoal: 1500,
     mlFreeShipCost: 19.90,
     whatsapp: '',
-    instagram: '@meumundo3d',
+    instagram: '@3demix',
     basePrinterHours: 0,
     thermalRollWidth: 80,
     channels: [
@@ -238,12 +250,6 @@ let kitItems = [];
 // BRANDING, THEME & VERSION UI
 // =========================================================================
 function initBranding() {
-  if (window.BRAND_LOGO) {
-    const hdr = document.getElementById('hdrLogo');
-    const auth = document.getElementById('authLogo');
-    if (hdr) hdr.src = window.BRAND_LOGO;
-    if (auth) auth.src = window.BRAND_LOGO;
-  }
   updateThemeButton();
   initVersionUI();
   initSidebarState();
@@ -1296,7 +1302,7 @@ function formatQuoteMessage(item) {
   const fils = getProductFilaments(item).map((x) => getFilament(x.filId).name).join(' + ');
 
   return [
-    `✨ *Orçamento — Meu Mundo 3D*`,
+    `✨ *Orçamento — 3DEMIX*`,
     ``,
     `📦 *Peça:* ${item.name}`,
     `🎨 *Material/Cor:* ${fils}`,
@@ -1323,7 +1329,7 @@ window._buildVitrinePayload = function (compactForHash) {
   const cardCh = state.config.channels.find((c) => c.id === 'card') || state.config.channels[1] || pixCh;
   return {
     whatsapp: state.config.whatsapp || '',
-    instagram: state.config.instagram || '@meumundo3d',
+    instagram: state.config.instagram || '@3demix',
     colors: state.filaments
       .filter((f) => (f.leftGrams || 0) >= 50)
       .map((f) => ({ name: f.name, type: f.type, color: f.color })),
@@ -1346,11 +1352,26 @@ window._buildVitrinePayload = function (compactForHash) {
   };
 };
 
+async function syncVitrineNow() {
+  if (!window._isSignedIn || !window._saveVitrineToCloud) {
+    toast('Faça login com sua conta Google para publicar na vitrine 3demix.com.br.');
+    return;
+  }
+  toast('Sincronizando catálogo com 3demix.com.br...');
+  const res = await window._saveVitrineToCloud(window._buildVitrinePayload(false));
+  if (res && res.ok) {
+    const suffix = res.imagesStripped ? ' (fotos grandes otimizadas)' : '';
+    toast(`✅ Vitrine 3demix.com.br atualizada com ${res.count} produtos${suffix}!`);
+  } else {
+    toast('Erro ao sincronizar vitrine: ' + ((res && res.error) || 'verifique sua conexão'));
+  }
+}
+
 function shareVitrineLink() {
   if (window._saveVitrineToCloud) {
     window._saveVitrineToCloud(window._buildVitrinePayload(false));
   }
-  copyTextToClipboard(PUBLIC_VITRINE_URL, 'Link curto da Vitrine copiado: https://meumundo3d.web.app');
+  copyTextToClipboard(PUBLIC_VITRINE_URL, 'Link da Vitrine copiado: https://3demix.com.br');
 }
 
 function openCareCardModal() {
@@ -1368,7 +1389,7 @@ function generateCareCardPdf() {
 
   const waDigits = String(state.config.whatsapp || '').replace(/\D/g, '');
   const fullWa = waDigits ? (waDigits.startsWith('55') ? waDigits : '55' + waDigits) : '';
-  const ig = (state.config.instagram || '@meumundo3d').replace(/^@/, '');
+  const ig = (state.config.instagram || '@3demix').replace(/^@/, '');
 
   let qrUrl = PUBLIC_VITRINE_URL;
   if (qrTarget === 'whatsapp' && fullWa) qrUrl = `https://wa.me/${fullWa}`;
@@ -1402,7 +1423,7 @@ function printCalcThermalQuote() {
     pixPrice,
     cardPrice,
     qrUrl: PUBLIC_VITRINE_URL,
-    instagram: state.config.instagram || '@meumundo3d',
+    instagram: state.config.instagram || '@3demix',
     whatsapp: state.config.whatsapp || '',
     rollWidthMm: Number(state.config.thermalRollWidth) || 80
   });
@@ -1418,7 +1439,7 @@ function printSaleReceipt(saleId) {
     qty: s.qty,
     totalRev: s.totalRev,
     qrUrl: PUBLIC_VITRINE_URL,
-    instagram: state.config.instagram || '@meumundo3d',
+    instagram: state.config.instagram || '@3demix',
     whatsapp: state.config.whatsapp || '',
     rollWidthMm: Number(state.config.thermalRollWidth) || 80
   });
@@ -1606,7 +1627,7 @@ function exportSalesCSV() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `vendas-meu-mundo-3d-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `vendas-3demix-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
   toast('Planilha CSV exportada!');
@@ -2012,7 +2033,7 @@ function renderConfigView() {
   document.getElementById('cfgMonthlyGoal').value = state.config.monthlyGoal;
   document.getElementById('cfgMlFreeShipCost').value = state.config.mlFreeShipCost;
   document.getElementById('cfgWhatsapp').value = state.config.whatsapp || '';
-  document.getElementById('cfgInstagram').value = state.config.instagram || '@meumundo3d';
+  document.getElementById('cfgInstagram').value = state.config.instagram || '@3demix';
   document.getElementById('cfgBaseHours').value = state.config.basePrinterHours || 0;
   document.getElementById('cfgThermalWidth').value = String(state.config.thermalRollWidth || 80);
 
@@ -2046,7 +2067,7 @@ function saveConfig() {
   state.config.monthlyGoal = parseFloat(document.getElementById('cfgMonthlyGoal').value) || 1500;
   state.config.mlFreeShipCost = parseFloat(document.getElementById('cfgMlFreeShipCost').value) || 19.90;
   state.config.whatsapp = document.getElementById('cfgWhatsapp').value.trim();
-  state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@meumundo3d';
+  state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@3demix';
   state.config.basePrinterHours = parseFloat(document.getElementById('cfgBaseHours').value) || 0;
   state.config.thermalRollWidth = parseInt(document.getElementById('cfgThermalWidth').value, 10) || 80;
   persist();
@@ -2189,7 +2210,7 @@ function exportBackup() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `meu-mundo-3d-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `3demix-backup-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
   toast('Backup JSON baixado!');
@@ -2218,7 +2239,7 @@ function importBackup(ev) {
 }
 
 function resetAllData() {
-  if (!confirm('Restaurar todos os dados para o padrão inicial da Meu Mundo 3D?')) return;
+  if (!confirm('Restaurar todos os dados para o padrão inicial da 3DEMIX?')) return;
   state = structuredClone(DEFAULT_STATE);
   persist();
   renderAll();

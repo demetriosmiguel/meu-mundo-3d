@@ -3,50 +3,61 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Meu Mundo 3D — Gestão & Precificação</title>
-  <meta name="theme-color" content="#0b4db8" />
+  <title>3DEMIX — Painel de Gestão &amp; Precificação 3D</title>
+  <meta name="theme-color" content="#0a3fd6" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Meu Mundo 3D" />
+  <meta name="apple-mobile-web-app-title" content="3DEMIX" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="icon" href="/icon-192.png" />
-  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="icon" href="/marca/icone-192.png" />
+  <link rel="apple-touch-icon" href="/marca/icone-192.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/default-images.js"></script>
   <script src="/gcode-parser.js"></script>
   <script src="/care-card.js"></script>
   <style>
+    @font-face {
+      font-family: 'Montserrat';
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url('/marca/montserrat-latin.woff2') format('woff2');
+    }
     :root {
-      --background: #f4f7fb;
+      /* Manual da Marca 3DEMIX — Tema Claro */
+      --background: #f2f5fb;
       --card: #ffffff;
-      --foreground: #0f172a;
-      --muted-foreground: #64748b;
-      --border: #e2e8f0;
-      --primary: #0b4db8;
+      --foreground: #050b3a;
+      --muted-foreground: #4a5179;
+      --border: #dbe1f0;
+      --primary: #0a3fd6;
       --primary-foreground: #ffffff;
-      --secondary: #e8f0fe;
-      --secondary-foreground: #0f172a;
-      --link: #0077cc;
+      --secondary: #e8eefc;
+      --secondary-foreground: #050b3a;
+      --accent: #00e5ff;
+      --link: #0a3fd6;
       --success: #16a34a;
       --warning: #ea580c;
       --error: #dc2626;
-      --chart-1: #0099ff;
-      --chart-2: #ff8c00;
-      --chart-3: #84cc16;
-      --chart-4: #6366f1;
-      --chart-5: #ec4899;
+      --chart-1: #0a3fd6;
+      --chart-2: #00b8d9;
+      --chart-3: #16a34a;
+      --chart-4: #4f46e5;
+      --chart-5: #f97316;
     }
     [data-theme="dark"] {
-      --background: #0b1120;
-      --card: #111827;
-      --foreground: #f1f5f9;
-      --muted-foreground: #94a3b8;
-      --border: #1e293b;
-      --primary: #3b82f6;
+      /* Manual da Marca 3DEMIX — Tema Escuro (Azul Noite) */
+      --background: #050b3a;
+      --card: #0b1557;
+      --foreground: #ffffff;
+      --muted-foreground: #b8c4e8;
+      --border: rgba(255, 255, 255, 0.14);
+      --primary: #2d5bff;
       --primary-foreground: #ffffff;
-      --secondary: #1e293b;
-      --secondary-foreground: #e2e8f0;
-      --link: #60a5fa;
+      --secondary: rgba(45, 91, 255, 0.22);
+      --secondary-foreground: #e8eefc;
+      --accent: #00e5ff;
+      --link: #00e5ff;
       --success: #22c55e;
       --warning: #fb923c;
       --error: #f87171;
@@ -55,15 +66,18 @@
     html[data-font="normal"] { font-size: 16px; }
     html[data-font="large"] { font-size: 18px; }
     html[data-font="xlarge"] { font-size: 20px; }
-    body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    body { font-family: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif; }
     .text-xs { font-size: 0.85rem !important; line-height: 1.3rem !important; }
     .brand-bar {
-      background: linear-gradient(90deg, #0099FF 0%, #FF8C00 52%, #84CC16 100%);
+      background: linear-gradient(90deg, #050b3a 0%, #0a3fd6 58%, #00e5ff 100%);
     }
     .tab-active {
-      background-color: var(--primary);
+      background: linear-gradient(120deg, #050b3a 0%, #0a3fd6 72%, #1f6dff 100%);
       color: var(--primary-foreground);
-      box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.18);
+      box-shadow: 0 4px 12px -2px rgba(10, 63, 214, 0.35);
+    }
+    [data-theme="dark"] .tab-active {
+      background: linear-gradient(120deg, #0a3fd6 0%, #2d5bff 75%, #00b8d9 100%);
     }
     .tab-inactive {
       background-color: transparent;
@@ -77,11 +91,11 @@
       background-color: var(--card);
       border: 1px solid var(--border);
       border-radius: 1rem;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      box-shadow: 0 2px 6px rgba(5, 11, 58, 0.04);
       transition: box-shadow 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
     }
     .friendly-card:hover {
-      box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.10);
+      box-shadow: 0 8px 22px -6px rgba(10, 63, 214, 0.12);
     }
     input[type="number"]::-webkit-inner-spin-button { opacity: 0.6; }
     .tabular-nums { font-variant-numeric: tabular-nums; }
@@ -89,10 +103,16 @@
       border-color: var(--primary) !important;
       background-color: var(--secondary) !important;
     }
+    /* Theme-aware 3DEMIX logos */
+    .logo-dark { display: none; }
+    .logo-light { display: block; }
+    [data-theme="dark"] .logo-light { display: none; }
+    [data-theme="dark"] .logo-dark { display: block; }
     /* Collapsible Sidebar */
     #appSidebar {
       transition: width 0.22s ease, transform 0.22s ease;
     }
+    .sb-symbol-only { display: none; }
     @media (min-width: 1024px) {
       #appSidebar.sidebar-collapsed {
         width: 4.5rem;
@@ -100,6 +120,9 @@
       #appSidebar.sidebar-collapsed .sb-label,
       #appSidebar.sidebar-collapsed .sb-hide-collapsed {
         display: none !important;
+      }
+      #appSidebar.sidebar-collapsed .sb-symbol-only {
+        display: flex !important;
       }
       #appSidebar.sidebar-collapsed .sb-nav-btn {
         justify-content: center;
@@ -135,16 +158,17 @@
       <!-- Top Brand + Nav -->
       <div class="p-3 space-y-4 overflow-y-auto flex-1">
         <div class="sb-brand-row flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-sm border border-[var(--border)] overflow-hidden">
-              <img id="hdrLogo" src="/icon-192.png" alt="Logo Meu Mundo 3D" class="w-full h-full object-contain" />
-            </div>
-            <div class="sb-label min-w-0">
-              <div class="font-extrabold text-sm leading-tight truncate">Meu Mundo 3D</div>
-              <div class="flex items-center gap-1.5 mt-0.5">
-                <span class="text-[11px] font-semibold px-1.5 py-0.2 rounded-full bg-[var(--secondary)] text-[var(--primary)]">A1 Combo</span>
-                <button onclick="openVersionModal()" title="Ver histórico de versões" class="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer tabular-nums" id="appVersionBadge">v2.4.0</button>
-              </div>
+          <!-- Symbol only when collapsed -->
+          <div class="sb-symbol-only w-10 h-10 rounded-xl bg-[var(--background)] p-1 items-center justify-center shrink-0 border border-[var(--border)] overflow-hidden">
+            <img src="/marca/icone-192.png" alt="3DEMIX" class="w-full h-full object-contain" />
+          </div>
+          <!-- Full horizontal 3DEMIX logo when expanded -->
+          <div class="sb-label min-w-0 flex-1 space-y-1.5">
+            <img id="hdrLogo" src="/marca/logo-cor.webp" alt="3DEMIX Impressão 3D" class="logo-light h-9 w-auto object-contain" />
+            <img src="/marca/logo-branco-ciano.webp" alt="3DEMIX Impressão 3D" class="logo-dark h-9 w-auto object-contain" />
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)]">A1 Combo</span>
+              <button onclick="openVersionModal()" title="Ver histórico de versões" class="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer tabular-nums" id="appVersionBadge">v2.6.0</button>
             </div>
           </div>
           <button onclick="toggleSidebar()" id="btnSidebarCollapse" title="Recolher/Expandir menu" class="sb-hide-collapsed w-8 h-8 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--primary)] flex items-center justify-center shrink-0 cursor-pointer">
@@ -179,9 +203,9 @@
 
         <!-- Sidebar Shortcuts -->
         <div class="sb-hide-collapsed pt-3 border-t border-[var(--border)] space-y-2">
-          <a href="https://meumundo3d.web.app" target="_blank" rel="noopener" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] transition">
+          <a href="https://3demix.com.br" target="_blank" rel="noopener" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] transition">
             <span>🛍️</span>
-            <span class="truncate">Abrir Vitrine Pública</span>
+            <span class="truncate">Abrir 3demix.com.br</span>
           </a>
           <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs space-y-1.5">
             <div class="flex items-center justify-between">
@@ -244,8 +268,8 @@
       <!-- Friendly Welcome Strip + Period Filter -->
       <div class="friendly-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="space-y-1">
-          <h2 class="text-base font-bold">Bem-vindo ao painel da Meu Mundo 3D!</h2>
-          <p class="text-xs text-[var(--muted-foreground)]">Acompanhe retorno da A1 Combo, meta mensal, fluxo de caixa real, manutenção e estoque AMS Lite.</p>
+          <h2 class="text-base font-extrabold">Bem-vindo ao painel da 3DEMIX!</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Do digital ao real • Acompanhe retorno da A1 Combo, meta mensal, fluxo de caixa, manutenção e estoque AMS Lite.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <select id="dashPeriod" onchange="renderDashboard()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
@@ -637,9 +661,10 @@
             <p class="text-xs text-[var(--muted-foreground)]">Clique na foto para ampliar, copie orçamentos pro WhatsApp ou abra sua Vitrine Pública</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button onclick="openCareCardModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer">🏷️ Cartão de Cuidados (PDF)</button>
-            <button onclick="shareVitrineLink()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🔗 Copiar Link Vitrine</button>
-            <a href="https://meumundo3d.web.app" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">👁️ Ver Vitrine</a>
+            <button onclick="openCareCardModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer">🏷️ Cartão de Cuidados</button>
+            <button onclick="syncVitrineNow()" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--primary)]/30 hover:opacity-90 cursor-pointer">🔄 Sincronizar Vitrine</button>
+            <button onclick="shareVitrineLink()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🔗 Copiar 3demix.com.br</button>
+            <a href="https://3demix.com.br" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">👁️ Ver Vitrine</a>
             <button onclick="cancelEditMode(); switchTab('calculadora')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">+ Novo Produto</button>
           </div>
         </div>
@@ -809,7 +834,7 @@
             </div>
             <div>
               <label class="block text-xs text-[var(--muted-foreground)] mb-1">Instagram (Cartão/Vitrine)</label>
-              <input id="cfgInstagram" type="text" placeholder="@meumundo3d" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+              <input id="cfgInstagram" type="text" placeholder="@3demix" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
             </div>
             <div>
               <label class="block text-xs text-[var(--muted-foreground)] mb-1">Horímetro Inicial A1 (h)</label>
@@ -850,9 +875,9 @@
 
     <!-- App Footer with Version Info -->
     <footer class="pt-2 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] border-t border-[var(--border)]">
-      <span>Meu Mundo 3D — Gestão &amp; Precificação</span>
+      <span><strong>3DEMIX</strong> — Impressão 3D • Do digital ao real!</span>
       <button onclick="openVersionModal()" class="inline-flex items-center gap-1.5 font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] transition cursor-pointer">
-        <span id="appVersionFooter" class="tabular-nums">v2.4.0</span>
+        <span id="appVersionFooter" class="tabular-nums">v2.6.0</span>
         <span>•</span>
         <span class="underline decoration-dotted underline-offset-2">Histórico de versões</span>
       </button>
@@ -1101,7 +1126,7 @@
         <div>
           <label class="block text-[var(--muted-foreground)] mb-1">Destino do QR Code</label>
           <select id="ccQrTarget" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]">
-            <option value="vitrine">Vitrine Pública Meu Mundo 3D</option>
+            <option value="vitrine">Vitrine Pública 3DEMIX (3demix.com.br)</option>
             <option value="whatsapp">WhatsApp da Loja</option>
             <option value="instagram">Instagram da Loja</option>
           </select>
@@ -1145,9 +1170,9 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h3 class="text-base font-bold">Histórico de Versões</h3>
-              <span id="vmCurrentBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] tabular-nums">v2.0.0</span>
+              <span id="vmCurrentBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] tabular-nums">v2.6.0</span>
             </div>
-            <p class="text-xs text-[var(--muted-foreground)]">Novidades e melhorias do painel Meu Mundo 3D</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Novidades e melhorias do painel 3DEMIX</p>
           </div>
         </div>
         <button onclick="closeVersionModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Fechar ✕</button>
@@ -1163,12 +1188,13 @@
   <!-- Firebase Login Gate -->
   <div id="authGate" class="hidden fixed inset-0 z-50 bg-[var(--background)]/95 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="friendly-card max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
-      <div class="w-20 h-20 mx-auto rounded-2xl bg-white p-2 border border-[var(--border)] shadow-sm flex items-center justify-center">
-        <img id="authLogo" src="/icon-192.png" alt="Meu Mundo 3D" class="w-full h-full object-contain" />
+      <div class="mx-auto py-3 px-4 rounded-2xl bg-[var(--secondary)] border border-[var(--border)] shadow-sm flex items-center justify-center">
+        <img src="/marca/logo-cor.webp" alt="3DEMIX — Impressão 3D" class="logo-light h-12 w-auto object-contain" />
+        <img src="/marca/logo-branco-ciano.webp" alt="3DEMIX — Impressão 3D" class="logo-dark h-12 w-auto object-contain" />
       </div>
       <div class="space-y-1">
-        <h2 class="text-lg font-extrabold">Meu Mundo 3D</h2>
-        <p class="text-xs text-[var(--muted-foreground)]">Faça login com sua conta Google para sincronizar vendas, estoque, produção e catálogo entre PC e celular.</p>
+        <h2 class="text-lg font-extrabold">Painel 3DEMIX</h2>
+        <p class="text-xs text-[var(--muted-foreground)]">Faça login com sua conta Google para sincronizar vendas, estoque, produção e a vitrine 3demix.com.br entre PC e celular.</p>
       </div>
       <div id="authErrorBox" class="hidden p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 text-left"></div>
       <button onclick="window.firebaseLoginGoogle()" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition shadow-sm cursor-pointer flex items-center justify-center gap-2">
@@ -1226,6 +1252,7 @@
       let currentUid = null;
       let saveTimer = null;
       let suppressNextCloudWrite = false;
+      let didInitialVitrineSync = false;
 
       // Firestore 1MB protection: strip base64 images from main state and store each image in users/{uid}/images/{prodId}
       window._saveProductImageToCloud = async (prodId, dataUrl) => {
@@ -1241,15 +1268,33 @@
       };
 
       window._saveVitrineToCloud = async (vitrinePayload) => {
-        if (!currentUid) return;
+        if (!currentUid) return { ok: false, error: 'Faça login com sua conta Google primeiro.' };
         try {
-          await setDoc(doc(db, 'public_vitrine', currentUid), {
-            payload: JSON.stringify(vitrinePayload),
+          let payloadObj = vitrinePayload;
+          let serialized = JSON.stringify(payloadObj);
+          let imagesStripped = false;
+          // Proteção contra o limite de 1 MB por documento do Firestore (margem segura de 850 KB)
+          if (new Blob([serialized]).size > 850_000 && Array.isArray(payloadObj?.products)) {
+            payloadObj = {
+              ...payloadObj,
+              products: payloadObj.products.map(({ image, ...rest }) => rest)
+            };
+            serialized = JSON.stringify(payloadObj);
+            imagesStripped = true;
+          }
+          const data = {
+            payload: serialized,
             updatedAt: serverTimestamp()
-          }, { merge: true });
+          };
+          await Promise.all([
+            setDoc(doc(db, 'public_vitrine', currentUid), data, { merge: true }),
+            setDoc(doc(db, 'public_vitrine', 'loja'), data, { merge: true })
+          ]);
+          const count = Array.isArray(payloadObj?.products) ? payloadObj.products.length : 0;
+          return { ok: true, count, imagesStripped };
         } catch (e) {
-          // Silently ignore if public_vitrine rules haven't been deployed yet; hash-link fallback works regardless
-          console.debug('public_vitrine sync skipped:', e.code || e.message);
+          console.error('Erro ao sincronizar public_vitrine:', e);
+          return { ok: false, error: e.message || e.code || 'Erro desconhecido' };
         }
       };
 
@@ -1267,7 +1312,7 @@
             const ref = doc(db, 'users', currentUid, 'app', 'state');
             await setDoc(ref, { payload: JSON.stringify(cleanState), updatedAt: serverTimestamp() }, { merge: true });
             if (window._buildVitrinePayload) {
-              window._saveVitrineToCloud(window._buildVitrinePayload(false));
+              await window._saveVitrineToCloud(window._buildVitrinePayload(false));
             }
             setStatus('var(--success)', 'Sincronizado na nuvem (PC + Celular)');
           } catch (e) {
@@ -1290,6 +1335,7 @@
 
       window.firebaseLogout = async () => {
         if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+        didInitialVitrineSync = false;
         await signOut(auth);
         if (window.toast) window.toast('Você saiu da conta Google.');
       };
@@ -1299,6 +1345,7 @@
           window._isSignedIn = true;
           window._currentUid = user.uid;
           currentUid = user.uid;
+          didInitialVitrineSync = false;
           gate.classList.add('hidden');
           emailEl.textContent = user.email || '';
           btnAuth.textContent = 'Sair';
@@ -1325,6 +1372,10 @@
                 window._applyCloudState(JSON.parse(snap.data().payload));
                 suppressNextCloudWrite = false;
                 setStatus('var(--success)', 'Sincronizado na nuvem (PC + Celular)');
+                if (!didInitialVitrineSync && window._buildVitrinePayload) {
+                  didInitialVitrineSync = true;
+                  window._saveVitrineToCloud(window._buildVitrinePayload(false));
+                }
               } catch (e) {
                 suppressNextCloudWrite = false;
               }

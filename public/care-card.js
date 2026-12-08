@@ -190,11 +190,11 @@
   window.openCareCardPrint = function (opts) {
     const material = (opts && opts.material) || 'PLA';
     const layout = (opts && opts.layout) || 'thermal80'; // 'thermal80' | 'a4' | 'thermal'
-    const qrUrl = (opts && opts.qrUrl) || 'https://meumundo3d.web.app';
-    const handleText = (opts && opts.handleText) || '@meumundo3d';
+    const qrUrl = (opts && opts.qrUrl) || 'https://3demix.com.br';
+    const handleText = (opts && opts.handleText) || '@3demix';
     const whatsappDisplay = (opts && opts.whatsappDisplay) || '';
     const customNote = (opts && opts.customNote) || 'Escaneie para ver o catálogo ou pedir sua peça personalizada!';
-    const logoSrc = window.BRAND_LOGO || '/icon-192.png';
+    const logoSrc = '/marca/icone-192.png';
     const tips = CARE_TIPS[material] || CARE_TIPS.GERAL;
     const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=2&data=${encodeURIComponent(qrUrl)}`;
 
@@ -202,9 +202,9 @@
       const rollMm = getThermalWidthMm(opts);
       const html = `
         <div class="center">
-          <img src="${logoSrc}" alt="Meu Mundo 3D" class="logo-bw" />
-          <div class="brand">MEU MUNDO 3D</div>
-          <div class="sub">Criando ideias, peça por peça!</div>
+          <img src="${logoSrc}" alt="3DEMIX" class="logo-bw" />
+          <div class="brand">3DEMIX</div>
+          <div class="sub">IMPRESSÃO 3D • Do digital ao real!</div>
         </div>
         <div class="title-box">CUIDADOS COM SUA PEÇA (${esc(material)})</div>
         <ul class="tips-list">
@@ -214,7 +214,7 @@
         <div class="center">
           <div class="bold" style="font-size:11px;">${esc(customNote)}</div>
           <img src="${qrImgSrc}" alt="QR Code" class="qr" />
-          <div class="bold">${esc(handleText)}</div>
+          <div class="bold">${esc(handleText)} • 3demix.com.br</div>
           ${whatsappDisplay ? `<div class="sub bold">${esc(whatsappDisplay)}</div>` : ''}
         </div>
         <hr class="hr" />
@@ -229,10 +229,10 @@
         <div class="accent"></div>
         <div class="card-body">
           <div class="top">
-            <img src="${logoSrc}" alt="Meu Mundo 3D" class="logo" />
+            <img src="${logoSrc}" alt="3DEMIX" class="logo" />
             <div>
-              <div class="brand">Meu Mundo 3D</div>
-              <div class="tagline">Criando ideias, peça por peça!</div>
+              <div class="brand">3DEMIX</div>
+              <div class="tagline">IMPRESSÃO 3D • Do digital ao real!</div>
             </div>
             <span class="mat-badge">${esc(material)}</span>
           </div>
@@ -250,7 +250,7 @@
           </div>
           <div class="footer">
             <span>${esc(customNote)}</span>
-            ${whatsappDisplay ? `<strong>${esc(whatsappDisplay)}</strong>` : ''}
+            ${whatsappDisplay ? `<strong>${esc(whatsappDisplay)}</strong>` : '<strong>3demix.com.br</strong>'}
           </div>
         </div>
       </div>
@@ -269,37 +269,38 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <title>Cartões de Cuidado — Meu Mundo 3D</title>
+  <title>Cartões de Cuidado — 3DEMIX</title>
   <style>
+    @font-face { font-family: 'Montserrat'; font-weight: 100 900; src: url('/marca/montserrat-latin.woff2') format('woff2'); }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #f1f5f9; color: #0f172a; padding: 16px; }
-    .toolbar { max-width: 210mm; margin: 0 auto 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 16px; }
-    .toolbar span { font-size: 13px; color: #475569; }
-    .btn { background: #0b4db8; color: #fff; border: none; padding: 8px 16px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; }
+    body { font-family: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f2f5fb; color: #050b3a; padding: 16px; }
+    .toolbar { max-width: 210mm; margin: 0 auto 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #ffffff; border: 1px solid #dbe1f0; border-radius: 12px; padding: 10px 16px; }
+    .toolbar span { font-size: 13px; color: #4a5179; }
+    .btn { background: #0a3fd6; color: #fff; border: none; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 13px; cursor: pointer; }
     .sheet {
       margin: 0 auto; background: #ffffff;
       ${layout === 'thermal'
         ? 'width: 100mm; min-height: 145mm; padding: 6mm; display: flex; align-items: center; justify-content: center;'
         : 'width: 210mm; min-height: 297mm; padding: 8mm; display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, 1fr); gap: 5mm;'}
-      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+      box-shadow: 0 4px 20px rgba(5,11,58,0.08);
     }
-    .card { border: 1px dashed #cbd5e1; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; background: #fff; ${layout === 'thermal' ? 'width: 100%; height: 100%;' : ''} }
-    .accent { height: 5px; background: linear-gradient(90deg, #0099FF 0%, #FF8C00 52%, #84CC16 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .card { border: 1px dashed #dbe1f0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; background: #fff; ${layout === 'thermal' ? 'width: 100%; height: 100%;' : ''} }
+    .accent { height: 5px; background: linear-gradient(90deg, #050b3a 0%, #0a3fd6 58%, #00e5ff 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .card-body { padding: ${layout === 'thermal' ? '14px' : '10px 12px'}; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
     .top { display: flex; align-items: center; gap: 8px; }
-    .logo { width: ${layout === 'thermal' ? '44px' : '34px'}; height: ${layout === 'thermal' ? '44px' : '34px'}; object-fit: contain; border-radius: 8px; border: 1px solid #e2e8f0; padding: 2px; }
-    .brand { font-size: ${layout === 'thermal' ? '16px' : '13px'}; font-weight: 800; color: #0f172a; }
-    .tagline { font-size: ${layout === 'thermal' ? '11px' : '9.5px'}; color: #64748b; }
-    .mat-badge { margin-left: auto; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #e8f0fe; color: #0b4db8; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .logo { width: ${layout === 'thermal' ? '44px' : '34px'}; height: ${layout === 'thermal' ? '44px' : '34px'}; object-fit: contain; border-radius: 8px; border: 1px solid #dbe1f0; padding: 2px; }
+    .brand { font-size: ${layout === 'thermal' ? '16px' : '13px'}; font-weight: 900; color: #050b3a; letter-spacing: 0.3px; }
+    .tagline { font-size: ${layout === 'thermal' ? '11px' : '9px'}; color: #4a5179; font-weight: 600; }
+    .mat-badge { margin-left: auto; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #e8eefc; color: #0a3fd6; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .middle { display: flex; align-items: center; gap: 10px; flex: 1; }
     .tips { flex: 1; }
-    .tips-title { font-size: ${layout === 'thermal' ? '12px' : '10.5px'}; font-weight: 800; color: #0b4db8; margin-bottom: 4px; }
-    .tips ul { padding-left: 14px; font-size: ${layout === 'thermal' ? '11px' : '9px'}; line-height: 1.38; color: #334155; }
+    .tips-title { font-size: ${layout === 'thermal' ? '12px' : '10.5px'}; font-weight: 800; color: #0a3fd6; margin-bottom: 4px; }
+    .tips ul { padding-left: 14px; font-size: ${layout === 'thermal' ? '11px' : '8.8px'}; line-height: 1.38; color: #050b3a; }
     .tips li { margin-bottom: 3px; }
     .qr-box { text-align: center; flex-shrink: 0; }
-    .qr { width: ${layout === 'thermal' ? '88px' : '64px'}; height: ${layout === 'thermal' ? '88px' : '64px'}; border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px; }
-    .qr-caption { font-size: 8.5px; font-weight: 700; color: #0f172a; margin-top: 2px; }
-    .footer { border-top: 1px solid #e2e8f0; padding-top: 5px; font-size: ${layout === 'thermal' ? '10px' : '8.5px'}; color: #475569; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .qr { width: ${layout === 'thermal' ? '88px' : '64px'}; height: ${layout === 'thermal' ? '88px' : '64px'}; border: 1px solid #dbe1f0; border-radius: 6px; padding: 2px; }
+    .qr-caption { font-size: 8.5px; font-weight: 700; color: #050b3a; margin-top: 2px; }
+    .footer { border-top: 1px solid #dbe1f0; padding-top: 5px; font-size: ${layout === 'thermal' ? '10px' : '8.5px'}; color: #4a5179; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     @media print {
       body { background: #fff; padding: 0; }
       .toolbar { display: none !important; }
@@ -310,7 +311,7 @@
 </head>
 <body>
   <div class="toolbar">
-    <span><strong>Cartões de Cuidado Meu Mundo 3D</strong> (${layout === 'thermal' ? 'Etiqueta 100×150mm' : 'Folha A4 — 8 cartões'}) • Material: ${esc(material)}</span>
+    <span><strong>Cartões de Cuidado 3DEMIX</strong> (${layout === 'thermal' ? 'Etiqueta 100×150mm' : 'Folha A4 — 8 cartões'}) • Material: ${esc(material)}</span>
     <button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>
   </div>
   <div class="sheet">${cardsMarkup}</div>
@@ -321,18 +322,18 @@
 
   // 2. Sale Receipt (Cupom Não Fiscal 80mm — Epson TM-T20)
   window.printThermalReceipt = function (opts) {
-    const logoSrc = window.BRAND_LOGO || '/icon-192.png';
+    const logoSrc = '/marca/icone-192.png';
     const rollMm = getThermalWidthMm(opts);
-    const qrUrl = opts.qrUrl || 'https://meumundo3d.web.app';
+    const qrUrl = opts.qrUrl || 'https://3demix.com.br';
     const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&margin=2&data=${encodeURIComponent(qrUrl)}`;
     const unitPrice = (opts.qty > 0 ? opts.totalRev / opts.qty : opts.totalRev);
 
     const html = `
       <div class="center">
-        <img src="${logoSrc}" alt="Meu Mundo 3D" class="logo-bw" />
-        <div class="brand">MEU MUNDO 3D</div>
-        <div class="sub">Criando ideias, peça por peça!</div>
-        ${opts.instagram ? `<div class="sub">${esc(opts.instagram)}</div>` : ''}
+        <img src="${logoSrc}" alt="3DEMIX" class="logo-bw" />
+        <div class="brand">3DEMIX</div>
+        <div class="sub">IMPRESSÃO 3D • Do digital ao real!</div>
+        ${opts.instagram ? `<div class="sub">${esc(opts.instagram)} • 3demix.com.br</div>` : '<div class="sub">3demix.com.br</div>'}
         ${opts.whatsapp ? `<div class="sub">WhatsApp: ${esc(opts.whatsapp)}</div>` : ''}
       </div>
       <div class="title-box">COMPROVANTE DE VENDA</div>
@@ -353,7 +354,7 @@
       </div>
       <hr class="hr" />
       <div class="center">
-        <div class="sub bold">Veja mais peças na nossa Vitrine:</div>
+        <div class="sub bold">Veja mais peças em 3demix.com.br:</div>
         <img src="${qrImgSrc}" alt="QR Code" class="qr" />
         <div class="bold sub">OBRIGADO PELA COMPRA!</div>
       </div>
@@ -369,7 +370,7 @@
 
     const html = `
       <div class="center">
-        <div class="brand">MEU MUNDO 3D</div>
+        <div class="brand">3DEMIX</div>
         <div class="sub">Bambu Lab A1 Combo • Ordem de Produção</div>
       </div>
       <div class="title-box">FICHA DE PRODUÇÃO</div>
@@ -399,7 +400,7 @@
     const rollMm = getThermalWidthMm(opts);
     const html = `
       <div class="center">
-        <div class="brand">MEU MUNDO 3D</div>
+        <div class="brand">3DEMIX</div>
         <div class="sub">Controle de Estoque AMS Lite</div>
       </div>
       <div class="title-box">${esc(opts.type)} — ${Math.round(opts.leftGrams)} g</div>
@@ -417,16 +418,16 @@
 
   // 5. Thermal Quote Ticket from Calculator (80mm — Epson TM-T20)
   window.printThermalQuote = function (opts) {
-    const logoSrc = window.BRAND_LOGO || '/icon-192.png';
+    const logoSrc = '/marca/icone-192.png';
     const rollMm = getThermalWidthMm(opts);
-    const qrUrl = opts.qrUrl || 'https://meumundo3d.web.app';
+    const qrUrl = opts.qrUrl || 'https://3demix.com.br';
     const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=2&data=${encodeURIComponent(qrUrl)}`;
 
     const html = `
       <div class="center">
-        <img src="${logoSrc}" alt="Meu Mundo 3D" class="logo-bw" />
-        <div class="brand">MEU MUNDO 3D</div>
-        <div class="sub">Criando ideias, peça por peça!</div>
+        <img src="${logoSrc}" alt="3DEMIX" class="logo-bw" />
+        <div class="brand">3DEMIX</div>
+        <div class="sub">IMPRESSÃO 3D • Do digital ao real!</div>
       </div>
       <div class="title-box">ORÇAMENTO 3D</div>
       <div class="bold" style="font-size:13px; margin:4px 0;">${esc(opts.name)}</div>
@@ -440,7 +441,7 @@
       <hr class="hr" />
       <div class="center">
         <img src="${qrImgSrc}" alt="QR Code" class="qr" />
-        ${opts.instagram ? `<div class="bold sub">${esc(opts.instagram)}</div>` : ''}
+        ${opts.instagram ? `<div class="bold sub">${esc(opts.instagram)} • 3demix.com.br</div>` : '<div class="bold sub">3demix.com.br</div>'}
         ${opts.whatsapp ? `<div class="sub">WhatsApp: ${esc(opts.whatsapp)}</div>` : ''}
       </div>
     `;

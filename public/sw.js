@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meu-mundo-3d-v2.4.0';
+const CACHE_NAME = '3demix-v2.6.0';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -7,8 +7,10 @@ const CORE_ASSETS = [
   '/gcode-parser.js',
   '/care-card.js',
   '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png'
+  '/marca/icone-192.png',
+  '/marca/logo-cor.webp',
+  '/marca/logo-branco-ciano.webp',
+  '/marca/montserrat-latin.woff2'
 ];
 
 self.addEventListener('install', (event) => {

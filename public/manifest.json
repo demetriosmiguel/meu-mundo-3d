@@ -1,22 +1,22 @@
 {
-  "name": "Meu Mundo 3D — Gestão & Precificação",
-  "short_name": "Meu Mundo 3D",
-  "description": "Painel de gestão, precificação 3D, estoque AMS Lite e vendas da Meu Mundo 3D.",
+  "name": "3DEMIX — Painel de Gestão & Precificação 3D",
+  "short_name": "3DEMIX",
+  "description": "Painel de gestão, precificação 3D, estoque AMS Lite e vendas da 3DEMIX Impressão 3D.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f4f7fb",
-  "theme_color": "#0b4db8",
+  "background_color": "#f2f5fb",
+  "theme_color": "#0a3fd6",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/marca/icone-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/marca/icone-192.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
