@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.9.0)
+// 3DEMIX — Core Application Engine (v2.9.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.9.0';
+const APP_VERSION = 'v2.9.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.9.1',
+    date: '09/12/2026',
+    title: 'Tela Estoque & Configurações Reorganizada + Correção de Inputs',
+    current: true,
+    changes: [
+      'Aba Estoque & Config reorganizada em 4 sub-abas limpas: Filamentos, Despesas, Loja/A1/Energia e Taxas/Backup (muito menos poluição visual).',
+      'Corrigido o campo R$/kg que vazava para fora do card de filamento em telas menores e fonte Grande.',
+      'Cards de filamento mais espaçosos (até 3 por linha) com botões alinhados (Etiqueta, - Perda, +1 kg) e cabeçalhos sem quebra de linha.'
+    ]
+  },
+  {
     version: 'v2.9.0',
     date: '09/12/2026',
     title: 'Importador de Nota Fiscal & Cupom de Filamentos (XML + PDF + Foto OCR)',
-    current: true,
+    current: false,
     changes: [
       'Novo botão 📄 Importar Nota / Cupom na aba Estoque & Config aceitando XML (NF-e/NFC-e), PDF (DANFE) e Foto/Print de cupom (OCR local grátis em Português) tudo no mesmo lugar.',
       'Detecta automaticamente material (PLA, PETG, ABS, TPU, ASA), peso (1kg, 500g, etc.), cor aproximada e preço real por kg (com frete e desconto rateados no XML).',
@@ -1985,6 +1996,23 @@ function renderProductionBoard() {
 // =========================================================================
 // TAB 5: ESTOQUE (PERDA/CONSUMO), DESPESAS & CONFIGURAÇÕES
 // =========================================================================
+let activeConfigSubtab = 'estoque';
+
+function switchConfigSubtab(sub) {
+  activeConfigSubtab = sub || 'estoque';
+  ['estoque', 'despesas', 'geral', 'taxas'].forEach((id) => {
+    const panel = document.getElementById('cfgSub-' + id);
+    const btn = document.getElementById('cfgSubBtn-' + id);
+    const active = id === activeConfigSubtab;
+    if (panel) panel.classList.toggle('hidden', !active);
+    if (btn) {
+      btn.className = active
+        ? 'px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap'
+        : 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap';
+    }
+  });
+}
+
 function renderConfigView() {
   document.getElementById('filamentsHeaderTitle').textContent = `Estoque de Filamentos (${state.filaments.length} ${state.filaments.length === 1 ? 'Rolo' : 'Rolos'})`;
 
@@ -1992,36 +2020,34 @@ function renderConfigView() {
     const ratio = Math.max(0, Math.min(100, (f.leftGrams / f.totalGrams) * 100));
     const low = f.leftGrams < 200;
     return `
-      <div class="p-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] space-y-2.5">
+      <div class="p-4 rounded-2xl border border-[var(--border)] bg-[var(--background)] space-y-3 min-w-0 overflow-hidden">
         <div class="flex items-start justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0">
             <span class="w-4 h-4 rounded-full border border-[var(--border)] shrink-0" style="background:${f.color}"></span>
             <div class="min-w-0">
-              <div class="text-xs font-bold truncate">${escapeHtml(f.name)}</div>
-              <div class="text-xs text-[var(--muted-foreground)]">${f.type} • ${f.watts}W</div>
+              <div class="text-xs font-bold truncate" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)]">${f.type} • ${f.watts}W</div>
             </div>
           </div>
-          ${state.filaments.length > 1 ? `<button onclick="deleteFilament('${f.id}')" class="text-xs text-[var(--error)] cursor-pointer">✕</button>` : ''}
+          ${state.filaments.length > 1 ? `<button onclick="deleteFilament('${f.id}')" title="Remover rolo" class="text-xs text-[var(--error)] hover:opacity-80 cursor-pointer shrink-0 px-1">✕</button>` : ''}
         </div>
         <div class="space-y-1">
           <div class="flex justify-between text-xs tabular-nums">
             <span class="text-[var(--muted-foreground)]">Restante</span>
-            <span class="font-bold ${low ? 'text-[var(--error)]' : ''}">${Math.round(f.leftGrams)} g</span>
+            <span class="font-bold ${low ? 'text-[var(--error)]' : ''}">${Math.round(f.leftGrams).toLocaleString('pt-BR')} g</span>
           </div>
           <div class="w-full h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
             <div class="h-full rounded-full" style="width:${ratio}%; background-color:${low ? 'var(--error)' : 'var(--primary)'};"></div>
           </div>
         </div>
-        <div class="flex items-center justify-between gap-1.5 pt-1 flex-wrap">
-          <div class="flex items-center gap-1">
-            <span class="text-[11px] text-[var(--muted-foreground)]">R$/kg:</span>
-            <input type="number" step="0.10" value="${f.priceKg.toFixed(2)}" onchange="updateFilPrice('${f.id}', this.value)" class="w-18 px-1.5 py-1 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] tabular-nums" />
-          </div>
-          <div class="flex items-center gap-1">
-            <button onclick="printFilamentTag('${f.id}')" title="Imprimir etiqueta do rolo 80mm (Epson TM-T20)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">🖨️</button>
-            <button onclick="openConsumeModal('${f.id}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-[var(--warning)]/15 text-[var(--warning)] hover:opacity-90 cursor-pointer">- Perda</button>
-            <button onclick="restockFil('${f.id}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">+1 kg</button>
-          </div>
+        <div class="flex items-center justify-between gap-2 pt-1 min-w-0">
+          <label class="text-[11px] font-semibold text-[var(--muted-foreground)] shrink-0">Preço / kg (R$)</label>
+          <input type="number" step="0.10" value="${f.priceKg.toFixed(2)}" onchange="updateFilPrice('${f.id}', this.value)" class="w-24 max-w-full min-w-0 px-2.5 py-1.5 rounded-lg text-xs font-bold text-right bg-[var(--card)] border border-[var(--border)] tabular-nums" />
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 pt-1">
+          <button onclick="printFilamentTag('${f.id}')" title="Imprimir etiqueta do rolo 80mm (Epson TM-T20)" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer text-center whitespace-nowrap">🖨️ Etiqueta</button>
+          <button onclick="openConsumeModal('${f.id}')" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--warning)]/15 text-[var(--warning)] hover:opacity-90 cursor-pointer text-center whitespace-nowrap">- Perda</button>
+          <button onclick="restockFil('${f.id}')" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer text-center whitespace-nowrap">+1 kg</button>
         </div>
       </div>
     `;
@@ -2033,9 +2059,9 @@ function renderConfigView() {
   if (state.consumptionLog.length > 0) {
     logBox.classList.remove('hidden');
     logList.innerHTML = state.consumptionLog.slice(0, 5).map((item) => `
-      <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
-        <span>${escapeHtml(item.date)} • <strong>${escapeHtml(item.filName)}</strong> — ${escapeHtml(item.reason)}</span>
-        <span class="font-bold text-[var(--warning)] tabular-nums">-${Math.round(item.grams)} g</span>
+      <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+        <span class="truncate">${escapeHtml(item.date)} • <strong>${escapeHtml(item.filName)}</strong> — ${escapeHtml(item.reason)}</span>
+        <span class="font-bold text-[var(--warning)] tabular-nums shrink-0">-${Math.round(item.grams)} g</span>
       </div>
     `).join('');
   } else {
@@ -2051,11 +2077,11 @@ function renderConfigView() {
   } else {
     expBody.innerHTML = state.expenses.map((e) => `
       <tr>
-        <td class="py-2 pr-2 text-[var(--muted-foreground)]">${escapeHtml(e.date)}</td>
-        <td class="py-2 px-2"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--secondary)] text-[var(--primary)]">${escapeHtml(e.category)}</span></td>
+        <td class="py-2 pr-2 text-[var(--muted-foreground)] whitespace-nowrap">${escapeHtml(e.date)}</td>
+        <td class="py-2 px-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--secondary)] text-[var(--primary)]">${escapeHtml(e.category)}</span></td>
         <td class="py-2 px-2 font-medium">${escapeHtml(e.desc)}</td>
-        <td class="py-2 px-2 text-right font-bold text-[var(--error)]">-${brl(e.amount)}</td>
-        <td class="py-2 pl-2 text-right"><button onclick="deleteExpense('${e.id}')" class="text-[var(--error)] hover:underline cursor-pointer">Excluir</button></td>
+        <td class="py-2 px-2 text-right font-bold text-[var(--error)] whitespace-nowrap">-${brl(e.amount)}</td>
+        <td class="py-2 pl-2 text-right whitespace-nowrap"><button onclick="deleteExpense('${e.id}')" class="text-[var(--error)] hover:underline cursor-pointer">Excluir</button></td>
       </tr>
     `).join('');
   }
@@ -2080,15 +2106,17 @@ function renderConfigView() {
   document.getElementById('cfgDepCalc').textContent = brl(getDepRate()) + '/h';
 
   document.getElementById('channelsConfigList').innerHTML = state.config.channels.map((ch, idx) => `
-    <div class="grid grid-cols-12 gap-2 items-center text-xs">
-      <div class="col-span-6 font-medium truncate">${escapeHtml(ch.name)}</div>
-      <div class="col-span-3 flex items-center gap-1">
-        <input type="number" step="0.1" value="${ch.comm}" onchange="updateChannel(${idx}, 'comm', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] tabular-nums text-right" />
-        <span class="text-[var(--muted-foreground)]">%</span>
-      </div>
-      <div class="col-span-3 flex items-center gap-1">
-        <span class="text-[var(--muted-foreground)]">R$</span>
-        <input type="number" step="0.50" value="${ch.fixed.toFixed(2)}" onchange="updateChannel(${idx}, 'fixed', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] tabular-nums text-right" />
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+      <div class="sm:col-span-6 font-bold truncate">${escapeHtml(ch.name)}</div>
+      <div class="grid grid-cols-2 sm:col-span-6 gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <input type="number" step="0.1" value="${ch.comm}" onchange="updateChannel(${idx}, 'comm', this.value)" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] tabular-nums text-right" />
+          <span class="text-[var(--muted-foreground)] shrink-0">%</span>
+        </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-[var(--muted-foreground)] shrink-0">R$</span>
+          <input type="number" step="0.50" value="${ch.fixed.toFixed(2)}" onchange="updateChannel(${idx}, 'fixed', this.value)" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] tabular-nums text-right" />
+        </div>
       </div>
     </div>
   `).join('');

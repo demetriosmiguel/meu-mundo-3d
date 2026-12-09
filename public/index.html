@@ -747,46 +747,54 @@
     <!-- TAB 5: ESTOQUE & CONFIGURAÇÕES                                      -->
     <!-- =================================================================== -->
     <section id="view-config" class="hidden space-y-5">
-      <!-- Filaments Stock -->
-      <div class="friendly-card p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
+      <!-- Sub-navegação limpa para evitar excesso de informação numa tela só -->
+      <div class="friendly-card p-2 flex flex-wrap items-center gap-1.5">
+        <button type="button" id="cfgSubBtn-estoque" onclick="switchConfigSubtab('estoque')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap">🧵 Filamentos</button>
+        <button type="button" id="cfgSubBtn-despesas" onclick="switchConfigSubtab('despesas')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">💸 Despesas</button>
+        <button type="button" id="cfgSubBtn-geral" onclick="switchConfigSubtab('geral')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">⚙️ Loja, A1 &amp; Energia</button>
+        <button type="button" id="cfgSubBtn-taxas" onclick="switchConfigSubtab('taxas')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">💳 Taxas &amp; Backup</button>
+      </div>
+
+      <!-- SUB-ABA 1: ESTOQUE DE FILAMENTOS -->
+      <div id="cfgSub-estoque" class="friendly-card p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="min-w-0">
             <h2 class="text-sm font-bold" id="filamentsHeaderTitle">Estoque de Filamentos</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Ajuste o preço/kg, clique em <strong>+1 kg</strong> ao repor, <strong>- Perda/Uso</strong> para falhas ou importe direto da sua Nota Fiscal / Cupom</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Ajuste o preço/kg, reponha +1 kg, registre perdas ou importe direto da sua Nota Fiscal / Cupom.</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            <button onclick="openInvoiceImportModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">📄 Importar Nota / Cupom</button>
-            <button onclick="openAddFilamentModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">+ Adicionar Rolo</button>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button onclick="openInvoiceImportModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">📄 Importar Nota / Cupom</button>
+            <button onclick="openAddFilamentModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Adicionar Rolo</button>
           </div>
         </div>
-        <div id="filamentsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div id="filamentsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"></div>
         <div id="consumptionLogBox" class="hidden pt-3 border-t border-[var(--border)] space-y-1.5">
           <div class="text-xs font-bold text-[var(--muted-foreground)]">Últimos registros de consumo / falhas de impressão:</div>
           <div id="consumptionLogList" class="space-y-1 text-xs"></div>
         </div>
       </div>
 
-      <!-- Expenses & Purchases -->
-      <div class="friendly-card p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
+      <!-- SUB-ABA 2: DESPESAS & COMPRAS -->
+      <div id="cfgSub-despesas" class="hidden friendly-card p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="min-w-0">
             <h2 class="text-sm font-bold">Despesas &amp; Compras da Oficina</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Registre compras de rolos, embalagens, bicos/peças da A1 e custos fixos para ver seu fluxo de caixa real</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Registre compras de rolos, embalagens, bicos/peças da A1 e custos fixos para ver seu fluxo de caixa real.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <span id="totalExpensesBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-[var(--secondary)] text-[var(--error)] tabular-nums">R$ 0,00</span>
-            <button onclick="openExpenseModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">+ Lançar Despesa</button>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <span id="totalExpensesBadge" class="text-xs font-bold px-3 py-2 rounded-xl bg-[var(--secondary)] text-[var(--error)] tabular-nums whitespace-nowrap">Total: R$ 0,00</span>
+            <button onclick="openExpenseModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Lançar Despesa</button>
           </div>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-xs border-collapse">
             <thead>
               <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
-                <th class="py-2 pr-2 font-semibold">Data</th>
-                <th class="py-2 px-2 font-semibold">Categoria</th>
+                <th class="py-2 pr-2 font-semibold whitespace-nowrap">Data</th>
+                <th class="py-2 px-2 font-semibold whitespace-nowrap">Categoria</th>
                 <th class="py-2 px-2 font-semibold">Descrição</th>
-                <th class="py-2 px-2 font-semibold text-right">Valor</th>
-                <th class="py-2 pl-2 font-semibold text-right">Ação</th>
+                <th class="py-2 px-2 font-semibold text-right whitespace-nowrap">Valor</th>
+                <th class="py-2 pl-2 font-semibold text-right whitespace-nowrap">Ação</th>
               </tr>
             </thead>
             <tbody id="expensesBody" class="divide-y divide-[var(--border)] tabular-nums"></tbody>
@@ -794,68 +802,95 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <!-- SUB-ABA 3: LOJA, BAMBU LAB A1 & ENERGIA (organizado em 3 blocos limpos) -->
+      <div id="cfgSub-geral" class="hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Bloco A: Dados da Loja & Impressora Térmica -->
+          <div class="friendly-card p-4 sm:p-5 space-y-3.5">
+            <div>
+              <h2 class="text-sm font-bold">Dados da Loja &amp; Impressora Térmica</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Usados na vitrine 3demix.com.br, crachá e cupons Epson TM-T20.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">WhatsApp da Loja (DDD+Num)</label>
+                <input id="cfgWhatsapp" type="text" placeholder="31999999999" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+              </div>
+              <div class="min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">Instagram (Cartão/Vitrine)</label>
+                <input id="cfgInstagram" type="text" placeholder="@3demix" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+              </div>
+              <div class="sm:col-span-2 min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">Impressora Térmica (Bobina)</label>
+                <select id="cfgThermalWidth" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer">
+                  <option value="80">80mm — Epson TM-T20 (Padrão)</option>
+                  <option value="58">58mm — Bobina Compacta</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bloco B: Metas, Mão de Obra & Impostos -->
+          <div class="friendly-card p-4 sm:p-5 space-y-3.5">
+            <div>
+              <h2 class="text-sm font-bold">Metas, Mão de Obra &amp; Impostos</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Parâmetros de lucro e precificação usados na Calculadora.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">Sua Hora de Trabalho (R$/h)</label>
+                <input id="cfgLaborRate" type="number" step="1" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+              </div>
+              <div class="min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">Meta de Lucro Mensal (R$)</label>
+                <input id="cfgMonthlyGoal" type="number" step="50" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+              </div>
+              <div class="min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">Taxa de Falha / Perda (%)</label>
+                <input id="cfgFailRate" type="number" step="1" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+              </div>
+              <div class="min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">Imposto CPF / MEI (%)</label>
+                <input id="cfgTaxRate" type="number" step="0.5" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+              </div>
+              <div class="sm:col-span-2 min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">Frete Grátis Mercado Livre ≥ R$79 (R$)</label>
+                <input id="cfgMlFreeShipCost" type="number" step="1" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloco C: Bambu Lab A1 & Energia CEMIG -->
         <div class="friendly-card p-4 sm:p-5 space-y-3.5">
-          <h2 class="text-sm font-bold">Equipamento, Conta de Luz (CEMIG) &amp; Metas</h2>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
+          <div>
+            <h2 class="text-sm font-bold">Bambu Lab A1 Combo &amp; Energia (CEMIG)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Calcula automaticamente o custo real do kWh e a depreciação por hora da impressora.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div class="min-w-0">
               <label class="block text-xs text-[var(--muted-foreground)] mb-1">Valor Bambu Lab A1 (R$)</label>
-              <input id="cfgPrinterVal" type="number" step="0.01" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+              <input id="cfgPrinterVal" type="number" step="0.01" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
             </div>
-            <div>
+            <div class="min-w-0">
               <label class="block text-xs text-[var(--muted-foreground)] mb-1">Vida Útil (horas)</label>
-              <input id="cfgPrinterLife" type="number" step="100" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+              <input id="cfgPrinterLife" type="number" step="100" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
             </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Conta CEMIG (kWh)</label>
-              <input id="cfgKwhQty" type="number" step="1" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
-            </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Valor Energia CEMIG (R$)</label>
-              <input id="cfgKwhTotal" type="number" step="0.01" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
-            </div>
-            <div>
+            <div class="min-w-0">
               <label class="block text-xs text-[var(--muted-foreground)] mb-1">Manutenção (R$/h)</label>
-              <input id="cfgMaint" type="number" step="0.05" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+              <input id="cfgMaint" type="number" step="0.05" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
             </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Sua Hora de Trabalho (R$/h)</label>
-              <input id="cfgLaborRate" type="number" step="1" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+            <div class="min-w-0">
+              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Conta CEMIG (kWh)</label>
+              <input id="cfgKwhQty" type="number" step="1" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
             </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Taxa de Falha / Perda (%)</label>
-              <input id="cfgFailRate" type="number" step="1" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+            <div class="min-w-0">
+              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Valor Energia CEMIG (R$)</label>
+              <input id="cfgKwhTotal" type="number" step="0.01" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
             </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Imposto CPF / MEI (%)</label>
-              <input id="cfgTaxRate" type="number" step="0.5" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
-            </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Meta de Lucro Mensal (R$)</label>
-              <input id="cfgMonthlyGoal" type="number" step="50" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
-            </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Frete Grátis ML ≥ R$79 (R$)</label>
-              <input id="cfgMlFreeShipCost" type="number" step="1" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
-            </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">WhatsApp da Loja (DDD+Num)</label>
-              <input id="cfgWhatsapp" type="text" placeholder="31999999999" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
-            </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Instagram (Cartão/Vitrine)</label>
-              <input id="cfgInstagram" type="text" placeholder="@3demix" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
-            </div>
-            <div>
+            <div class="min-w-0">
               <label class="block text-xs text-[var(--muted-foreground)] mb-1">Horímetro Inicial A1 (h)</label>
-              <input id="cfgBaseHours" type="number" step="1" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
-            </div>
-            <div>
-              <label class="block text-xs text-[var(--muted-foreground)] mb-1">Impressora Térmica (Bobina)</label>
-              <select id="cfgThermalWidth" onchange="saveConfig()" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer">
-                <option value="80">80mm — Epson TM-T20 (Padrão)</option>
-                <option value="58">58mm — Bobina Compacta</option>
-              </select>
+              <input id="cfgBaseHours" type="number" step="1" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] tabular-nums" />
             </div>
           </div>
           <div class="p-3 rounded-xl bg-[var(--secondary)] text-xs flex flex-wrap justify-between gap-2">
@@ -863,21 +898,30 @@
             <span>Depreciação A1: <strong id="cfgDepCalc">R$ 1,09/h</strong></span>
           </div>
         </div>
+      </div>
 
+      <!-- SUB-ABA 4: TAXAS DOS CANAIS & BACKUP -->
+      <div id="cfgSub-taxas" class="hidden space-y-4">
         <div class="friendly-card p-4 sm:p-5 space-y-3.5">
-          <h2 class="text-sm font-bold">Taxas dos Canais de Venda (CPF — 2026)</h2>
+          <div>
+            <h2 class="text-sm font-bold">Taxas dos Canais de Venda (CPF — 2026)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Defina a comissão (%) e taxa fixa (R$) de cada canal para precificar sem prejuízo.</p>
+          </div>
           <div class="space-y-2.5" id="channelsConfigList"></div>
+        </div>
 
-          <div class="pt-3.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs text-[var(--muted-foreground)]">Backup dos seus dados:</span>
-            <div class="flex flex-wrap gap-2">
-              <button onclick="exportBackup()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer">Exportar JSON</button>
-              <label class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer">
-                Importar JSON
-                <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
-              </label>
-              <button onclick="resetAllData()" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--error)] text-[var(--error)] hover:opacity-80 cursor-pointer">Restaurar Padrão</button>
-            </div>
+        <div class="friendly-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold">Backup &amp; Restauração</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Baixe uma cópia de segurança em JSON ou restaure seus dados.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <button onclick="exportBackup()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer whitespace-nowrap">Exportar JSON</button>
+            <label class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer whitespace-nowrap">
+              Importar JSON
+              <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
+            </label>
+            <button onclick="resetAllData()" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-[var(--error)] text-[var(--error)] hover:opacity-80 cursor-pointer whitespace-nowrap">Restaurar Padrão</button>
           </div>
         </div>
       </div>
