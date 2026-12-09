@@ -158,9 +158,12 @@
         totalDescNota = parseFloat(getTag(icmsTot, 'vDesc')) || 0;
       }
 
-      const dets = Array.from(doc.getElementsByTagName('det'));
+      let dets = Array.from(doc.getElementsByTagName('det'));
+      if (dets.length === 0 && doc.getElementsByTagNameNS) {
+        dets = Array.from(doc.getElementsByTagNameNS('*', 'det'));
+      }
       for (const det of dets) {
-        const prod = det.getElementsByTagName('prod')[0];
+        const prod = det.getElementsByTagName('prod')[0] || (det.getElementsByTagNameNS ? det.getElementsByTagNameNS('*', 'prod')[0] : null);
         if (!prod) continue;
         const name = getTag(prod, 'xProd');
         if (!name) continue;
@@ -388,7 +391,10 @@
       s.src = url;
       s.async = true;
       s.onload = () => resolve();
-      s.onerror = () => reject(new Error('Sem internet para carregar o leitor de PDF/OCR.'));
+      s.onerror = () => {
+        s.remove();
+        reject(new Error('Sem internet para carregar o leitor de PDF/OCR.'));
+      };
       document.head.appendChild(s);
     });
   }
@@ -592,8 +598,27 @@
       }
     };
 
+    function syncInvoiceHeaderEdits() {
+      if (!currentImport) return;
+      const supEl = document.getElementById('invSupplier');
+      const dateEl = document.getElementById('invDate');
+      if (supEl && supEl.value.trim()) currentImport.supplier = supEl.value.trim();
+      if (dateEl && dateEl.value) currentImport.dateIso = dateEl.value;
+    }
+
+    function recalcSelectedInvoiceTotal() {
+      if (!currentImport) return;
+      let sum = 0;
+      for (const it of currentImport.items) {
+        it.lineTotal = (Number(it.qty) || 1) * ((Number(it.gramsPerRoll) || 1000) / 1000) * (Number(it.priceKg) || 0);
+        if (it.selected) sum += it.lineTotal;
+      }
+      currentImport.totalInvoice = Math.round(sum * 100) / 100;
+    }
+
     window.updateInvItem = function (idx, field, val) {
       if (!currentImport || !currentImport.items[idx]) return;
+      syncInvoiceHeaderEdits();
       const it = currentImport.items[idx];
       if (field === 'selected') it.selected = Boolean(val);
       else if (field === 'qty') it.qty = Math.max(1, parseInt(val, 10) || 1);
@@ -601,16 +626,24 @@
       else if (field === 'priceKg') it.priceKg = Math.max(0, parseFloat(val) || 0);
       else if (field === 'type') {
         it.type = String(val);
-        it.watts = (val === 'PETG' || val === 'ABS' || val === 'ASA') ? 130 : 100;
+        if (val === 'ABS' || val === 'ASA') it.watts = 135;
+        else if (val === 'PETG') it.watts = 130;
+        else if (val === 'TPU') it.watts = 105;
+        else it.watts = 100;
       } else {
         it[field] = val;
+      }
+      if (['selected', 'qty', 'gramsPerRoll', 'priceKg'].includes(field)) {
+        recalcSelectedInvoiceTotal();
       }
       renderImportReview();
     };
 
     window.removeInvItem = function (idx) {
       if (!currentImport) return;
+      syncInvoiceHeaderEdits();
       currentImport.items.splice(idx, 1);
+      recalcSelectedInvoiceTotal();
       renderImportReview();
     };
 
@@ -620,10 +653,12 @@
           source: 'Manual',
           supplier: 'Compra de Filamentos',
           dateIso: new Date().toISOString().slice(0, 10),
-          totalInvoice: 74.90,
+          totalInvoice: 0,
           rawText: '',
           items: []
         };
+      } else {
+        syncInvoiceHeaderEdits();
       }
       currentImport.items.push({
         id: `man_${Date.now()}`,
@@ -638,6 +673,7 @@
         lineTotal: 74.90,
         targetFilId: ''
       });
+      recalcSelectedInvoiceTotal();
       renderImportReview();
     };
 

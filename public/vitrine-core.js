@@ -83,6 +83,7 @@ export function decodificarPayloadDoHash(hash) {
 // manutenção em 0 viram 35, 25 e 0,25). Preservado como está: não unificar sem pedido.
 export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) {
   try {
+    if (!estado || !estado.config || !Array.isArray(estado.filaments)) return null;
     const kwh = estado.config.kwhQty > 0 ? estado.config.kwhTotal / estado.config.kwhQty : 1.18;
     const depreciacao = estado.config.printerLife > 0 ? estado.config.printerVal / estado.config.printerLife : 1.09;
     const canalPix = (estado.config.channels || []).find((canal) => canal.id === 'pix') || { comm: 0, fixed: 0 };
@@ -97,7 +98,8 @@ export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) 
       let somaWatts = 0;
       let somaPeso = 0;
       for (const item of filamentos) {
-        const filamento = (estado.filaments || []).find((candidato) => candidato.id === item.filId) || estado.filaments[0];
+        const listaFils = Array.isArray(estado.filaments) ? estado.filaments : [];
+        const filamento = listaFils.find((candidato) => candidato.id === item.filId) || listaFils[0];
         const peso = Number(item.weight) || 0;
         custoFilamento += peso * ((filamento ? filamento.priceKg : 74.9) / 1000) * (1 + (estado.config.failRate || 0) / 100);
         somaWatts += (filamento ? filamento.watts : 100) * peso;
@@ -113,15 +115,21 @@ export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) 
       return denominador > 0.02 ? (total + canal.fixed) / denominador : 0;
     }
 
+    const catalogoVisivel = (estado.catalog || [])
+      .filter((produto) => !produto.hiddenFromVitrine)
+      .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+
     return {
       whatsapp: (estado.config && estado.config.whatsapp) || '',
       instagram: (estado.config && estado.config.instagram) || '@meumundo3d',
       colors: (estado.filaments || [])
         .filter((filamento) => (filamento.leftGrams || 0) >= 50)
         .map((filamento) => ({ name: filamento.name.replace(/\s*\([^)]*\)/g, '').trim(), type: filamento.type, color: filamento.color })),
-      products: (estado.catalog || []).map((produto) => {
-        const principal = (estado.filaments || []).find((filamento) => filamento.id === produto.filId) || (estado.filaments || [])[0] || { type: 'PLA', color: '#1F2937' };
-        return {
+      products: catalogoVisivel.map((produto) => {
+        const listaFils = Array.isArray(estado.filaments) ? estado.filaments : [];
+        const primeiroFilId = (Array.isArray(produto.filaments) && produto.filaments[0] && produto.filaments[0].filId) || produto.filId;
+        const principal = listaFils.find((filamento) => filamento.id === primeiroFilId) || listaFils[0] || { type: 'PLA', color: '#1F2937' };
+        const item = {
           id: produto.id,
           name: produto.name,
           type: principal.type,
@@ -130,6 +138,9 @@ export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) 
           cardPrice: Math.round(calcularPreco(produto, canalCartao) * 100) / 100,
           image: imagensCustomizadas[produto.id] || produto.image || (imagensPadrao && imagensPadrao[produto.id]) || '',
         };
+        if (produto.featured) item.featured = true;
+        if (Number(produto.comparePrice) > 0) item.comparePrice = Math.round(Number(produto.comparePrice) * 100) / 100;
+        return item;
       }),
     };
   } catch {

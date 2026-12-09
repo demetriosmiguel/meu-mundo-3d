@@ -192,7 +192,7 @@
       <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs">
         <div class="col-span-12 sm:col-span-6 flex items-center gap-2 min-w-0">
           ${it.image
-            ? `<img src="${it.image}" alt="" class="w-9 h-9 rounded-lg object-cover border border-[var(--border)] shrink-0" />`
+            ? `<img src="${esc(it.image)}" alt="" class="w-9 h-9 rounded-lg object-cover border border-[var(--border)] shrink-0" />`
             : `<div class="w-9 h-9 rounded-lg bg-[var(--secondary)] border border-[var(--border)] flex items-center justify-center text-[10px] font-bold text-[var(--muted-foreground)] shrink-0">3D</div>`
           }
           <input type="text" value="${esc(it.name)}" onchange="updateQuotePdfItem(${idx}, 'name', this.value)" class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] font-semibold text-xs" />
@@ -255,15 +255,24 @@
   }
 
   function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
-    const words = String(text || '').split(/\s+/);
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
     const lines = [];
     let current = '';
-    for (const w of words) {
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
       const test = current ? `${current} ${w}` : w;
       if (ctx.measureText(test).width > maxWidth && current) {
+        if (lines.length === maxLines - 1) {
+          let trimmed = current;
+          while (trimmed.length > 1 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
+            trimmed = trimmed.slice(0, -1).trimEnd();
+          }
+          lines.push(`${trimmed}…`);
+          current = '';
+          break;
+        }
         lines.push(current);
         current = w;
-        if (lines.length >= maxLines - 1) break;
       } else {
         current = test;
       }
@@ -669,6 +678,14 @@
 
       const searchEl = document.getElementById('qpdfCustomerSearch');
       if (searchEl) searchEl.value = '';
+      const clientEl = document.getElementById('qpdfClient');
+      if (clientEl) clientEl.value = '';
+      const phoneEl = document.getElementById('qpdfClientPhone');
+      if (phoneEl) phoneEl.value = '';
+      const discEl = document.getElementById('qpdfDiscount');
+      if (discEl) discEl.value = '0';
+      const notesEl = document.getElementById('qpdfNotes');
+      if (notesEl) notesEl.value = '';
       window.filterQuoteCustomers();
 
       const pixKeyInput = document.getElementById('qpdfPixKey');
@@ -796,7 +813,7 @@
         <tr>
           <td style="padding:10px 8px;border-bottom:1px solid #DBE1F0;width:54px;">
             ${it.image
-              ? `<img src="${it.image}" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid #DBE1F0;display:block;" />`
+              ? `<img src="${esc(it.image)}" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid #DBE1F0;display:block;" />`
               : `<div style="width:44px;height:44px;border-radius:8px;background:#F2F5FB;border:1px solid #DBE1F0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;color:#0A3FD6;">3D</div>`
             }
           </td>

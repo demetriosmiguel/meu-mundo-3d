@@ -133,6 +133,23 @@
         justify-content: center;
       }
     }
+    /* Kanban Drag & Drop + Modo Tela Cheia (Monitor de Produção) */
+    .kanban-card { cursor: grab; transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease; }
+    .kanban-card:active { cursor: grabbing; }
+    .kanban-card-dragging { opacity: 0.45; transform: scale(0.98); }
+    .kanban-col-over { outline: 2px dashed var(--primary); outline-offset: -3px; background: color-mix(in srgb, var(--primary) 7%, var(--card)) !important; }
+    .prod-monitor-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 60 !important;
+      background: var(--background) !important;
+      padding: 18px 22px !important;
+      overflow-y: auto !important;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .prod-monitor-fullscreen #kanbanBoard { flex: 1; align-items: stretch; }
   </style>
   <script>
     (function () {
@@ -791,15 +808,29 @@
     <!-- TAB 4: FILA DE PRODUÇÃO / PEDIDOS                                   -->
     <!-- =================================================================== -->
     <section id="view-producao" class="hidden space-y-5">
-      <div class="friendly-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 class="text-sm font-bold">Fila de Produção &amp; Pedidos</h2>
-          <p class="text-xs text-[var(--muted-foreground)]">Organize pedidos do cliente até o envio — avise no WhatsApp em 1 clique e lance a venda ao concluir</p>
+      <div id="productionMonitorWrap" class="space-y-4">
+        <div class="friendly-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-bold">Fila de Produção &amp; Pedidos</h2>
+              <span id="prodMonitorClock" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)] tabular-nums">
+                <span class="w-2 h-2 rounded-full bg-[var(--success)] animate-pulse"></span>
+                <span id="prodMonitorClockText">AO VIVO</span>
+              </span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">Arraste os cards entre as colunas (ou use os botões) — avise no WhatsApp em 1 clique e acompanhe os prazos em tempo real</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" id="btnProdFullscreen" onclick="toggleProductionFullscreen()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">📺 Tela Cheia</button>
+            <button type="button" onclick="openOrderModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Novo Pedido</button>
+          </div>
         </div>
-        <button onclick="openOrderModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shrink-0 whitespace-nowrap">+ Novo Pedido</button>
-      </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="kanbanBoard"></div>
+        <!-- Termômetro de Prazos + Plano de Ação ("O que fazer para ficar em dia") -->
+        <div id="productionThermometerBox" class="friendly-card p-4 sm:p-5 space-y-3"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="kanbanBoard"></div>
+      </div>
 
       <!-- Mini CRM: Clientes Cadastrados -->
       <div class="friendly-card p-4 sm:p-5 space-y-3.5">

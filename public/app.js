@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.11.0)
+// 3DEMIX — Core Application Engine (v2.12.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.11.0';
+const APP_VERSION = 'v2.12.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.12.0',
+    date: '09/12/2026',
+    title: 'Auditoria Completa + Kanban Arrastar e Soltar + Modo Monitor Tela Cheia + Termômetro de Prazos',
+    current: true,
+    changes: [
+      'Fila de Produção agora permite arrastar e soltar (Drag & Drop) os cards entre todas as colunas (para frente e para trás), mantendo também os botões de avançar e voltar.',
+      'Novo botão 📺 Tela Cheia (Monitor) na aba Produção com relógio ao vivo e atualização automática, ideal para deixar acompanhando em uma TV ou segundo monitor.',
+      'Novo 🌡️ Termômetro de Prazos + Plano de Ação ("O que fazer para ficar em dia") mostrando atrasados, vencendo hoje/amanhã, carga horária da A1 e alertas se algum filamento vai faltar para a fila.',
+      'Auditoria geral de cálculos e estabilidade: corrigida prévia de lucro no Mercado Livre (>= R$ 79), recálculo automático da despesa na importação de notas, truncamento de nomes na imagem do orçamento WhatsApp, reset de campos entre orçamentos e paridade da vitrine 3demix.com.br.'
+    ]
+  },
+  {
     version: 'v2.11.0',
     date: '09/12/2026',
     title: 'Catálogo & Vendas Repaginado + Cadastro de Clientes + Crachás em Lote A4',
-    current: true,
+    current: false,
     changes: [
       'Aba Catálogo & Vendas repaginada e muito mais limpa: separada em 2 sub-abas (Meu Catálogo e Histórico de Vendas), menus agrupados (Vitrine e Ferramentas) e cards enxutos com destaque no Pix e menu ⋯.',
       'Botão + Novo Cliente e edição rápida (✏️) na aba Produção → Meus Clientes, com nome, WhatsApp e observações (já integrado à busca do Orçamento).',
@@ -811,13 +823,14 @@ function renderDashboard() {
   const totalProfit = periodSales.reduce((s, x) => s + x.profit, 0);
   const totalExpenses = periodExpenses.reduce((s, x) => s + (Number(x.amount) || 0), 0);
   const cashflow = totalProfit - totalExpenses;
-  const roiPct = Math.min(100, (allProfit / state.config.printerVal) * 100);
+  const printerValSafe = Math.max(1, Number(state.config.printerVal) || 1);
+  const roiPct = Math.min(100, (allProfit / printerValSafe) * 100);
   const totalStock = state.filaments.reduce((s, f) => s + Math.max(0, f.leftGrams), 0);
 
   document.getElementById('kpiRoiVal').textContent = brl(allProfit);
   document.getElementById('kpiRoiPct').textContent = roiPct.toFixed(1).replace('.', ',') + '%';
   document.getElementById('kpiRoiBar').style.width = Math.max(0, roiPct) + '%';
-  const remaining = Math.max(0, state.config.printerVal - allProfit);
+  const remaining = Math.max(0, printerValSafe - allProfit);
   document.getElementById('kpiRoiSub').textContent = remaining > 0
     ? `Faltam ${brl(remaining)} para pagar a A1`
     : 'Parabéns! Impressora 100% paga!';
@@ -935,7 +948,7 @@ function renderDashboard() {
 
   // Stock Bars
   document.getElementById('dashStockBars').innerHTML = state.filaments.map((f) => {
-    const ratio = Math.max(0, Math.min(100, (f.leftGrams / f.totalGrams) * 100));
+    const ratio = Math.max(0, Math.min(100, (f.leftGrams / Math.max(1, f.totalGrams || 1000)) * 100));
     const low = f.leftGrams < 200;
     return `
       <div class="space-y-1.5">
@@ -1250,7 +1263,8 @@ function renderKitBuilder() {
   }).join('');
 
   const kitPix = sumPixNormal * (1 - discPct / 100);
-  const kitPixProfit = kitPix - (kitPix * state.config.taxRate / 100) - totalCost;
+  const kitPixFees = kitPix * ((pixCh.comm || 0) / 100) + (pixCh.fixed || 0);
+  const kitPixProfit = kitPix - kitPixFees - (kitPix * state.config.taxRate / 100) - totalCost;
   const kitShopee = sumShopeeNormal * (1 - discPct / 100);
   const kitShopeeFees = kitShopee * (shopeeCh.comm / 100) + shopeeCh.fixed;
   const kitShopeeProfit = kitShopee - kitShopeeFees - (kitShopee * state.config.taxRate / 100) - totalCost;
@@ -1540,7 +1554,7 @@ window._buildVitrinePayload = function (compactForHash) {
     instagram: state.config.instagram || '@3demix',
     colors: state.filaments
       .filter((f) => (f.leftGrams || 0) >= 50)
-      .map((f) => ({ name: f.name, type: f.type, color: f.color })),
+      .map((f) => ({ name: String(f.name || '').replace(/\s*\([^)]*\)/g, '').trim(), type: f.type, color: f.color })),
     products: visibleCatalog.map((p) => {
       const c = computeCosts(p);
       const primary = getFilament(getProductFilaments(p)[0].filId);
@@ -1554,8 +1568,9 @@ window._buildVitrinePayload = function (compactForHash) {
       };
       if (p.featured) entry.featured = true;
       if (Number(p.comparePrice) > 0) entry.comparePrice = Math.round(Number(p.comparePrice) * 100) / 100;
-      if (!compactForHash && customImages[p.id]) {
-        entry.image = customImages[p.id];
+      if (!compactForHash) {
+        const img = customImages[p.id] || p.defaultImg || '';
+        if (img) entry.image = img;
       }
       return entry;
     })
@@ -1964,7 +1979,7 @@ function recordSaleFromProduct(p, ch, qty, unitPrice) {
   }));
   let totalGrams = 0;
   for (const u of filsUsed) {
-    const fil = getFilament(u.filId);
+    const fil = state.filaments.find((f) => f.id === u.filId);
     if (fil) fil.leftGrams = Math.max(0, fil.leftGrams - u.grams);
     totalGrams += u.grams;
   }
@@ -2003,8 +2018,9 @@ function closeSaleModal() { document.getElementById('saleModal').classList.add('
 function updateModalSuggested() {
   const p = state.catalog.find((x) => x.id === activeSaleProductId);
   const ch = state.config.channels.find((c) => c.id === document.getElementById('mChannel').value);
+  if (!p || !ch) return;
   const c = computeCosts(p);
-  const res = computeChannelPrice(c.total, ch, p.margin);
+  const res = computeChannelPrice(c.total, ch, p.margin, { mlFreeShip: Boolean(ch.id && ch.id.startsWith('ml_')) });
   document.getElementById('mPrice').value = res.price.toFixed(2);
   updateModalPreview();
 }
@@ -2012,10 +2028,13 @@ function updateModalSuggested() {
 function updateModalPreview() {
   const p = state.catalog.find((x) => x.id === activeSaleProductId);
   const ch = state.config.channels.find((c) => c.id === document.getElementById('mChannel').value);
+  if (!p || !ch) return;
   const qty = Math.max(1, parseInt(document.getElementById('mQty').value, 10) || 1);
   const unitPrice = parseFloat(document.getElementById('mPrice').value) || 0;
   const c = computeCosts(p);
-  const fees = unitPrice * (ch.comm / 100) + ch.fixed;
+  const isMlFree = Boolean(ch.id && ch.id.startsWith('ml_')) && unitPrice >= 79;
+  const fixedFee = isMlFree ? (Number(state.config.mlFreeShipCost) || 19.90) : ch.fixed;
+  const fees = unitPrice * (ch.comm / 100) + fixedFee;
   const tax = unitPrice * (state.config.taxRate / 100);
   const unitProfit = unitPrice - fees - tax - c.total;
   document.getElementById('mTotalVal').textContent = brl(unitPrice * qty);
@@ -2029,6 +2048,7 @@ function updateModalPreview() {
 function confirmSale() {
   const p = state.catalog.find((x) => x.id === activeSaleProductId);
   const ch = state.config.channels.find((c) => c.id === document.getElementById('mChannel').value);
+  if (!p || !ch) return;
   const qty = Math.max(1, parseInt(document.getElementById('mQty').value, 10) || 1);
   const unitPrice = parseFloat(document.getElementById('mPrice').value) || 0;
   recordSaleFromProduct(p, ch, qty, unitPrice);
@@ -2057,14 +2077,22 @@ function deleteSale(saleId) {
 }
 
 // =========================================================================
-// TAB 4: FILA DE PRODUÇÃO / PEDIDOS (KANBAN)
+// TAB 4: FILA DE PRODUÇÃO / PEDIDOS (KANBAN DRAG & DROP + MONITOR + PRAZOS)
 // =========================================================================
 const ORDER_STAGES = [
-  { id: 'afazer', label: 'A Fazer', color: 'var(--muted-foreground)', next: 'imprimindo', nextLabel: '▶ Imprimir' },
-  { id: 'imprimindo', label: 'Imprimindo', color: 'var(--chart-1)', next: 'embalando', nextLabel: '📦 Embalar' },
-  { id: 'embalando', label: 'Embalando', color: 'var(--warning)', next: 'enviado', nextLabel: '✓ Enviar & Vender' },
-  { id: 'enviado', label: 'Enviado', color: 'var(--success)', next: null, nextLabel: '' }
+  { id: 'afazer', label: 'A Fazer', color: 'var(--muted-foreground)', prev: null, next: 'imprimindo', nextLabel: '▶ Imprimir' },
+  { id: 'imprimindo', label: 'Imprimindo', color: 'var(--chart-1)', prev: 'afazer', next: 'embalando', nextLabel: '📦 Embalar' },
+  { id: 'embalando', label: 'Embalando', color: 'var(--warning)', prev: 'imprimindo', next: 'enviado', nextLabel: '✓ Enviar & Vender' },
+  { id: 'enviado', label: 'Enviado', color: 'var(--success)', prev: 'embalando', next: null, nextLabel: '' }
 ];
+
+function formatLocalDateISO(dateObj) {
+  const d = dateObj instanceof Date ? dateObj : new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 function toggleProductVitrine(prodId) {
   const p = state.catalog.find((x) => x.id === prodId);
@@ -2122,7 +2150,7 @@ function openOrderModal() {
   document.getElementById('oQty').value = 1;
   document.getElementById('oNotes').value = '';
   const d = new Date(Date.now() + 2 * 86400 * 1000);
-  document.getElementById('oDeadline').value = d.toISOString().slice(0, 10);
+  document.getElementById('oDeadline').value = formatLocalDateISO(d);
   updateOrderSuggestedPrice();
   document.getElementById('orderModal').classList.remove('hidden');
 }
@@ -2308,28 +2336,344 @@ function renderCustomersCrm() {
   }).join('');
 }
 
-function advanceOrderStatus(orderId) {
+let draggedOrderId = null;
+let prodMonitorClockTimer = null;
+let prodMonitorRefreshTimer = null;
+let isProdFallbackFullscreen = false;
+
+function formatHoursShort(hours) {
+  const totalMin = Math.max(0, Math.round((Number(hours) || 0) * 60));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h === 0 && m === 0) return '0min';
+  if (h === 0) return `${m}min`;
+  return m > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
+}
+
+function getOrderEstimatedHours(order) {
+  const p = state.catalog.find((x) => x.id === order.prodId);
+  if (!p) return 0;
+  return computeCosts(p).totalHours * (Number(order.qty) || 1);
+}
+
+function getOrderDeadlineMeta(order) {
+  const estHours = getOrderEstimatedHours(order);
+  if (order.status === 'enviado') {
+    return { level: 'done', daysLeft: null, label: 'Concluído', badgeClass: 'bg-[var(--success)]/15 text-[var(--success)]', borderClass: 'border-[var(--border)]', estHours };
+  }
+  if (!order.deadline) {
+    return { level: 'none', daysLeft: null, label: 'Sem prazo', badgeClass: 'bg-[var(--secondary)] text-[var(--muted-foreground)]', borderClass: 'border-[var(--border)]', estHours };
+  }
+
+  const parts = String(order.deadline).split('-').map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return { level: 'none', daysLeft: null, label: 'Sem prazo', badgeClass: 'bg-[var(--secondary)] text-[var(--muted-foreground)]', borderClass: 'border-[var(--border)]', estHours };
+  }
+
+  const now = new Date();
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dueMid = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+  const daysLeft = Math.round((dueMid - todayMid) / 86400000);
+
+  if (daysLeft < 0) {
+    const dLate = Math.abs(daysLeft);
+    return {
+      level: 'late',
+      daysLeft,
+      label: `🔴 Atrasado há ${dLate} ${dLate === 1 ? 'dia' : 'dias'}`,
+      badgeClass: 'bg-red-500/15 text-red-600 dark:text-red-400',
+      borderClass: 'border-red-500/60',
+      estHours
+    };
+  }
+  if (daysLeft === 0) {
+    return {
+      level: 'soon',
+      daysLeft: 0,
+      label: '🟡 Vence HOJE',
+      badgeClass: 'bg-amber-500/20 text-amber-700 dark:text-amber-300',
+      borderClass: 'border-amber-500/60',
+      estHours
+    };
+  }
+  if (daysLeft === 1) {
+    return {
+      level: 'soon',
+      daysLeft: 1,
+      label: '🟡 Vence amanhã',
+      badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+      borderClass: 'border-amber-400/50',
+      estHours
+    };
+  }
+  return {
+    level: 'ok',
+    daysLeft,
+    label: `🟢 No prazo (${daysLeft}d)`,
+    badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+    borderClass: 'border-[var(--border)]',
+    estHours
+  };
+}
+
+function renderProductionThermometer() {
+  const box = document.getElementById('productionThermometerBox');
+  if (!box) return;
+
+  const activeOrders = state.orders.filter((o) => o.status !== 'enviado');
+  const enriched = activeOrders.map((o) => ({ o, meta: getOrderDeadlineMeta(o) }));
+  const lateList = enriched.filter((x) => x.meta.level === 'late').sort((a, b) => a.meta.daysLeft - b.meta.daysLeft);
+  const soonList = enriched.filter((x) => x.meta.level === 'soon').sort((a, b) => a.meta.daysLeft - b.meta.daysLeft);
+  const okList = enriched.filter((x) => x.meta.level === 'ok');
+
+  const printQueueOrders = enriched.filter((x) => x.o.status === 'afazer' || x.o.status === 'imprimindo');
+  const pendingPrintHours = printQueueOrders.reduce((sum, x) => sum + x.meta.estHours, 0);
+
+  // Calcula temperatura (0 = 100% em dia/verde, 50 = atenção/amarelo, 100 = crítico/vermelho)
+  let tempPct = 12;
+  let statusTitle = '🟢 Produção em Dia';
+  let statusColor = 'text-[var(--success)]';
+  let barGradient = 'from-emerald-500 to-emerald-400';
+
+  if (lateList.length > 0) {
+    tempPct = Math.min(100, 72 + lateList.length * 10);
+    statusTitle = `🔴 Alerta de Atraso (${lateList.length} ${lateList.length === 1 ? 'pedido' : 'pedidos'})`;
+    statusColor = 'text-[var(--error)]';
+    barGradient = 'from-emerald-500 via-amber-400 to-red-500';
+  } else if (soonList.length > 0 || pendingPrintHours > 16) {
+    tempPct = Math.min(68, 42 + soonList.length * 8);
+    statusTitle = '🟡 Atenção aos Prazos';
+    statusColor = 'text-amber-600 dark:text-amber-400';
+    barGradient = 'from-emerald-500 to-amber-400';
+  }
+
+  // Cruzamento inteligente com estoque de filamento para pedidos que ainda vão imprimir
+  const neededByFil = {};
+  for (const { o } of printQueueOrders) {
+    const p = state.catalog.find((x) => x.id === o.prodId);
+    if (!p) continue;
+    for (const fItem of getProductFilaments(p)) {
+      neededByFil[fItem.filId] = (neededByFil[fItem.filId] || 0) + (Number(fItem.weight) || 0) * (Number(o.qty) || 1);
+    }
+  }
+  const filamentShortages = [];
+  for (const [filId, gramsNeeded] of Object.entries(neededByFil)) {
+    const fil = state.filaments.find((f) => f.id === filId);
+    if (fil && fil.leftGrams < gramsNeeded) {
+      filamentShortages.push(`${fil.name}: precisa de ${Math.round(gramsNeeded)}g (tem ${Math.round(fil.leftGrams)}g)`);
+    }
+  }
+
+  // Monta Plano de Ação ("O que fazer para ficar em dia")
+  const actions = [];
+  if (activeOrders.length === 0) {
+    actions.push('✅ Fila livre! Nenhum pedido pendente no momento — ótimo momento para produzir estoque de peças mais vendidas ou divulgar a vitrine 3demix.com.br.');
+  } else {
+    if (lateList.length > 0) {
+      const top = lateList[0];
+      actions.push(`🚨 Prioridade máxima: coloque "${top.o.prodName}" (${top.o.client}, ${top.meta.label.replace('🔴 ', '')}) na frente da fila${top.meta.estHours > 0 ? ` (~${formatHoursShort(top.meta.estHours)} de impressão)` : ''} e avise o cliente pelo WhatsApp.`);
+    }
+    const soonNotStarted = soonList.filter((x) => x.o.status === 'afazer');
+    if (soonNotStarted.length > 0) {
+      const firstSoon = soonNotStarted[0];
+      actions.push(`⚡ Inicie hoje na Bambu A1: "${firstSoon.o.prodName}" (${firstSoon.o.client} — ${firstSoon.meta.label.replace('🟡 ', '')}) ainda está em "A Fazer".`);
+    }
+    const packagingSoon = [...lateList, ...soonList].filter((x) => x.o.status === 'embalando');
+    if (packagingSoon.length > 0) {
+      actions.push(`📦 Despache rápido: ${packagingSoon.length} ${packagingSoon.length === 1 ? 'pedido já está' : 'pedidos já estão'} em "Embalando" com prazo curto — finalize e envie para tirar do vermelho.`);
+    }
+    if (pendingPrintHours > 12) {
+      const daysAt12h = (pendingPrintHours / 12).toFixed(1).replace('.', ',');
+      actions.push(`⏱️ Carga na A1: há ${formatHoursShort(pendingPrintHours)} de impressão na fila (~${daysAt12h} dias a 12h/dia). Agrupe peças da mesma cor na mesma mesa (batch) ou programe impressão noturna para ganhar tempo.`);
+    }
+    if (filamentShortages.length > 0) {
+      actions.push(`🧵 Atenção ao estoque: falta filamento para completar a fila — ${filamentShortages.join('; ')}.`);
+    }
+    if (actions.length === 0) {
+      actions.push(`✅ Tudo sob controle! Sua fila tem ${formatHoursShort(pendingPrintHours)} de impressão pendentes e todos os pedidos estão dentro do prazo.`);
+    }
+  }
+
+  box.innerHTML = `
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-extrabold">🌡️ Termômetro da Produção</span>
+          <span class="text-xs font-extrabold ${statusColor}">${statusTitle}</span>
+        </div>
+        <p class="text-[11px] text-[var(--muted-foreground)]">Acompanhamento automático de prazos, carga horária da Bambu Lab A1 e estoque de filamento</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+        <span class="px-2.5 py-1 rounded-xl font-bold bg-red-500/10 text-red-600 dark:text-red-400">🔴 ${lateList.length} ${lateList.length === 1 ? 'atrasado' : 'atrasados'}</span>
+        <span class="px-2.5 py-1 rounded-xl font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">🟡 ${soonList.length} hoje/amanhã</span>
+        <span class="px-2.5 py-1 rounded-xl font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">🟢 ${okList.length} no prazo</span>
+        <span class="px-2.5 py-1 rounded-xl font-bold bg-[var(--secondary)] text-[var(--primary)]">⏱️ Fila A1: ${formatHoursShort(pendingPrintHours)}</span>
+      </div>
+    </div>
+
+    <!-- Barra Termômetro -->
+    <div class="space-y-1">
+      <div class="w-full h-3 rounded-full bg-[var(--secondary)] overflow-hidden p-0.5">
+        <div class="h-full rounded-full bg-gradient-to-r ${barGradient} transition-all duration-500" style="width:${tempPct}%"></div>
+      </div>
+      <div class="flex justify-between text-[10px] font-semibold text-[var(--muted-foreground)]">
+        <span>🟢 Em dia</span>
+        <span>🟡 Atenção</span>
+        <span>🔴 Atrasado</span>
+      </div>
+    </div>
+
+    <!-- Plano de Ação -->
+    <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+      <div class="text-xs font-extrabold text-[var(--foreground)]">💡 O que fazer para ficar em dia:</div>
+      <ul class="space-y-1 text-xs text-[var(--muted-foreground)]">
+        ${actions.map((a) => `<li class="leading-relaxed">${escapeHtml(a)}</li>`).join('')}
+      </ul>
+    </div>
+  `;
+}
+
+function moveOrderToStage(orderId, targetStageId) {
   const order = state.orders.find((o) => o.id === orderId);
   if (!order) return;
-  const stage = ORDER_STAGES.find((s) => s.id === order.status);
-  if (!stage || !stage.next) return;
+  const targetStage = ORDER_STAGES.find((s) => s.id === targetStageId);
+  if (!targetStage || order.status === targetStageId) return;
 
-  order.status = stage.next;
+  const prevStatus = order.status;
+  order.status = targetStageId;
 
-  if (order.status === 'enviado' && !order.saleRecorded) {
+  if (targetStageId === 'enviado' && !order.saleRecorded) {
     const p = state.catalog.find((x) => x.id === order.prodId);
     const ch = state.config.channels.find((c) => c.id === order.channelId) || state.config.channels[0];
     if (p && ch) {
       recordSaleFromProduct(p, ch, order.qty, order.unitPrice);
       order.saleRecorded = true;
       toast('Pedido concluído! Venda lançada e estoque atualizado.');
+    } else {
+      toast(`Pedido movido para "${targetStage.label}".`);
     }
+  } else if (prevStatus === 'enviado' && order.saleRecorded) {
+    toast(`Pedido voltou para "${targetStage.label}" (a venda já registrada não será duplicada).`);
   } else {
-    toast(`Pedido movido para "${ORDER_STAGES.find((s) => s.id === order.status).label}".`);
+    toast(`Pedido movido para "${targetStage.label}".`);
   }
+
   persist();
   renderAll();
 }
+
+function advanceOrderStatus(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return;
+  const stage = ORDER_STAGES.find((s) => s.id === order.status);
+  if (!stage || !stage.next) return;
+  moveOrderToStage(orderId, stage.next);
+}
+
+function retreatOrderStatus(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return;
+  const stage = ORDER_STAGES.find((s) => s.id === order.status);
+  if (!stage || !stage.prev) return;
+  moveOrderToStage(orderId, stage.prev);
+}
+
+function onOrderDragStart(ev, orderId) {
+  draggedOrderId = orderId;
+  if (ev.dataTransfer) {
+    ev.dataTransfer.effectAllowed = 'move';
+    ev.dataTransfer.setData('text/plain', orderId);
+  }
+  if (ev.currentTarget) ev.currentTarget.classList.add('kanban-card-dragging');
+}
+
+function onOrderDragEnd(ev) {
+  draggedOrderId = null;
+  if (ev.currentTarget) ev.currentTarget.classList.remove('kanban-card-dragging');
+  document.querySelectorAll('.kanban-col-over').forEach((el) => el.classList.remove('kanban-col-over'));
+}
+
+function onKanbanDragOver(ev) {
+  ev.preventDefault();
+  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+  if (ev.currentTarget) ev.currentTarget.classList.add('kanban-col-over');
+}
+
+function onKanbanDragLeave(ev) {
+  if (ev.currentTarget && !ev.currentTarget.contains(ev.relatedTarget)) {
+    ev.currentTarget.classList.remove('kanban-col-over');
+  }
+}
+
+function onKanbanDrop(ev, targetStageId) {
+  ev.preventDefault();
+  if (ev.currentTarget) ev.currentTarget.classList.remove('kanban-col-over');
+  const orderId = (ev.dataTransfer && ev.dataTransfer.getData('text/plain')) || draggedOrderId;
+  draggedOrderId = null;
+  if (orderId) moveOrderToStage(orderId, targetStageId);
+}
+
+function updateProdMonitorClock() {
+  const txt = document.getElementById('prodMonitorClockText');
+  if (!txt) return;
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const dateStr = now.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  txt.textContent = `AO VIVO • ${dateStr} • ${timeStr}`;
+}
+
+function syncProductionFullscreenUI() {
+  const wrap = document.getElementById('productionMonitorWrap');
+  const btn = document.getElementById('btnProdFullscreen');
+  const clock = document.getElementById('prodMonitorClock');
+  const isNativeFs = Boolean(document.fullscreenElement && wrap && document.fullscreenElement === wrap);
+  const active = isNativeFs || isProdFallbackFullscreen;
+
+  if (wrap) wrap.classList.toggle('prod-monitor-fullscreen', active);
+  if (btn) btn.textContent = active ? '✕ Sair da Tela Cheia' : '📺 Tela Cheia';
+  if (clock) clock.classList.toggle('hidden', !active);
+
+  if (active) {
+    updateProdMonitorClock();
+    if (!prodMonitorClockTimer) prodMonitorClockTimer = setInterval(updateProdMonitorClock, 1000);
+    if (!prodMonitorRefreshTimer) prodMonitorRefreshTimer = setInterval(renderProductionBoard, 60000);
+  } else {
+    if (prodMonitorClockTimer) { clearInterval(prodMonitorClockTimer); prodMonitorClockTimer = null; }
+    if (prodMonitorRefreshTimer) { clearInterval(prodMonitorRefreshTimer); prodMonitorRefreshTimer = null; }
+  }
+}
+
+function exitProductionFullscreen() {
+  isProdFallbackFullscreen = false;
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+  syncProductionFullscreenUI();
+}
+
+function toggleProductionFullscreen() {
+  const wrap = document.getElementById('productionMonitorWrap');
+  if (!wrap) return;
+  const isActive = (document.fullscreenElement === wrap) || isProdFallbackFullscreen;
+  if (isActive) {
+    exitProductionFullscreen();
+    return;
+  }
+  if (wrap.requestFullscreen) {
+    wrap.requestFullscreen().then(() => {
+      isProdFallbackFullscreen = false;
+      syncProductionFullscreenUI();
+    }).catch(() => {
+      isProdFallbackFullscreen = true;
+      syncProductionFullscreenUI();
+    });
+  } else {
+    isProdFallbackFullscreen = true;
+    syncProductionFullscreenUI();
+  }
+}
+
+document.addEventListener('fullscreenchange', syncProductionFullscreenUI);
 
 function deleteOrder(orderId) {
   state.orders = state.orders.filter((o) => o.id !== orderId);
@@ -2339,13 +2683,27 @@ function deleteOrder(orderId) {
 }
 
 function renderProductionBoard() {
+  renderProductionThermometer();
+
   const board = document.getElementById('kanbanBoard');
   if (!board) return;
 
   board.innerHTML = ORDER_STAGES.map((st) => {
-    const items = state.orders.filter((o) => o.status === st.id);
+    // Ordena pedidos ativos por urgência de prazo (mais atrasados primeiro)
+    const items = state.orders
+      .filter((o) => o.status === st.id)
+      .sort((a, b) => {
+        if (st.id === 'enviado') return (b.createdAt || 0) - (a.createdAt || 0);
+        const da = a.deadline || '9999-12-31';
+        const db = b.deadline || '9999-12-31';
+        return da.localeCompare(db);
+      });
+
     return `
-      <div class="friendly-card p-3.5 space-y-3 flex flex-col">
+      <div class="friendly-card p-3.5 space-y-3 flex flex-col min-h-[260px] transition-colors"
+           ondragover="onKanbanDragOver(event)"
+           ondragleave="onKanbanDragLeave(event)"
+           ondrop="onKanbanDrop(event, '${st.id}')">
         <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full" style="background:${st.color}"></span>
@@ -2355,25 +2713,30 @@ function renderProductionBoard() {
         </div>
         <div class="space-y-2.5 flex-1">
           ${items.length === 0
-            ? `<p class="text-xs text-[var(--muted-foreground)] text-center py-6">Nenhum pedido aqui</p>`
+            ? `<div class="h-full min-h-[120px] flex items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)] text-center px-3 py-6">Arraste um pedido para cá</div>`
             : items.map((o) => {
+                const dm = getOrderDeadlineMeta(o);
                 return `
-                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
+                  <div draggable="true"
+                       ondragstart="onOrderDragStart(event, '${o.id}')"
+                       ondragend="onOrderDragEnd(event)"
+                       class="kanban-card p-3 rounded-xl bg-[var(--background)] border ${dm.borderClass} space-y-2 text-xs shadow-xs">
                     <div class="flex items-start justify-between gap-2">
-                      <div>
-                        <div class="font-bold text-[var(--foreground)]">${escapeHtml(o.client)}</div>
-                        <div class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(o.channelName)} • ${o.qty}x</div>
+                      <div class="min-w-0">
+                        <div class="font-bold text-[var(--foreground)] truncate">⋮⋮ ${escapeHtml(o.client)}</div>
+                        <div class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(o.channelName)} • ${o.qty}x${dm.estHours > 0 ? ` • ⏱️ ${formatHoursShort(dm.estHours)}` : ''}</div>
                       </div>
-                      <button onclick="deleteOrder('${o.id}')" class="text-[var(--error)] hover:opacity-80 cursor-pointer" title="Excluir pedido">✕</button>
+                      <button onclick="deleteOrder('${o.id}')" class="text-[var(--error)] hover:opacity-80 cursor-pointer shrink-0" title="Excluir pedido">✕</button>
                     </div>
                     <div class="font-semibold text-[var(--primary)] leading-snug">${escapeHtml(o.prodName)}</div>
                     ${o.notes ? `<div class="text-[11px] text-[var(--muted-foreground)] bg-[var(--card)] px-2 py-1 rounded-lg border border-[var(--border)]">🎨 ${escapeHtml(o.notes)}</div>` : ''}
-                    <div class="flex items-center justify-between text-[11px] tabular-nums text-[var(--muted-foreground)]">
-                      <span>Total: <strong class="text-[var(--foreground)]">${brl(o.unitPrice * o.qty)}</strong></span>
-                      ${o.deadline ? `<span>📅 ${o.deadline.split('-').reverse().join('/')}</span>` : ''}
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] tabular-nums">
+                      <span class="text-[var(--muted-foreground)]">Total: <strong class="text-[var(--foreground)]">${brl(o.unitPrice * o.qty)}</strong></span>
+                      <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${dm.badgeClass}">${dm.label}${o.deadline ? ` (${o.deadline.split('-').reverse().slice(0, 2).join('/')})` : ''}</span>
                     </div>
-                    <div class="flex items-center gap-1.5 pt-1">
-                      ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">✓ Venda lançada</span>`}
+                    <div class="flex items-center gap-1 pt-1">
+                      ${st.prev ? `<button onclick="retreatOrderStatus('${o.id}')" title="Voltar para etapa anterior" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">◀</button>` : ''}
+                      ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">✓ Venda lançada</span>`}
                       <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
                       <button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status no WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
                     </div>
@@ -2418,7 +2781,7 @@ function renderConfigView() {
          <p class="text-xs text-[var(--muted-foreground)]">Clique em <strong>📄 Importar Nota / Cupom</strong> ou <strong>+ Adicionar Rolo</strong> acima para cadastrar seus rolos reais.</p>
        </div>`
     : state.filaments.map((f) => {
-    const ratio = Math.max(0, Math.min(100, (f.leftGrams / f.totalGrams) * 100));
+    const ratio = Math.max(0, Math.min(100, (f.leftGrams / Math.max(1, f.totalGrams || 1000)) * 100));
     const low = f.leftGrams < 200;
     return `
       <div class="p-4 rounded-2xl border border-[var(--border)] bg-[var(--background)] space-y-3 min-w-0 overflow-hidden">
@@ -2993,7 +3356,7 @@ window._applyInvoiceImport = function ({ items, supplier, rawDate, totalAmount, 
         id: 'fil_' + Date.now() + '_' + idx,
         name: String(it.name || 'Filamento Novo').trim(),
         type: it.type || 'PLA',
-        watts: Number(it.watts) || ((it.type === 'PETG' || it.type === 'ABS' || it.type === 'ASA') ? 130 : 100),
+        watts: Number(it.watts) || ((it.type === 'ABS' || it.type === 'ASA') ? 135 : it.type === 'PETG' ? 130 : it.type === 'TPU' ? 105 : 100),
         priceKg,
         totalGrams: grams,
         leftGrams: grams,
@@ -3103,6 +3466,7 @@ document.addEventListener('keydown', (ev) => {
     if (window.closeAdGeneratorModal) window.closeAdGeneratorModal();
     if (window.closeQuotePdfModal) window.closeQuotePdfModal();
     closeCustomerModal();
+    exitProductionFullscreen();
     closeSaleModal();
     closeFilModal();
     closeConsumeModal();

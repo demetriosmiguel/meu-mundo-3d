@@ -622,20 +622,21 @@
     grid.innerHTML = savedBadges.map((b) => {
       const checked = selectedBadgeIds.has(b.id);
       const isEditing = editingBadgeId === b.id;
+      const safeId = esc(b.id);
       const thumb = b.photoDataUrl
-        ? `<img src="${b.photoDataUrl}" alt="" class="w-11 h-11 rounded-full object-cover border-2 border-[var(--primary)] shrink-0" style="object-position:${b.photoX || 50}% ${b.photoY || 25}%;" />`
+        ? `<img src="${esc(b.photoDataUrl)}" alt="" class="w-11 h-11 rounded-full object-cover border-2 border-[var(--primary)] shrink-0" style="object-position:${b.photoX ?? 50}% ${b.photoY ?? 25}%;" />`
         : `<div class="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-xs flex items-center justify-center shrink-0">${esc(getInitials(b.name))}</div>`;
       return `
         <div class="p-3 rounded-xl border ${checked ? 'border-[var(--primary)] bg-[var(--secondary)]/60' : 'border-[var(--border)] bg-[var(--background)]'} flex items-center gap-3 text-xs min-w-0">
-          <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSavedBadgeSelection('${b.id}', this.checked)" class="accent-[var(--primary)] w-4 h-4 cursor-pointer shrink-0" />
+          <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSavedBadgeSelection('${safeId}', this.checked)" class="accent-[var(--primary)] w-4 h-4 cursor-pointer shrink-0" />
           ${thumb}
           <div class="flex-1 min-w-0">
             <div class="font-bold truncate">${esc(b.name)} ${isEditing ? '<span class="text-[10px] text-[var(--primary)]">(editando)</span>' : ''}</div>
             <div class="text-[11px] text-[var(--muted-foreground)] truncate">${esc(b.role)} • ${modelNames[b.model] || 'Modelo 1'} • ${b.size === 'event' ? '70×100' : '54×86'}</div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            <button type="button" onclick="loadSavedBadge('${b.id}')" title="Carregar no editor" class="px-2 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">✏️</button>
-            <button type="button" onclick="deleteSavedBadge('${b.id}')" title="Excluir crachá" class="px-2 py-1.5 rounded-lg text-[var(--error)] hover:bg-red-500/10 cursor-pointer">✕</button>
+            <button type="button" onclick="loadSavedBadge('${safeId}')" title="Carregar no editor" class="px-2 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">✏️</button>
+            <button type="button" onclick="deleteSavedBadge('${safeId}')" title="Excluir crachá" class="px-2 py-1.5 rounded-lg text-[var(--error)] hover:bg-red-500/10 cursor-pointer">✕</button>
           </div>
         </div>
       `;
