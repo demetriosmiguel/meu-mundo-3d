@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.10.2)
+// 3DEMIX — Core Application Engine (v2.11.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.10.2';
+const APP_VERSION = 'v2.11.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.11.0',
+    date: '09/12/2026',
+    title: 'Catálogo & Vendas Repaginado + Cadastro de Clientes + Crachás em Lote A4',
+    current: true,
+    changes: [
+      'Aba Catálogo & Vendas repaginada e muito mais limpa: separada em 2 sub-abas (Meu Catálogo e Histórico de Vendas), menus agrupados (Vitrine e Ferramentas) e cards enxutos com destaque no Pix e menu ⋯.',
+      'Botão + Novo Cliente e edição rápida (✏️) na aba Produção → Meus Clientes, com nome, WhatsApp e observações (já integrado à busca do Orçamento).',
+      'Crachá 3DEMIX agora permite salvar crachás criados (com foto e enquadramento) e selecionar vários para imprimir todos juntos em uma única folha A4 (até 4 pares Frente+Verso ou 9 Frentes por folha).'
+    ]
+  },
+  {
     version: 'v2.10.2',
     date: '09/12/2026',
     title: 'Busca e Seleção de Cliente Cadastrado no Orçamento',
-    current: true,
+    current: false,
     changes: [
       'No Orçamento Profissional (PDF / WhatsApp), agora você pode buscar e selecionar qualquer cliente já cadastrado por nome ou telefone, preenchendo nome e WhatsApp automaticamente.'
     ]
@@ -1663,8 +1674,39 @@ function printFilamentTag(filId) {
 }
 
 // =========================================================================
-// TAB 3: CATÁLOGO & VENDAS (SEARCH, FILTER, SORT, CSV EXPORT)
+// TAB 3: CATÁLOGO & VENDAS (SUB-ABAS, DROPDOWNS E CARDS LIMPOS)
 // =========================================================================
+let activeCatalogSubtab = 'catalogo';
+
+function switchCatalogSubtab(sub) {
+  activeCatalogSubtab = sub === 'vendas' ? 'vendas' : 'catalogo';
+  closeCatalogMenus();
+  ['catalogo', 'vendas'].forEach((k) => {
+    const panel = document.getElementById(`catSub-${k}`);
+    const btn = document.getElementById(`catSubBtn-${k}`);
+    const isActive = k === activeCatalogSubtab;
+    if (panel) panel.classList.toggle('hidden', !isActive);
+    if (btn) {
+      btn.className = isActive
+        ? 'px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap'
+        : 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap';
+    }
+  });
+}
+
+function closeCatalogMenus() {
+  document.querySelectorAll('.cat-dropdown').forEach((el) => el.classList.add('hidden'));
+}
+
+function toggleCatalogMenu(menuId, ev) {
+  if (ev) ev.stopPropagation();
+  const target = document.getElementById(menuId);
+  if (!target) return;
+  const wasHidden = target.classList.contains('hidden');
+  closeCatalogMenus();
+  if (wasHidden) target.classList.remove('hidden');
+}
+
 function renderCatalogAndSales() {
   const pixCh = state.config.channels.find((c) => c.id === 'pix') || state.config.channels[0];
   const cardCh = state.config.channels.find((c) => c.id === 'card') || state.config.channels[1] || pixCh;
@@ -1672,7 +1714,8 @@ function renderCatalogAndSales() {
   const mlCh = state.config.channels.find((c) => c.id === 'ml_classic') || state.config.channels[0];
 
   // Dynamic Catalog Header Count
-  document.getElementById('catalogHeaderTitle').textContent = `Meu Catálogo Visual (${state.catalog.length} ${state.catalog.length === 1 ? 'Produto' : 'Produtos'})`;
+  const headerTitle = document.getElementById('catalogHeaderTitle');
+  if (headerTitle) headerTitle.textContent = `Meu Catálogo (${state.catalog.length})`;
 
   // Populate Material Filter
   const matSel = document.getElementById('catMatFilter');
@@ -1711,78 +1754,82 @@ function renderCatalogAndSales() {
 
   const grid = document.getElementById('catalogGrid');
   if (enriched.length === 0) {
-    grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-[var(--muted-foreground)]">Nenhum produto encontrado com esses filtros.</div>`;
+    grid.innerHTML = `<div class="col-span-full py-10 text-center text-xs text-[var(--muted-foreground)] friendly-card">Nenhum produto encontrado com esses filtros.</div>`;
   } else {
     grid.innerHTML = enriched.map(({ p, fils, primary, c, pPix, pCard, pShopee, pMl, profitHr }) => {
       const imgSrc = getProductImage(p);
-      const colorDots = fils.map((f) => `<span class="w-2.5 h-2.5 rounded-full border border-white/60" style="background:${getFilament(f.filId).color}"></span>`).join('');
-      const amsTag = fils.length > 1 ? ` • ${fils.length} cores AMS` : '';
+      const colorDots = fils.map((f) => `<span class="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0" style="background:${getFilament(f.filId).color}"></span>`).join('');
+      const amsTag = fils.length > 1 ? ` • ${fils.length} cores` : '';
       const isHidden = Boolean(p.hiddenFromVitrine);
       const isFeatured = Boolean(p.featured);
       const hasPromo = Number(p.comparePrice) > pPix.price;
-      const topBadges = [
-        isHidden ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/75 text-amber-300">🙈 Oculto</span>` : '',
-        isFeatured ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0A3FD6] text-white">★ Mais vendido</span>` : '',
-        hasPromo ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#050B3A] text-[#00E5FF]">Oferta</span>` : ''
-      ].filter(Boolean).join('');
+
+      // Apenas 1 selo prioritário no topo para manter o visual limpo
+      let topBadge = '';
+      if (isHidden) {
+        topBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/75 text-amber-300">🙈 Oculto</span>`;
+      } else if (isFeatured) {
+        topBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0A3FD6] text-white">★ Mais vendido</span>`;
+      } else if (hasPromo) {
+        topBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#050B3A] text-[#00E5FF]">Oferta</span>`;
+      }
+
       return `
-        <div class="rounded-2xl border border-[var(--border)] bg-[var(--background)] overflow-hidden flex flex-col transition-shadow hover:shadow-md ${isHidden ? 'opacity-80' : ''}">
-          <div class="relative aspect-square bg-[var(--secondary)] overflow-hidden group">
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-visible flex flex-col transition-shadow hover:shadow-md ${isHidden ? 'opacity-80' : ''}">
+          <div class="relative aspect-[4/3] bg-[var(--secondary)] rounded-t-2xl overflow-hidden group">
             ${imgSrc
               ? `<img src="${imgSrc}" alt="${escapeHtml(p.name)}" onclick="openPhotoModal('${p.id}')" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-105" />`
-              : `<div class="w-full h-full flex flex-col items-center justify-center text-xs text-[var(--muted-foreground)] gap-1"><span>Sem foto</span></div>`
+              : `<div class="w-full h-full flex flex-col items-center justify-center text-xs text-[var(--muted-foreground)] gap-1"><span>📷 Sem foto</span></div>`
             }
-            ${topBadges ? `<div class="absolute top-2.5 left-2.5 flex flex-wrap gap-1 max-w-[62%]">${topBadges}</div>` : ''}
-            <label class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-black/65 text-white hover:bg-black/80 cursor-pointer">
-              Trocar foto
+            ${topBadge ? `<div class="absolute top-2.5 left-2.5">${topBadge}</div>` : ''}
+            <label title="Trocar ou enviar foto do produto" class="absolute top-2.5 right-2.5 px-2 py-1 rounded-lg text-[11px] font-semibold bg-black/60 text-white hover:bg-black/80 cursor-pointer">
+              📷 Foto
               <input type="file" accept="image/*" onchange="uploadProductPhoto('${p.id}', event)" class="hidden" />
             </label>
-            <span class="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-black/65 text-white">
-              <span class="inline-flex items-center gap-0.5">${colorDots}</span>
-              ${primary.type} • ${Math.round(c.totalWeight)}g • ${p.hours}h${String(p.mins).padStart(2, '0')}${amsTag}
-            </span>
           </div>
 
           <div class="p-3.5 flex-1 flex flex-col justify-between space-y-3">
-            <div>
-              <h3 class="text-xs sm:text-sm font-bold leading-snug">${escapeHtml(p.name)}</h3>
-              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums flex justify-between">
-                <span>Custo: <strong>${brl(c.total)}</strong></span>
-                <span class="text-[var(--success)] font-semibold">${brl(profitHr)}/h</span>
-              </p>
-            </div>
-
-            <div class="grid grid-cols-2 gap-1.5 text-center tabular-nums">
-              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
-                <div class="text-[11px] text-[var(--muted-foreground)]">Pix</div>
-                ${hasPromo ? `<div class="text-[10px] line-through text-[var(--muted-foreground)]">${brl(p.comparePrice)}</div>` : ''}
-                <div class="text-xs font-extrabold text-[var(--success)]">${brl(pPix.price)}</div>
-              </div>
-              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
-                <div class="text-[11px] text-[var(--muted-foreground)]">Cartão</div>
-                <div class="text-xs font-extrabold text-[var(--chart-4)]">${brl(pCard.price)}</div>
-              </div>
-              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
-                <div class="text-[11px] text-[var(--muted-foreground)]">Shopee</div>
-                <div class="text-xs font-extrabold text-[var(--primary)]">${brl(pShopee.price)}</div>
-              </div>
-              <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
-                <div class="text-[11px] text-[var(--muted-foreground)]">ML</div>
-                <div class="text-xs font-extrabold">${brl(pMl.price)}</div>
+            <div class="space-y-1">
+              <h3 class="text-sm font-bold leading-snug line-clamp-1" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h3>
+              <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)] tabular-nums">
+                <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+                  <span class="inline-flex items-center gap-0.5">${colorDots}</span>
+                  <span class="truncate">${primary.type} • ${Math.round(c.totalWeight)}g • ${p.hours}h${String(p.mins).padStart(2, '0')}${amsTag}</span>
+                </span>
+                <span class="text-[var(--success)] font-bold shrink-0">${brl(profitHr)}/h</span>
               </div>
             </div>
 
-            <div class="space-y-1.5 pt-1">
-              <div class="flex items-center gap-1.5">
-                <button onclick="openSaleModal('${p.id}')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Vender</button>
-                <button onclick="copyProductWhatsAppQuote('${p.id}')" title="Copiar orçamento WhatsApp" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
-                <button onclick="loadToCalc('${p.id}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] hover:opacity-90 cursor-pointer">Editar</button>
-                <button onclick="deleteProduct('${p.id}')" class="px-2 py-2 rounded-xl text-xs text-[var(--error)] hover:bg-[var(--secondary)] cursor-pointer" title="Excluir">✕</button>
+            <!-- Bloco de Preço enxuto: Pix em destaque + linha compacta dos canais -->
+            <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5 tabular-nums">
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Preço Pix</span>
+                <div class="flex items-baseline gap-1.5">
+                  ${hasPromo ? `<span class="text-[11px] line-through text-[var(--muted-foreground)]">${brl(p.comparePrice)}</span>` : ''}
+                  <strong class="text-base font-extrabold text-[var(--success)]">${brl(pPix.price)}</strong>
+                </div>
               </div>
-              <div class="grid grid-cols-3 gap-1.5">
-                <button onclick="toggleProductVitrine('${p.id}')" title="${isHidden ? 'Mostrar na vitrine 3demix.com.br' : 'Ocultar da vitrine 3demix.com.br'}" class="py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer truncate">${isHidden ? '🙈 Oculto' : '👁️ Vitrine'}</button>
-                <button onclick="openAdGeneratorModal('${p.id}')" title="Gerar anúncio pronto para Shopee, ML e Instagram" class="py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer truncate">📝 Anúncio</button>
-                <button onclick="openQuotePdfModal('${p.id}')" title="Gerar Orçamento Profissional em PDF" class="py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer truncate">📄 PDF</button>
+              <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]/70">
+                <span>Cartão <strong class="text-[var(--foreground)]">${brl(pCard.price)}</strong></span>
+                <span>Shopee <strong class="text-[var(--primary)]">${brl(pShopee.price)}</strong></span>
+                <span>ML <strong class="text-[var(--foreground)]">${brl(pMl.price)}</strong></span>
+              </div>
+            </div>
+
+            <!-- Apenas 2 botões principais + Menu ⋯ -->
+            <div class="flex items-center gap-1.5 pt-0.5">
+              <button onclick="openSaleModal('${p.id}')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">Vender</button>
+              <button onclick="copyProductWhatsAppQuote('${p.id}')" title="Copiar orçamento rápido para WhatsApp" class="px-3 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition cursor-pointer">💬</button>
+              <div class="relative">
+                <button type="button" onclick="toggleCatalogMenu('catCardMenu-${p.id}', event)" title="Mais opções do produto" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer">⋯</button>
+                <div id="catCardMenu-${p.id}" class="cat-dropdown hidden absolute right-0 bottom-full mb-1.5 w-48 bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-xl p-1.5 z-30 text-xs space-y-0.5">
+                  <button type="button" onclick="closeCatalogMenus(); loadToCalc('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">✏️ Editar na Calculadora</button>
+                  <button type="button" onclick="closeCatalogMenus(); openAdGeneratorModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">📝 Gerar Anúncio</button>
+                  <button type="button" onclick="closeCatalogMenus(); openQuotePdfModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">📄 Orçamento PDF / Zap</button>
+                  <button type="button" onclick="closeCatalogMenus(); toggleProductVitrine('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">${isHidden ? '👁️ Mostrar na Vitrine' : '🙈 Ocultar da Vitrine'}</button>
+                  <div class="border-t border-[var(--border)] my-1"></div>
+                  <button type="button" onclick="closeCatalogMenus(); deleteProduct('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold text-[var(--error)]">🗑️ Excluir produto</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1801,10 +1848,12 @@ function renderCatalogAndSales() {
     ? state.sales
     : state.sales.filter((s) => s.channelId === chFilterEl.value);
 
-  document.getElementById('salesCountBadge').textContent = `${filteredSales.length} ${filteredSales.length === 1 ? 'venda' : 'vendas'}`;
+  const salesBadge = document.getElementById('salesCountBadge');
+  if (salesBadge) salesBadge.textContent = `(${state.sales.length})`;
+
   const salesBody = document.getElementById('salesBody');
   if (filteredSales.length === 0) {
-    salesBody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-[var(--muted-foreground)]">Nenhuma venda encontrada. Clique em <strong>Vender</strong> em qualquer produto acima para registrar!</td></tr>`;
+    salesBody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-[var(--muted-foreground)]">Nenhuma venda encontrada. Clique em <strong>Vender</strong> em qualquer produto do catálogo para registrar!</td></tr>`;
   } else {
     salesBody.innerHTML = filteredSales.map((s) => `
       <tr>
@@ -2155,6 +2204,76 @@ function deleteCustomer(custId) {
   toast('Cliente removido.');
 }
 
+let editingCustomerId = null;
+
+function openCustomerModal(custId) {
+  editingCustomerId = custId || null;
+  const titleEl = document.getElementById('customerModalTitle');
+  const nameEl = document.getElementById('custName');
+  const phoneEl = document.getElementById('custPhone');
+  const notesEl = document.getElementById('custNotes');
+
+  if (editingCustomerId) {
+    const existing = (state.customers || []).find((c) => c.id === editingCustomerId);
+    if (!existing) return;
+    if (titleEl) titleEl.textContent = '✏️ Editar Cliente';
+    if (nameEl) nameEl.value = existing.name || '';
+    if (phoneEl) phoneEl.value = existing.phone || '';
+    if (notesEl) notesEl.value = existing.notes || '';
+  } else {
+    if (titleEl) titleEl.textContent = '👤 Novo Cliente';
+    if (nameEl) nameEl.value = '';
+    if (phoneEl) phoneEl.value = '';
+    if (notesEl) notesEl.value = '';
+  }
+
+  const modal = document.getElementById('customerModal');
+  if (modal) modal.classList.remove('hidden');
+  if (nameEl) setTimeout(() => nameEl.focus(), 50);
+}
+
+function closeCustomerModal() {
+  editingCustomerId = null;
+  const modal = document.getElementById('customerModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function confirmSaveCustomer() {
+  const name = (document.getElementById('custName')?.value || '').trim();
+  const phone = (document.getElementById('custPhone')?.value || '').trim();
+  const notes = (document.getElementById('custNotes')?.value || '').trim();
+  if (!name) {
+    toast('Informe o nome do cliente.');
+    return;
+  }
+
+  if (!Array.isArray(state.customers)) state.customers = [];
+
+  if (editingCustomerId) {
+    const existing = state.customers.find((c) => c.id === editingCustomerId);
+    if (existing) {
+      existing.name = name;
+      existing.phone = phone;
+      existing.notes = notes;
+    }
+    toast(`Cliente "${name}" atualizado!`);
+  } else {
+    state.customers.unshift({
+      id: 'cust_' + Date.now(),
+      name,
+      phone,
+      notes,
+      ordersCount: 0,
+      lastOrderAt: Date.now()
+    });
+    toast(`Cliente "${name}" cadastrado!`);
+  }
+
+  persist();
+  renderCustomersCrm();
+  closeCustomerModal();
+}
+
 function renderCustomersCrm() {
   const grid = document.getElementById('customersGrid');
   const badge = document.getElementById('customersCountBadge');
@@ -2163,7 +2282,7 @@ function renderCustomersCrm() {
   if (badge) badge.textContent = `${list.length} ${list.length === 1 ? 'cliente' : 'clientes'}`;
 
   if (list.length === 0) {
-    grid.innerHTML = `<div class="col-span-full py-5 text-center text-xs text-[var(--muted-foreground)]">Nenhum cliente cadastrado ainda. Ao criar um pedido acima com nome e WhatsApp, o cliente aparece automaticamente aqui.</div>`;
+    grid.innerHTML = `<div class="col-span-full py-5 text-center text-xs text-[var(--muted-foreground)]">Nenhum cliente cadastrado ainda. Clique em <strong>+ Novo Cliente</strong> acima ou crie um pedido com nome e WhatsApp.</div>`;
     return;
   }
 
@@ -2171,14 +2290,17 @@ function renderCustomersCrm() {
     const waDigits = String(c.phone || '').replace(/\D/g, '');
     const waMsg = encodeURIComponent(`Olá ${c.name.split(' ')[0]}! Tudo bem? Aqui é da 3DEMIX — temos novidades no catálogo em 3demix.com.br 🚀`);
     const waHref = waDigits ? `https://wa.me/${waDigits.startsWith('55') ? waDigits : '55' + waDigits}?text=${waMsg}` : '';
+    const ordersLabel = `${c.ordersCount || 0} ${(c.ordersCount || 0) === 1 ? 'pedido' : 'pedidos'}`;
     return `
       <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2 text-xs min-w-0">
         <div class="min-w-0">
           <div class="font-bold truncate">${escapeHtml(c.name)}</div>
-          <div class="text-[11px] text-[var(--muted-foreground)] truncate">${c.phone ? escapeHtml(c.phone) : 'Sem WhatsApp'} • ${c.ordersCount || 1} ${(c.ordersCount || 1) === 1 ? 'pedido' : 'pedidos'}</div>
+          <div class="text-[11px] text-[var(--muted-foreground)] truncate">${c.phone ? escapeHtml(c.phone) : 'Sem WhatsApp'} • ${ordersLabel}</div>
+          ${c.notes ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 italic">${escapeHtml(c.notes)}</div>` : ''}
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90">💬 WhatsApp</a>` : ''}
+        <div class="flex items-center gap-1 shrink-0">
+          ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90">💬 Zap</a>` : ''}
+          <button onclick="openCustomerModal('${c.id}')" title="Editar cliente" class="px-1.5 py-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✏️</button>
           <button onclick="deleteCustomer('${c.id}')" title="Remover cliente" class="px-1.5 py-1 text-[var(--error)] hover:opacity-80 cursor-pointer">✕</button>
         </div>
       </div>
@@ -2970,13 +3092,17 @@ window._saveCustomerFromQuote = function (name, phone) {
 // =========================================================================
 // KEYBOARD SHORTCUTS & BOOTSTRAP
 // =========================================================================
+document.addEventListener('click', closeCatalogMenus);
+
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
+    closeCatalogMenus();
     closeVersionModal();
     closeBambuModal();
     if (window.closeInvoiceImportModal) window.closeInvoiceImportModal();
     if (window.closeAdGeneratorModal) window.closeAdGeneratorModal();
     if (window.closeQuotePdfModal) window.closeQuotePdfModal();
+    closeCustomerModal();
     closeSaleModal();
     closeFilModal();
     closeConsumeModal();

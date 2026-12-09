@@ -279,13 +279,14 @@
       : 'border:0.9mm solid #00E5FF;';
     const shadow = 'box-shadow:0 4px 14px rgba(5,11,58,0.28);';
 
-    if (badgePhotoDataUrl) {
+    const photoSrc = cfg.photoDataUrl !== undefined ? cfg.photoDataUrl : badgePhotoDataUrl;
+    if (photoSrc) {
       const scale = Math.max(1, (cfg.photoZoom || 100) / 100);
       const x = Math.max(0, Math.min(100, cfg.photoX));
       const y = Math.max(0, Math.min(100, cfg.photoY));
       return `
         <div style="width:${sizeMm};height:${sizeMm};border-radius:${radius};overflow:hidden;${borderStyle}${shadow}background:#0B1557;position:relative;flex-shrink:0;">
-          <img src="${badgePhotoDataUrl}" alt="Foto" style="width:100%;height:100%;object-fit:cover;object-position:${x}% ${y}%;transform:scale(${scale});transform-origin:${x}% ${y}%;display:block;" />
+          <img src="${photoSrc}" alt="Foto" style="width:100%;height:100%;object-fit:cover;object-position:${x}% ${y}%;transform:scale(${scale});transform-origin:${x}% ${y}%;display:block;" />
         </div>`;
     }
 
@@ -569,10 +570,147 @@
     }
 
     renderBadgePreview();
+    renderSavedBadgesList();
   }
 
+  // =========================================================================
+  // CRACHÁS SALVOS & IMPRESSÃO EM LOTE (VÁRIOS CRACHÁS NA MESMA FOLHA A4)
+  // =========================================================================
+  const SAVED_BADGES_KEY = '3demix_saved_badges_v1';
+  let savedBadges = [];
+  let selectedBadgeIds = new Set();
+  let editingBadgeId = null;
+
+  function loadSavedBadges() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SAVED_BADGES_KEY) || '[]');
+      savedBadges = Array.isArray(raw) ? raw : [];
+    } catch {
+      savedBadges = [];
+    }
+    selectedBadgeIds = new Set(savedBadges.map((b) => b.id));
+  }
+
+  function persistSavedBadges() {
+    try {
+      localStorage.setItem(SAVED_BADGES_KEY, JSON.stringify(savedBadges));
+    } catch {
+      if (window.toast) window.toast('Espaço local cheio. Remova algum crachá antigo.');
+    }
+  }
+
+  function renderSavedBadgesList() {
+    const grid = document.getElementById('savedBadgesGrid');
+    const countBadge = document.getElementById('savedBadgesCount');
+    const printBtn = document.getElementById('btnPrintSelectedBadges');
+    if (!grid) return;
+
+    if (countBadge) countBadge.textContent = `${savedBadges.length} ${savedBadges.length === 1 ? 'salvo' : 'salvos'}`;
+    const selCount = savedBadges.filter((b) => selectedBadgeIds.has(b.id)).length;
+    if (printBtn) {
+      printBtn.textContent = selCount > 0
+        ? `🖨️ Imprimir Selecionados (${selCount}) na Folha A4`
+        : '🖨️ Imprimir Selecionados na Folha A4';
+    }
+
+    if (savedBadges.length === 0) {
+      grid.innerHTML = `<div class="col-span-full p-5 rounded-xl border border-dashed border-[var(--border)] text-center text-xs text-[var(--muted-foreground)]">Nenhum crachá salvo ainda. Monte um crachá acima e clique em <strong>💾 Salvar Crachá</strong> para acumular vários e imprimir tudo numa única folha A4!</div>`;
+      return;
+    }
+
+    const modelNames = { '1': 'Azul Noite', '2': 'Clean', '3': 'Faixa Lateral' };
+    grid.innerHTML = savedBadges.map((b) => {
+      const checked = selectedBadgeIds.has(b.id);
+      const isEditing = editingBadgeId === b.id;
+      const thumb = b.photoDataUrl
+        ? `<img src="${b.photoDataUrl}" alt="" class="w-11 h-11 rounded-full object-cover border-2 border-[var(--primary)] shrink-0" style="object-position:${b.photoX || 50}% ${b.photoY || 25}%;" />`
+        : `<div class="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-xs flex items-center justify-center shrink-0">${esc(getInitials(b.name))}</div>`;
+      return `
+        <div class="p-3 rounded-xl border ${checked ? 'border-[var(--primary)] bg-[var(--secondary)]/60' : 'border-[var(--border)] bg-[var(--background)]'} flex items-center gap-3 text-xs min-w-0">
+          <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSavedBadgeSelection('${b.id}', this.checked)" class="accent-[var(--primary)] w-4 h-4 cursor-pointer shrink-0" />
+          ${thumb}
+          <div class="flex-1 min-w-0">
+            <div class="font-bold truncate">${esc(b.name)} ${isEditing ? '<span class="text-[10px] text-[var(--primary)]">(editando)</span>' : ''}</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] truncate">${esc(b.role)} • ${modelNames[b.model] || 'Modelo 1'} • ${b.size === 'event' ? '70×100' : '54×86'}</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" onclick="loadSavedBadge('${b.id}')" title="Carregar no editor" class="px-2 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">✏️</button>
+            <button type="button" onclick="deleteSavedBadge('${b.id}')" title="Excluir crachá" class="px-2 py-1.5 rounded-lg text-[var(--error)] hover:bg-red-500/10 cursor-pointer">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openBadgesPrintSheet(badgesArray, mode) {
+    const onlyFront = mode === 'front';
+    const pieces = [];
+    for (const b of badgesArray) {
+      const { front, back } = buildBadgeHtml(b);
+      pieces.push(`<div class="col">${front}<span class="cap">${esc(b.name)} — FRENTE</span></div>`);
+      if (!onlyFront) {
+        pieces.push(`<div class="col">${back}<span class="cap">${esc(b.name)} — VERSO</span></div>`);
+      }
+    }
+
+    const titleTxt = badgesArray.length === 1
+      ? `Crachá 3DEMIX — ${esc(badgesArray[0].name)}`
+      : `Folha de Crachás 3DEMIX (${badgesArray.length} crachás)`;
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>${titleTxt}</title>
+  <style>
+    @font-face {
+      font-family: 'Montserrat';
+      src: url('/marca/montserrat-latin.woff2') format('woff2');
+      font-weight: 400 900;
+      font-display: swap;
+    }
+    @page { size: A4 portrait; margin: 8mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; padding: 0; background: #ffffff; font-family: 'Montserrat', 'Segoe UI', Arial, sans-serif; color: #050B3A; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: #F2F5FB; border-bottom: 1px solid #DBE1F0; font-size: 13px; }
+    .toolbar button { padding: 8px 16px; border: 0; border-radius: 10px; background: #0A3FD6; color: #fff; font-weight: 700; cursor: pointer; }
+    .sheet { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 6mm; padding: 10mm 6mm; }
+    .col { display: flex; flex-direction: column; align-items: center; gap: 2mm; break-inside: avoid; page-break-inside: avoid; }
+    .cap { font-size: 9px; font-weight: 700; color: #4A5179; letter-spacing: 0.4px; }
+    .badge-print-card { box-shadow: none !important; outline: 0.25mm dashed #94a3b8; outline-offset: 0.6mm; }
+    @media print {
+      .toolbar, .cap { display: none !important; }
+      .sheet { padding: 0; gap: 5mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span><strong>${titleTxt}</strong> — Ative <em>"Gráficos de segundo plano"</em> e escala <em>100%</em> para sair no tamanho real.</span>
+    <button onclick="window.print()">🖨️ Imprimir / Salvar PDF</button>
+  </div>
+  <div class="sheet">${pieces.join('')}</div>
+  <script>setTimeout(function(){ window.print(); }, 350);<\/script>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=960,height=760');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    } else if (window.toast) {
+      window.toast('Libere pop-ups no navegador para abrir a folha de impressão.');
+    }
+  }
+
+  loadSavedBadges();
+
   // Exposição global para os botões HTML do painel
-  window.initBadgeMaker = initBadgeDefaults;
+  window.initBadgeMaker = function () {
+    initBadgeDefaults();
+    renderSavedBadgesList();
+  };
   window.renderBadgePreview = renderBadgePreview;
 
   window.selectBadgeModel = function (modelId) {
@@ -586,12 +724,23 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      badgePhotoDataUrl = reader.result;
-      const btnClear = document.getElementById('btnBadgeClearPhoto');
-      if (btnClear) btnClear.classList.remove('hidden');
-      // Ao subir uma foto nova, já enquadra o rosto automaticamente (centro-topo)
-      window.centerBadgeFace(true);
-      if (window.toast) window.toast('Foto carregada! Arraste ou use os controles para ajustar o rosto.');
+      const img = new Image();
+      img.onload = () => {
+        // Otimiza para 420px JPEG 0.82 — ótimo em 300 DPI e leve para salvar vários crachás
+        const canvas = document.createElement('canvas');
+        const maxDim = 420;
+        let w = img.width, h = img.height;
+        if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+        else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        badgePhotoDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const btnClear = document.getElementById('btnBadgeClearPhoto');
+        if (btnClear) btnClear.classList.remove('hidden');
+        window.centerBadgeFace(true);
+        if (window.toast) window.toast('Foto carregada! Arraste ou use os controles para ajustar o rosto.');
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };
@@ -616,56 +765,91 @@
     if (!silent && window.toast) window.toast('🎯 Rosto centralizado no enquadramento!');
   };
 
+  window.saveCurrentBadge = function () {
+    const cfg = readFormValues();
+    const record = { ...cfg, photoDataUrl: badgePhotoDataUrl || '' };
+    if (editingBadgeId) {
+      const idx = savedBadges.findIndex((b) => b.id === editingBadgeId);
+      if (idx !== -1) {
+        savedBadges[idx] = { ...record, id: editingBadgeId };
+        selectedBadgeIds.add(editingBadgeId);
+        editingBadgeId = null;
+        persistSavedBadges();
+        renderSavedBadgesList();
+        if (window.toast) window.toast(`💾 Crachá de "${cfg.name}" atualizado!`);
+        return;
+      }
+    }
+    const id = 'bdg_' + Date.now();
+    savedBadges.unshift({ ...record, id });
+    selectedBadgeIds.add(id);
+    persistSavedBadges();
+    renderSavedBadgesList();
+    if (window.toast) window.toast(`💾 Crachá de "${cfg.name}" salvo na lista!`);
+  };
+
+  window.loadSavedBadge = function (id) {
+    const b = savedBadges.find((x) => x.id === id);
+    if (!b) return;
+    editingBadgeId = b.id;
+    const setIf = (elId, v) => { const el = document.getElementById(elId); if (el && v !== undefined && v !== null) el.value = String(v); };
+    setIf('badgeModel', b.model || '1');
+    setIf('badgeHole', b.hole || 'none');
+    setIf('badgeSize', b.size || 'cr80');
+    setIf('badgeName', b.name || '');
+    setIf('badgeRole', b.role || '');
+    setIf('badgePhone', b.phone || '');
+    setIf('badgeInsta', b.insta || '');
+    setIf('badgeUrl', b.url || 'https://3demix.com.br');
+    setIf('badgeSlogan', b.slogan || '');
+    setIf('badgePhotoX', b.photoX !== undefined ? b.photoX : 50);
+    setIf('badgePhotoY', b.photoY !== undefined ? b.photoY : 25);
+    setIf('badgePhotoZoom', b.photoZoom !== undefined ? b.photoZoom : 115);
+
+    badgePhotoDataUrl = b.photoDataUrl || null;
+    const btnClear = document.getElementById('btnBadgeClearPhoto');
+    if (btnClear) btnClear.classList.toggle('hidden', !badgePhotoDataUrl);
+
+    renderBadgePreview();
+    renderSavedBadgesList();
+    if (window.toast) window.toast(`✏️ Carregado "${b.name}" para edição.`);
+  };
+
+  window.deleteSavedBadge = function (id) {
+    if (!confirm('Remover este crachá salvo?')) return;
+    savedBadges = savedBadges.filter((b) => b.id !== id);
+    selectedBadgeIds.delete(id);
+    if (editingBadgeId === id) editingBadgeId = null;
+    persistSavedBadges();
+    renderSavedBadgesList();
+    if (window.toast) window.toast('Crachá removido.');
+  };
+
+  window.toggleSavedBadgeSelection = function (id, checked) {
+    if (checked) selectedBadgeIds.add(id);
+    else selectedBadgeIds.delete(id);
+    renderSavedBadgesList();
+  };
+
+  window.toggleAllSavedBadges = function () {
+    const allSelected = savedBadges.length > 0 && savedBadges.every((b) => selectedBadgeIds.has(b.id));
+    if (allSelected) selectedBadgeIds.clear();
+    else savedBadges.forEach((b) => selectedBadgeIds.add(b.id));
+    renderSavedBadgesList();
+  };
+
+  window.printSelectedBadges = function () {
+    const chosen = savedBadges.filter((b) => selectedBadgeIds.has(b.id));
+    if (chosen.length === 0) {
+      if (window.toast) window.toast('Selecione pelo menos 1 crachá salvo na lista (ou clique em Salvar Crachá primeiro).');
+      return;
+    }
+    const mode = document.getElementById('badgeBatchPrintMode')?.value || 'both';
+    openBadgesPrintSheet(chosen, mode);
+  };
+
   window.printBadgeNow = function () {
     const cfg = readFormValues();
-    const { front, back } = buildBadgeHtml(cfg);
-    const html = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <title>Crachá 3DEMIX — ${esc(cfg.name)}</title>
-  <style>
-    @font-face {
-      font-family: 'Montserrat';
-      src: url('/marca/montserrat-latin.woff2') format('woff2');
-      font-weight: 400 900;
-      font-display: swap;
-    }
-    @page { size: A4 portrait; margin: 14mm; }
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body { margin: 0; padding: 0; background: #ffffff; font-family: 'Montserrat', 'Segoe UI', Arial, sans-serif; color: #050B3A; }
-    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: #F2F5FB; border-bottom: 1px solid #DBE1F0; font-size: 13px; }
-    .toolbar button { padding: 8px 16px; border: 0; border-radius: 10px; background: #0A3FD6; color: #fff; font-weight: 700; cursor: pointer; }
-    .sheet { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 12mm; padding: 16mm 10mm; }
-    .col { display: flex; flex-direction: column; align-items: center; gap: 3mm; }
-    .cap { font-size: 10px; font-weight: 700; color: #4A5179; letter-spacing: 0.6px; }
-    .badge-print-card { box-shadow: none !important; outline: 0.25mm dashed #94a3b8; outline-offset: 0.8mm; }
-    @media print {
-      .toolbar, .cap { display: none !important; }
-      .sheet { padding: 0; gap: 10mm; }
-    }
-  </style>
-</head>
-<body>
-  <div class="toolbar">
-    <span><strong>Crachá 3DEMIX</strong> — Ative <em>"Gráficos de segundo plano"</em> e escala <em>100%</em> para sair no tamanho real.</span>
-    <button onclick="window.print()">🖨️ Imprimir / Salvar PDF</button>
-  </div>
-  <div class="sheet">
-    <div class="col">${front}<span class="cap">FRENTE</span></div>
-    <div class="col">${back}<span class="cap">VERSO</span></div>
-  </div>
-  <script>setTimeout(function(){ window.print(); }, 300);<\/script>
-</body>
-</html>`;
-
-    const win = window.open('', '_blank', 'width=900,height=720');
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-    } else if (window.toast) {
-      window.toast('Libere pop-ups no navegador para abrir a impressão do crachá.');
-    }
+    openBadgesPrintSheet([{ ...cfg, photoDataUrl: badgePhotoDataUrl || '' }], 'both');
   };
 })();
