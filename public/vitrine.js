@@ -28,7 +28,7 @@ import {
   seloDeDesconto,
   textoQuantidade,
   totaisDaSacola,
-} from '/vitrine-core.js';
+} from '/vitrine-core.js?v=2144';
 import { FORMAS, iniciarMesa } from '/vitrine-mesa.js';
 
 const TEMPO_DO_AVISO_MS = 2400;
