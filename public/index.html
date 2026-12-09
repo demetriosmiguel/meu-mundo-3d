@@ -125,9 +125,24 @@
         display: flex !important;
       }
       #appSidebar.sidebar-collapsed .sb-nav-btn {
+        position: relative;
         justify-content: center;
+        gap: 0;
         padding-left: 0;
         padding-right: 0;
+      }
+      #appSidebar.sidebar-collapsed #navProdBadge,
+      #appSidebar.sidebar-collapsed #navTasksBadge {
+        position: absolute;
+        top: 2px;
+        right: 4px;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        font-size: 10px;
+        line-height: 17px;
+        text-align: center;
+        box-shadow: 0 0 0 2px var(--card);
       }
       #appSidebar.sidebar-collapsed .sb-brand-row {
         justify-content: center;
