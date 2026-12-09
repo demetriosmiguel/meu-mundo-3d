@@ -1,15 +1,24 @@
-// 3DEMIX — Core Application Engine (v2.9.1)
+// 3DEMIX — Core Application Engine (v2.9.2)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.9.1';
+const APP_VERSION = 'v2.9.2';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.9.2',
+    date: '09/12/2026',
+    title: 'Liberada Exclusão do Último Filamento do Estoque',
+    current: true,
+    changes: [
+      'Agora é possível excluir todos os filamentos padrão (inclusive o último rolo restante) para zerar e importar seu estoque real pela Nota Fiscal / Cupom.'
+    ]
+  },
+  {
     version: 'v2.9.1',
     date: '09/12/2026',
     title: 'Tela Estoque & Configurações Reorganizada + Correção de Inputs',
-    current: true,
+    current: false,
     changes: [
       'Aba Estoque & Config reorganizada em 4 sub-abas limpas: Filamentos, Despesas, Loja/A1/Energia e Taxas/Backup (muito menos poluição visual).',
       'Corrigido o campo R$/kg que vazava para fora do card de filamento em telas menores e fonte Grande.',
@@ -285,12 +294,27 @@ const DEFAULT_STATE = {
   maintenance: {} // { taskId: lastDoneHours }
 };
 
+const FALLBACK_FILAMENT = {
+  id: '__empty__',
+  name: 'Sem filamento (cadastre no Estoque)',
+  type: 'PLA',
+  watts: 100,
+  priceKg: 74.90,
+  totalGrams: 1000,
+  leftGrams: 0,
+  color: '#94A3B8'
+};
+
+function getDefaultFilament() {
+  return (state && Array.isArray(state.filaments) && state.filaments[0]) || FALLBACK_FILAMENT;
+}
+
 let customImages = loadCustomImages();
 let state = loadState();
 let activeSaleProductId = null;
 let activeConsumeFilId = null;
 let editingProductId = null;
-let calcFilamentRows = [{ filId: state.filaments[0].id, weight: 45 }];
+let calcFilamentRows = [{ filId: getDefaultFilament().id, weight: 45 }];
 let kitItems = [];
 
 // =========================================================================
@@ -457,7 +481,7 @@ function normalizeState(raw) {
     ...base,
     ...raw,
     config: { ...base.config, ...(raw && raw.config ? raw.config : {}) },
-    filaments: Array.isArray(raw && raw.filaments) && raw.filaments.length > 0 ? raw.filaments : base.filaments,
+    filaments: Array.isArray(raw && raw.filaments) ? raw.filaments : base.filaments,
     catalog: Array.isArray(raw && raw.catalog) ? raw.catalog : base.catalog,
     sales: Array.isArray(raw && raw.sales) ? raw.sales : [],
     orders: Array.isArray(raw && raw.orders) ? raw.orders : [],
@@ -568,16 +592,17 @@ function getDepRate() {
 }
 
 function getFilament(id) {
-  return state.filaments.find((f) => f.id === id) || state.filaments[0];
+  return state.filaments.find((f) => f.id === id) || getDefaultFilament();
 }
 
 function getProductFilaments(item) {
+  const defId = getDefaultFilament().id;
   if (Array.isArray(item.filaments) && item.filaments.length > 0) {
     return item.filaments
       .filter((x) => (Number(x.weight) || 0) > 0)
-      .map((x) => ({ filId: x.filId || state.filaments[0].id, weight: Number(x.weight) || 0 }));
+      .map((x) => ({ filId: x.filId || defId, weight: Number(x.weight) || 0 }));
   }
-  return [{ filId: item.filId || state.filaments[0].id, weight: Number(item.weight) || 0 }];
+  return [{ filId: item.filId || defId, weight: Number(item.weight) || 0 }];
 }
 
 function getProductTotalWeight(item) {
@@ -928,12 +953,15 @@ function renderCalcFilamentsUI() {
   const container = document.getElementById('calcFilamentsList');
   if (!container) return;
   if (!calcFilamentRows.length) {
-    calcFilamentRows = [{ filId: state.filaments[0].id, weight: 45 }];
+    calcFilamentRows = [{ filId: getDefaultFilament().id, weight: 45 }];
   }
+  const filOptions = state.filaments.length > 0
+    ? state.filaments
+    : [FALLBACK_FILAMENT];
   container.innerHTML = calcFilamentRows.map((row, idx) => `
     <div class="flex items-center gap-2">
-      <select onchange="updateCalcFilamentRow(${idx}, 'filId', this.value)" class="flex-1 px-2.5 py-1.5 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">
-        ${state.filaments.map((f) => `<option value="${f.id}" ${f.id === row.filId ? 'selected' : ''}>${escapeHtml(f.name)} (${brl(f.priceKg)}/kg)</option>`).join('')}
+      <select onchange="updateCalcFilamentRow(${idx}, 'filId', this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">
+        ${filOptions.map((f) => `<option value="${f.id}" ${f.id === row.filId ? 'selected' : ''}>${escapeHtml(f.name)} (${brl(f.priceKg)}/kg)</option>`).join('')}
       </select>
       <div class="flex items-center gap-1 shrink-0">
         <input type="number" min="0" step="1" value="${row.weight}" oninput="updateCalcFilamentRow(${idx}, 'weight', this.value)" class="w-16 px-2 py-1.5 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] tabular-nums text-right" />
@@ -949,7 +977,7 @@ function addCalcFilamentRow(filId, weight) {
     toast('O AMS Lite suporta até 4 cores simultâneas.');
     return;
   }
-  const nextFil = filId || (state.filaments[calcFilamentRows.length] || state.filaments[0]).id;
+  const nextFil = filId || (state.filaments[calcFilamentRows.length] || getDefaultFilament()).id;
   calcFilamentRows.push({ filId: nextFil, weight: weight !== undefined ? weight : 15 });
   renderCalcFilamentsUI();
   recalc();
@@ -969,8 +997,9 @@ function updateCalcFilamentRow(idx, field, val) {
 }
 
 function getCalcItem() {
+  const defId = getDefaultFilament().id;
   const validRows = calcFilamentRows.map((r) => ({
-    filId: state.filaments.some((f) => f.id === r.filId) ? r.filId : state.filaments[0].id,
+    filId: state.filaments.some((f) => f.id === r.filId) ? r.filId : defId,
     weight: Number(r.weight) || 0
   }));
   const totalWeight = validRows.reduce((s, r) => s + r.weight, 0);
@@ -1270,7 +1299,7 @@ function matchFilamentFromSlicer(typeStr, colorHex, fallbackIdx) {
     }
     return best.id;
   }
-  return (pool[fallbackIdx % pool.length] || state.filaments[0]).id;
+  return (pool[fallbackIdx % pool.length] || getDefaultFilament()).id;
 }
 
 async function processBambuFile(file) {
@@ -1288,7 +1317,7 @@ async function processBambuFile(file) {
         weight: Math.max(1, Math.round(f.weight))
       }));
     } else if (parsed.totalWeight > 0) {
-      calcFilamentRows = [{ filId: state.filaments[0].id, weight: Math.round(parsed.totalWeight) }];
+      calcFilamentRows = [{ filId: getDefaultFilament().id, weight: Math.round(parsed.totalWeight) }];
     }
 
     renderCalcFilamentsUI();
@@ -2016,7 +2045,12 @@ function switchConfigSubtab(sub) {
 function renderConfigView() {
   document.getElementById('filamentsHeaderTitle').textContent = `Estoque de Filamentos (${state.filaments.length} ${state.filaments.length === 1 ? 'Rolo' : 'Rolos'})`;
 
-  document.getElementById('filamentsGrid').innerHTML = state.filaments.map((f) => {
+  document.getElementById('filamentsGrid').innerHTML = state.filaments.length === 0
+    ? `<div class="md:col-span-2 xl:col-span-3 p-6 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--background)] text-center space-y-2">
+         <div class="text-sm font-bold">Seu estoque de filamentos está vazio</div>
+         <p class="text-xs text-[var(--muted-foreground)]">Clique em <strong>📄 Importar Nota / Cupom</strong> ou <strong>+ Adicionar Rolo</strong> acima para cadastrar seus rolos reais.</p>
+       </div>`
+    : state.filaments.map((f) => {
     const ratio = Math.max(0, Math.min(100, (f.leftGrams / f.totalGrams) * 100));
     const low = f.leftGrams < 200;
     return `
@@ -2029,7 +2063,7 @@ function renderConfigView() {
               <div class="text-[11px] text-[var(--muted-foreground)]">${f.type} • ${f.watts}W</div>
             </div>
           </div>
-          ${state.filaments.length > 1 ? `<button onclick="deleteFilament('${f.id}')" title="Remover rolo" class="text-xs text-[var(--error)] hover:opacity-80 cursor-pointer shrink-0 px-1">✕</button>` : ''}
+          <button onclick="deleteFilament('${f.id}')" title="Remover rolo" class="text-xs text-[var(--error)] hover:opacity-80 cursor-pointer shrink-0 px-1">✕</button>
         </div>
         <div class="space-y-1">
           <div class="flex justify-between text-xs tabular-nums">
@@ -2193,12 +2227,11 @@ function confirmAddFilament() {
 }
 
 function deleteFilament(id) {
-  if (state.filaments.length <= 1) return;
   if (!confirm('Remover este rolo do estoque?')) return;
   state.filaments = state.filaments.filter((f) => f.id !== id);
   persist();
   renderAll();
-  toast('Rolo removido.');
+  toast('Rolo removido do estoque.');
 }
 
 function openConsumeModal(filId) {
