@@ -1,41 +1,101 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Helper: verifica se o e-mail Google autenticado foi autorizado pelo dono (ownerId) em team_access
-    function isAuthorizedTeamMember(ownerId) {
+    // Verifica se o usuário autenticado é membro ativo da loja storeUid
+    function isStoreMember(storeUid) {
       return request.auth != null
-        && request.auth.token.email != null
-        && exists(/databases/$(database)/documents/team_access/$(request.auth.token.email.lower()))
-        && get(/databases/$(database)/documents/team_access/$(request.auth.token.email.lower())).data.ownerUid == ownerId;
+        && (
+          request.auth.uid == storeUid
+          || exists(/databases/$(database)/documents/users/$(storeUid)/members/$(request.auth.uid))
+        );
     }
 
-    // Mapa de convites/acesso da equipe (chave = e-mail em minúsculas)
-    match /team_access/{memberEmail} {
-      // O próprio usuário autenticado pode ler o seu convite, ou o dono pode ler os convites da sua loja
-      allow read: if request.auth != null
-                  && (
-                    (request.auth.token.email != null && request.auth.token.email.lower() == memberEmail)
-                    || (resource != null && resource.data.ownerUid == request.auth.uid)
-                  );
-      // Apenas o dono da loja (ownerUid == auth.uid) pode criar, atualizar ou revogar acessos
+    // Verifica se o usuário autenticado é Dono original OU Co-Dono promovido da loja storeUid
+    function isStoreAdmin(storeUid) {
+      return request.auth != null
+        && (
+          request.auth.uid == storeUid
+          || (
+            exists(/databases/$(database)/documents/users/$(storeUid)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(storeUid)/members/$(request.auth.uid)).data.role == 'co_owner'
+          )
+        );
+    }
+
+    // Verifica se um código de convite existe, está ativo e pertence à loja storeUid
+    function hasValidInvite(storeUid, code) {
+      return code is string
+        && code.size() >= 4
+        && exists(/databases/$(database)/documents/store_invites/$(code))
+        && get(/databases/$(database)/documents/store_invites/$(code)).data.active == true
+        && get(/databases/$(database)/documents/store_invites/$(code)).data.storeUid == storeUid;
+    }
+
+    // Perfil pessoal do usuário (guarda em qual loja ele está conectado)
+    match /user_profiles/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Códigos de convite da equipe (ex: 3DEMIX-4829)
+    // Qualquer usuário logado pode consultar um código específico (get), mas não listar todos
+    match /store_invites/{code} {
+      allow get: if request.auth != null;
+      allow list: if false;
       allow create, update: if request.auth != null
-                            && request.resource.data.ownerUid == request.auth.uid;
+                            && request.resource.data.storeUid is string
+                            && isStoreAdmin(request.resource.data.storeUid);
       allow delete: if request.auth != null
                     && resource != null
-                    && resource.data.ownerUid == request.auth.uid;
+                    && isStoreAdmin(resource.data.storeUid);
     }
 
-    // Dados da loja: dono OU membro da equipe autorizado pelo dono
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null
-                         && (request.auth.uid == userId || isAuthorizedTeamMember(userId));
+    // Membros conectados à loja (separado dos demais dados para impedir auto-promoção a Dono)
+    match /users/{storeUid}/members/{memberUid} {
+      allow read: if isStoreMember(storeUid) || (request.auth != null && request.auth.uid == memberUid);
+
+      // Criar membro: Admin da loja OU o próprio usuário entrando com um código de convite válido (sempre como 'member')
+      allow create: if isStoreAdmin(storeUid)
+                    || (
+                      request.auth != null
+                      && request.auth.uid == memberUid
+                      && request.resource.data.role == 'member'
+                      && hasValidInvite(storeUid, request.resource.data.inviteCodeUsed)
+                    );
+
+      // Atualizar membro:
+      // - Admin da loja pode promover/rebaixar (co_owner <-> member), exceto alterar o dono original
+      // - O próprio membro pode atualizar seus dados de vínculo (teamMemberId/displayName) sem alterar o cargo (role)
+      allow update: if (isStoreAdmin(storeUid) && memberUid != storeUid)
+                    || (
+                      request.auth != null
+                      && request.auth.uid == memberUid
+                      && request.resource.data.role == resource.data.role
+                    );
+
+      // Remover membro: Admin pode remover qualquer membro (exceto dono original) ou o próprio membro pode sair
+      allow delete: if (isStoreAdmin(storeUid) && memberUid != storeUid)
+                    || (request.auth != null && request.auth.uid == memberUid && memberUid != storeUid);
     }
 
-    // Vitrine pública da loja (leitura pública para clientes, escrita apenas autenticado)
+    // Dados compartilhados da loja (estado, imagens, impressora, crachás)
+    match /users/{storeUid}/app/{docId} {
+      allow read, write: if isStoreMember(storeUid);
+    }
+    match /users/{storeUid}/images/{docId} {
+      allow read, write: if isStoreMember(storeUid);
+    }
+    match /users/{storeUid}/printer/{docId} {
+      allow read, write: if isStoreMember(storeUid);
+    }
+    match /users/{storeUid}/badges/{docId} {
+      allow read, write: if isStoreMember(storeUid);
+    }
+
+    // Vitrine pública da loja (leitura pública para clientes, escrita para membros da loja)
     match /public_vitrine/{docId} {
       allow read: if true;
       allow write: if request.auth != null
-                   && (docId == request.auth.uid || docId == 'loja' || isAuthorizedTeamMember(docId));
+                   && (docId == 'loja' || isStoreMember(docId));
     }
   }
 }

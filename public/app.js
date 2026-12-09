@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.15.0)
+// 3DEMIX — Core Application Engine (v2.16.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.15.0';
+const APP_VERSION = 'v2.16.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.16.0',
+    date: '09/12/2026',
+    title: 'Acesso por Código da Equipe + Convite WhatsApp + Promoção para Co-Dono',
+    current: true,
+    changes: [
+      'Código único da equipe (ex: 3DEMIX-4829) + botão "💬 Convidar no WhatsApp" em Equipe & Ponto → Equipe & Crachás.',
+      'Colaboradores entram com o próprio Google usando o link ou o código da equipe, escolhem seu nome em 1 clique ("Quem é você?") e passam a ver toda a loja em tempo real.',
+      'Dono pode promover colaboradores de confiança para 👑 Co-Dono (com poderes de administração da equipe e da loja), rebaixar ou remover acessos a qualquer momento.',
+      'Novo selo no topo do painel mostra claramente a loja e o cargo atual (🏠 Dono / 👑 Co-Dono / 🤝 Equipe).'
+    ]
+  },
+  {
     version: 'v2.15.0',
     date: '09/12/2026',
     title: 'Acesso Simplificado da Equipe (1 Só Login Google + Loja Compartilhada + Crachás na Nuvem)',
-    current: true,
+    current: false,
     changes: [
       'Acesso da equipe sem confusão: cadastre o E-mail Google de cada colaborador em Equipe & Ponto → Equipe & Crachás e eles entram direto na loja 3DEMIX com o próprio Google, vendo as mesmas tarefas, pedidos, vendas e ponto em tempo real.',
       'Fim do duplo login: quem entra com o próprio e-mail Google já é reconhecido automaticamente (sem precisar digitar PIN toda vez); o PIN/Crachá continua disponível para trocar operador no PC da oficina e bater ponto.',

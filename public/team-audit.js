@@ -999,17 +999,69 @@
 
   window.renderEquipeView = renderEquipeView;
 
-  // Identificação automática pelo e-mail Google (elimina duplo login no celular/PC pessoal!)
-  window.autoIdentifyOperatorByEmail = function (googleEmail, isOwner) {
+  window.bindOperatorByMemberId = function (teamMemberId) {
+    const st = ensureTeamState();
+    if (!st || !teamMemberId) return false;
+    const found = st.team.find((u) => u.id === teamMemberId && u.active !== false);
+    if (!found) return false;
+    const cleanEmail = String(window._currentUserEmail || '').trim().toLowerCase();
+    if (cleanEmail && !found.email) {
+      found.email = cleanEmail;
+      if (window._saveAppState) window._saveAppState();
+    }
+    setActiveOperator(found);
+    const modal = document.getElementById('operatorGateModal');
+    if (modal) modal.classList.add('hidden');
+    renderEquipeView();
+    return true;
+  };
+
+  window.createAndBindTeamMemberForGoogleUser = function (name, email, isAdmin) {
+    const st = ensureTeamState();
+    if (!st) return null;
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanName = String(name || 'Colaborador').trim() || 'Colaborador';
+    const newId = 'tm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const randomPin = String(Math.floor(1000 + Math.random() * 9000));
+    const member = {
+      id: newId,
+      name: cleanName,
+      email: cleanEmail,
+      role: isAdmin ? 'Co-Dono / Admin' : 'Colaborador',
+      pin: randomPin,
+      badgeUid: '',
+      isAdmin: Boolean(isAdmin),
+      active: true,
+      createdAt: new Date().toISOString()
+    };
+    st.team.push(member);
+    setActiveOperator(member);
+    if (window._saveAppState) window._saveAppState();
+    const modal = document.getElementById('operatorGateModal');
+    if (modal) modal.classList.add('hidden');
+    window.logAudit('create', 'Equipe & Ponto', `Perfil criado automaticamente via Google (${cleanName})`, member);
+    renderEquipeView();
+    return newId;
+  };
+
+  // Identificação automática pelo perfil vinculado ou e-mail Google (elimina duplo login no celular/PC pessoal!)
+  window.autoIdentifyOperatorByEmail = function (googleEmail, isOwner, linkedTeamMemberId) {
     const st = ensureTeamState();
     if (!st || !googleEmail) return false;
     const cleanEmail = String(googleEmail).trim().toLowerCase();
     if (!cleanEmail) return false;
 
-    // 1. Procura colaborador ativo com esse e-mail cadastrado
-    let found = st.team.find((u) => u.active !== false && u.email && String(u.email).trim().toLowerCase() === cleanEmail);
+    // 1. Se já vinculou o perfil na equipe ("Quem é você?"), usa diretamente
+    let found = linkedTeamMemberId
+      ? st.team.find((u) => u.id === linkedTeamMemberId && u.active !== false)
+      : null;
 
-    // 2. Se for o dono da loja e o admin padrão ainda não tem e-mail, vincula automaticamente
+    // 2. Procura colaborador ativo com esse e-mail cadastrado
+    if (!found) {
+      found = st.team.find((u) => u.active !== false && u.email && String(u.email).trim().toLowerCase() === cleanEmail);
+    }
+
+    // 3. Se for o dono original da loja e o admin padrão ainda não tem e-mail, vincula automaticamente
     if (!found && isOwner) {
       const primaryAdmin = st.team.find((u) => u.isAdmin && u.active !== false);
       if (primaryAdmin) {

@@ -296,6 +296,9 @@
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2">
+          <button id="workspaceRoleBadge" onclick="openWorkspaceAccessSection()" title="Ver loja conectada, código da equipe e cargos" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:border-emerald-500 cursor-pointer flex items-center gap-1">
+            <span id="workspaceRoleLabel">🏠 3DEMIX</span>
+          </button>
           <button id="btnActiveOperator" onclick="openOperatorGate(false)" title="Trocar operador ou bloquear tela (PIN / Crachá)" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer flex items-center gap-1.5">
             <span id="activeOpLabel">🔒 Identificar</span>
             <span class="text-[10px] opacity-75">⇄</span>
@@ -1075,15 +1078,20 @@
       </div>
 
       <!-- SUB-ABA 3: EQUIPE & CRACHÁS -->
-      <div id="eqSub-equipe" class="hidden friendly-card p-4 sm:p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-bold">👥 Colaboradores &amp; Cadastro de Crachás (Sensor)</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Cadastre cada pessoa com PIN pessoal e vincule o sensor RFID/NFC do crachá para entrar e bater ponto encostando o cartão.</p>
+      <div id="eqSub-equipe" class="hidden space-y-4">
+        <!-- Card de Código da Equipe, Convite WhatsApp & Cargos (Dono / Co-Dono / Colaborador) -->
+        <div id="workspaceAccessCard" class="friendly-card p-4 sm:p-5 space-y-4"></div>
+
+        <div class="friendly-card p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold">👥 Colaboradores &amp; Cadastro de Crachás (Sensor)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Cadastre cada pessoa com PIN pessoal e vincule o sensor RFID/NFC do crachá para entrar e bater ponto encostando o cartão.</p>
+            </div>
+            <button type="button" id="btnAddTeamMember" onclick="openTeamMemberModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Novo Colaborador</button>
           </div>
-          <button type="button" id="btnAddTeamMember" onclick="openTeamMemberModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Novo Colaborador</button>
+          <div id="teamMembersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
         </div>
-        <div id="teamMembersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
       </div>
     </section>
 
@@ -2321,6 +2329,47 @@
     </div>
   </div>
 
+  <!-- Modal: Entrar em uma Equipe por Código / Criar Loja -->
+  <div id="workspaceJoinModal" onclick="closeWorkspaceJoinModal()" class="hidden fixed inset-0 z-[65] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-md friendly-card p-6 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h2 id="wsJoinTitle" class="text-base font-extrabold">Entrar em uma Equipe</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Digite o código da equipe que o dono da loja enviou para você.</p>
+        </div>
+        <button id="btnWsJoinCancel" type="button" onclick="closeWorkspaceJoinModal()" class="w-8 h-8 rounded-xl bg-[var(--secondary)] text-xs font-bold hover:opacity-80 cursor-pointer">✕</button>
+      </div>
+
+      <form onsubmit="submitJoinTeamByCode(event)" class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Código da Equipe</label>
+          <input id="wsJoinCodeInput" type="text" autocomplete="off" placeholder="Ex: 3DEMIX-4829" oninput="this.value=this.value.toUpperCase()" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-base font-extrabold tracking-widest uppercase bg-[var(--background)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
+        </div>
+        <div id="wsJoinError" class="hidden text-xs p-2.5 rounded-xl bg-red-500/10 text-[var(--error)] font-semibold"></div>
+        <button id="btnWsJoinSubmit" type="submit" class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">🤝 Entrar na Equipe</button>
+      </form>
+
+      <div id="wsCreateOwnBox" class="hidden pt-3 border-t border-[var(--border)] space-y-2 text-center">
+        <p class="text-[11px] text-[var(--muted-foreground)]">Ou vai gerenciar sua própria loja separada?</p>
+        <button id="btnWsCreateOwn" type="button" onclick="chooseCreateOwnStore()" class="w-full py-2 px-4 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">🏭 Criar minha própria loja</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Quem é você na equipe? (1 clique na primeira vez) -->
+  <div id="whoAreYouModal" class="hidden fixed inset-0 z-[66] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md friendly-card p-6 space-y-4">
+      <div>
+        <h2 class="text-base font-extrabold">👋 Quem é você na equipe?</h2>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Escolha seu nome para que suas tarefas, pedidos e batidas de ponto fiquem registrados automaticamente no seu perfil.</p>
+      </div>
+      <div id="whoAreYouList" class="space-y-2 max-h-64 overflow-y-auto"></div>
+      <div class="pt-2 border-t border-[var(--border)]">
+        <button type="button" onclick="createSelfTeamProfile()" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">➕ Meu nome não está na lista — criar meu perfil</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="hidden fixed bottom-4 right-4 z-[70] px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold shadow-lg"></div>
 
@@ -2328,6 +2377,7 @@
   <script src="/invoice-importer.js"></script>
   <script src="/sales-tools.js"></script>
   <script src="/team-audit.js"></script>
+  <script src="/workspace-access.js"></script>
   <script src="/tasks-board.js"></script>
   <script src="/app.js"></script>
 
@@ -2368,42 +2418,408 @@
       const db = getFirestore(app);
       const provider = new GoogleAuthProvider();
 
+      // Captura link de convite (?equipe=3DEMIX-4829) mesmo antes do login Google
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlCode = (params.get('equipe') || params.get('convite') || '').trim().toUpperCase();
+        if (urlCode && urlCode.length >= 4) {
+          sessionStorage.setItem('3demix_pending_invite', urlCode);
+          params.delete('equipe');
+          params.delete('convite');
+          const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
+          window.history.replaceState({}, '', cleanUrl);
+        }
+      } catch { /* ignore */ }
+
       let unsubSnap = null;
       let unsubPrinterSnap = null;
       let unsubBadgesSnap = null;
+      let unsubMembersSnap = null;
+      let unsubMetaSnap = null;
+      let currentUser = null;
       let currentUid = null;
       let workspaceUid = null;
+      let workspaceRole = 'owner'; // 'owner' | 'co_owner' | 'member'
+      let workspaceStoreName = '3DEMIX';
+      let workspaceInviteCode = '';
+      let linkedTeamMemberId = null;
       let isWorkspaceOwner = true;
       let saveTimer = null;
       let suppressNextCloudWrite = false;
       let hasLoadedCloudState = false;
       let didInitialVitrineSync = false;
+      let didPromptWhoAreYou = false;
 
-      // Concede acesso à loja compartilhada para o e-mail Google de um colaborador
-      window._syncTeamAccessToCloud = async (email, info = {}) => {
-        const key = String(email || '').trim().toLowerCase();
-        if (!workspaceUid || !isWorkspaceOwner || !key || !key.includes('@')) return;
+      // Mantidos como no-op seguros para retrocompatibilidade com team-audit.js
+      window._syncTeamAccessToCloud = async () => {};
+      window._revokeTeamAccessInCloud = async () => {};
+
+      function teardownWorkspaceListeners() {
+        if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+        if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
+        if (unsubBadgesSnap) { unsubBadgesSnap(); unsubBadgesSnap = null; }
+        if (unsubMembersSnap) { unsubMembersSnap(); unsubMembersSnap = null; }
+        if (unsubMetaSnap) { unsubMetaSnap(); unsubMetaSnap = null; }
+        hasLoadedCloudState = false;
+        didInitialVitrineSync = false;
+        didPromptWhoAreYou = false;
+      }
+
+      function generateInviteCode(storeName = '3DEMIX') {
+        const prefix = String(storeName || '3DEMIX').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6) || '3DEMIX';
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let suffix = '';
+        for (let i = 0; i < 4; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
+        return `${prefix}-${suffix}`;
+      }
+
+      function syncWorkspaceUI(extra = {}) {
+        isWorkspaceOwner = (workspaceRole === 'owner' || workspaceRole === 'co_owner');
+        window._workspaceUid = workspaceUid;
+        window._workspaceRole = workspaceRole;
+        window._isWorkspaceOwner = isWorkspaceOwner;
+        if (window._updateWorkspaceUI) {
+          window._updateWorkspaceUI({
+            storeUid: workspaceUid,
+            storeName: workspaceStoreName,
+            role: workspaceRole,
+            inviteCode: workspaceInviteCode,
+            currentUid,
+            currentEmail: currentUser?.email || '',
+            currentDisplayName: currentUser?.displayName || '',
+            linkedTeamMemberId,
+            ...extra
+          });
+        }
+      }
+
+      async function createOrRotateInviteCode(storeUid, storeName, oldCode = '') {
+        const newCode = generateInviteCode(storeName);
+        await setDoc(doc(db, 'store_invites', newCode), {
+          code: newCode,
+          storeUid,
+          storeName: storeName || '3DEMIX',
+          active: true,
+          createdBy: currentUid,
+          updatedAt: serverTimestamp()
+        });
+        await setDoc(doc(db, 'users', storeUid, 'app', 'workspace'), {
+          inviteCode: newCode,
+          storeName: storeName || '3DEMIX',
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        if (oldCode && oldCode !== newCode) {
+          deleteDoc(doc(db, 'store_invites', oldCode)).catch(() => {});
+        }
+        workspaceInviteCode = newCode;
+        syncWorkspaceUI();
+        return newCode;
+      }
+
+      async function connectToWorkspace(user, targetStoreUid, role, storeName, memberTeamId) {
+        teardownWorkspaceListeners();
+        workspaceUid = targetStoreUid;
+        workspaceRole = role || (targetStoreUid === user.uid ? 'owner' : 'member');
+        workspaceStoreName = storeName || '3DEMIX';
+        linkedTeamMemberId = memberTeamId || null;
+        workspaceInviteCode = '';
+        syncWorkspaceUI({ members: [] });
+        setStatus('var(--warning)', 'Carregando dados da loja...');
+
+        // Garante que o dono original tenha seu próprio registro em members/ para aparecer na lista
+        if (targetStoreUid === user.uid) {
+          setDoc(doc(db, 'users', targetStoreUid, 'members', user.uid), {
+            uid: user.uid,
+            email: (user.email || '').toLowerCase(),
+            displayName: user.displayName || (user.email ? user.email.split('@')[0] : 'Dono'),
+            role: 'owner',
+            updatedAt: serverTimestamp()
+          }, { merge: true }).catch(() => {});
+        }
+
+        // 1. Snapshot principal do estado da loja
+        const stateRef = doc(db, 'users', targetStoreUid, 'app', 'state');
+        unsubSnap = onSnapshot(stateRef, (snap) => {
+          if (snap.exists() && snap.data().payload) {
+            try {
+              const parsed = JSON.parse(snap.data().payload);
+              if (parsed?.settings?.storeName) {
+                workspaceStoreName = parsed.settings.storeName;
+              }
+              suppressNextCloudWrite = true;
+              window._applyCloudState(parsed);
+              suppressNextCloudWrite = false;
+              hasLoadedCloudState = true;
+              const statusTxt = workspaceRole === 'owner'
+                ? 'Sincronizado na nuvem (Dono)'
+                : (workspaceRole === 'co_owner' ? `Conectado • Co-Dono (${workspaceStoreName})` : `Conectado à equipe ${workspaceStoreName}`);
+              setStatus('var(--success)', statusTxt);
+              syncWorkspaceUI();
+
+              const identified = window.autoIdentifyOperatorByEmail
+                ? window.autoIdentifyOperatorByEmail(user.email, workspaceRole === 'owner', linkedTeamMemberId)
+                : true;
+              if (!identified && !didPromptWhoAreYou && window.openWhoAreYouModal) {
+                didPromptWhoAreYou = true;
+                window.openWhoAreYouModal();
+              }
+
+              if (!didInitialVitrineSync && isWorkspaceOwner && window._buildVitrinePayload) {
+                didInitialVitrineSync = true;
+                window._saveVitrineToCloud(window._buildVitrinePayload(false));
+              }
+            } catch (e) {
+              suppressNextCloudWrite = false;
+              hasLoadedCloudState = true;
+            }
+          } else {
+            hasLoadedCloudState = true;
+            if (window.autoIdentifyOperatorByEmail) {
+              window.autoIdentifyOperatorByEmail(user.email, workspaceRole === 'owner', linkedTeamMemberId);
+            }
+            if (targetStoreUid === user.uid) {
+              window._saveStateToCloud(window._getAppState());
+            }
+          }
+        }, (err) => {
+          console.error('Snapshot error:', err);
+          setStatus('var(--error)', 'Sem permissão no Firestore — publique firestore.rules');
+        });
+
+        // 2. Snapshot dos metadados da loja (código de convite)
+        const metaRef = doc(db, 'users', targetStoreUid, 'app', 'workspace');
+        unsubMetaSnap = onSnapshot(metaRef, (mSnap) => {
+          if (mSnap.exists() && mSnap.data().inviteCode) {
+            workspaceInviteCode = mSnap.data().inviteCode;
+            if (mSnap.data().storeName) workspaceStoreName = mSnap.data().storeName;
+            syncWorkspaceUI();
+          } else if (workspaceRole === 'owner' || workspaceRole === 'co_owner') {
+            createOrRotateInviteCode(targetStoreUid, workspaceStoreName).catch((e) => {
+              console.warn('Erro ao gerar código da equipe:', e);
+            });
+          }
+        }, () => {});
+
+        // 3. Snapshot em tempo real das Contas Google conectadas (detecta promoção a Co-Dono ou remoção!)
+        const membersRef = collection(db, 'users', targetStoreUid, 'members');
+        unsubMembersSnap = onSnapshot(membersRef, (mSnaps) => {
+          const list = [];
+          let myDoc = null;
+          mSnaps.forEach((d) => {
+            const item = { uid: d.id, ...d.data() };
+            list.push(item);
+            if (d.id === user.uid) myDoc = item;
+          });
+
+          if (targetStoreUid !== user.uid) {
+            if (!myDoc) {
+              // Fui removido pelo dono!
+              teardownWorkspaceListeners();
+              workspaceUid = null;
+              deleteDoc(doc(db, 'user_profiles', user.uid)).catch(() => {});
+              syncWorkspaceUI({ members: [] });
+              if (window.toast) window.toast('Seu acesso a esta equipe foi encerrado pelo administrador.');
+              if (window.openWorkspaceJoinModal) window.openWorkspaceJoinModal(true);
+              return;
+            }
+            const nextRole = myDoc.role === 'co_owner' ? 'co_owner' : 'member';
+            if (nextRole !== workspaceRole) {
+              workspaceRole = nextRole;
+              setDoc(doc(db, 'user_profiles', user.uid), { role: nextRole, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+              if (window.toast) {
+                window.toast(nextRole === 'co_owner' ? '👑 Você foi promovido a Co-Dono da loja!' : 'Seu cargo foi atualizado para Colaborador.');
+              }
+            }
+            if (myDoc.teamMemberId) linkedTeamMemberId = myDoc.teamMemberId;
+          }
+          syncWorkspaceUI({ members: list });
+        }, () => {});
+
+        // 4. Sincroniza crachás salvos na nuvem
+        const badgesRef = doc(db, 'users', targetStoreUid, 'badges', 'saved');
+        unsubBadgesSnap = onSnapshot(badgesRef, (bSnap) => {
+          if (bSnap.exists() && bSnap.data().payload && window._applyCloudBadges) {
+            try {
+              window._applyCloudBadges(JSON.parse(bSnap.data().payload));
+            } catch { /* ignore malformed */ }
+          } else if (window._getSavedBadges && window._saveBadgesToCloud) {
+            const localBadges = window._getSavedBadges();
+            if (Array.isArray(localBadges) && localBadges.length > 0) {
+              window._saveBadgesToCloud(localBadges);
+            }
+          }
+        }, () => {});
+
+        // 5. Status ao vivo da Bambu Lab A1
+        const printerRef = doc(db, 'users', targetStoreUid, 'printer', 'live');
+        unsubPrinterSnap = onSnapshot(printerRef, (pSnap) => {
+          if (pSnap.exists() && pSnap.data().payload && window._applyCloudPrinterStatus) {
+            try {
+              window._applyCloudPrinterStatus(JSON.parse(pSnap.data().payload));
+            } catch { /* ignore malformed */ }
+          }
+        }, () => {});
+
+        // 6. Carrega imagens em paralelo
+        getDocs(collection(db, 'users', targetStoreUid, 'images')).then((imgSnaps) => {
+          const map = {};
+          imgSnaps.forEach((d) => {
+            if (d.data() && d.data().dataUrl) map[d.id] = d.data().dataUrl;
+          });
+          if (window._mergeCloudImages) window._mergeCloudImages(map);
+        }).catch((e) => {
+          console.warn('Image collection read warning:', e);
+        });
+      }
+
+      // ---- Pontes chamadas por public/workspace-access.js ----
+      window._wsJoinByCode = async (rawCode) => {
+        if (!currentUser) return { ok: false, error: 'Faça login com o Google primeiro.' };
+        const code = String(rawCode || '').trim().toUpperCase();
         try {
-          await setDoc(doc(db, 'team_access', key), {
-            ownerUid: workspaceUid,
-            name: info.name || '',
-            role: info.role || '',
-            isAdmin: Boolean(info.isAdmin),
+          const invSnap = await getDoc(doc(db, 'store_invites', code));
+          if (!invSnap.exists() || !invSnap.data()?.active || !invSnap.data()?.storeUid) {
+            return { ok: false, error: 'Código inválido ou expirado. Peça um código atualizado ao dono da loja.' };
+          }
+          const { storeUid, storeName } = invSnap.data();
+          const finalName = storeName || '3DEMIX';
+
+          if (storeUid === currentUser.uid) {
+            await setDoc(doc(db, 'user_profiles', currentUser.uid), {
+              storeUid,
+              storeName: finalName,
+              role: 'owner',
+              email: (currentUser.email || '').toLowerCase(),
+              displayName: currentUser.displayName || '',
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+            await connectToWorkspace(currentUser, storeUid, 'owner', finalName, linkedTeamMemberId);
+            return { ok: true, storeName: finalName };
+          }
+
+          // Verifica se já era membro (para preservar cargo co_owner se já tiver)
+          let existingRole = 'member';
+          let existingTeamId = null;
+          try {
+            const existingMember = await getDoc(doc(db, 'users', storeUid, 'members', currentUser.uid));
+            if (existingMember.exists()) {
+              existingRole = existingMember.data()?.role === 'co_owner' ? 'co_owner' : 'member';
+              existingTeamId = existingMember.data()?.teamMemberId || null;
+            } else {
+              await setDoc(doc(db, 'users', storeUid, 'members', currentUser.uid), {
+                uid: currentUser.uid,
+                email: (currentUser.email || '').toLowerCase(),
+                displayName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : 'Colaborador'),
+                role: 'member',
+                inviteCodeUsed: code,
+                joinedAt: serverTimestamp()
+              });
+            }
+          } catch (memberErr) {
+            throw memberErr;
+          }
+
+          await setDoc(doc(db, 'user_profiles', currentUser.uid), {
+            storeUid,
+            storeName: finalName,
+            role: existingRole,
+            teamMemberId: existingTeamId,
+            email: (currentUser.email || '').toLowerCase(),
+            displayName: currentUser.displayName || '',
             updatedAt: serverTimestamp()
           }, { merge: true });
+
+          await connectToWorkspace(currentUser, storeUid, existingRole, finalName, existingTeamId);
+          return { ok: true, storeName: finalName };
         } catch (e) {
-          console.error('Erro ao salvar team_access:', e);
+          console.error('Erro ao entrar na equipe:', e);
+          if (e?.code === 'permission-denied') {
+            return { ok: false, error: 'Sem permissão no Firestore — o dono precisa publicar as regras novas (firestore.rules) no Firebase Console.' };
+          }
+          return { ok: false, error: 'Não foi possível validar o código: ' + (e.message || e.code) };
         }
       };
 
-      window._revokeTeamAccessInCloud = async (email) => {
-        const key = String(email || '').trim().toLowerCase();
-        if (!workspaceUid || !isWorkspaceOwner || !key || !key.includes('@')) return;
+      window._wsCreateOwnStore = async () => {
+        if (!currentUser) return;
+        const uid = currentUser.uid;
+        const storeName = '3DEMIX';
+        await setDoc(doc(db, 'user_profiles', uid), {
+          storeUid: uid,
+          storeName,
+          role: 'owner',
+          email: (currentUser.email || '').toLowerCase(),
+          displayName: currentUser.displayName || '',
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        await connectToWorkspace(currentUser, uid, 'owner', storeName, null);
+      };
+
+      window._wsRotateInviteCode = async () => {
+        if (!workspaceUid || !isWorkspaceOwner) return null;
         try {
-          await deleteDoc(doc(db, 'team_access', key));
+          return await createOrRotateInviteCode(workspaceUid, workspaceStoreName, workspaceInviteCode);
         } catch (e) {
-          console.debug('Revoke team_access skipped:', e.code || e.message);
+          console.error('Erro ao gerar novo código:', e);
+          if (window.toast) window.toast('Erro ao gerar novo código (verifique firestore.rules).');
+          return null;
         }
+      };
+
+      window._wsSetMemberRole = async (memberUid, newRole) => {
+        if (!workspaceUid || !isWorkspaceOwner || !memberUid || memberUid === workspaceUid) return false;
+        try {
+          await setDoc(doc(db, 'users', workspaceUid, 'members', memberUid), {
+            role: newRole,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          return true;
+        } catch (e) {
+          console.error('Erro ao alterar cargo:', e);
+          if (window.toast) window.toast('Sem permissão para alterar cargo.');
+          return false;
+        }
+      };
+
+      window._wsRemoveMember = async (memberUid) => {
+        if (!workspaceUid || !isWorkspaceOwner || !memberUid || memberUid === workspaceUid) return false;
+        try {
+          await deleteDoc(doc(db, 'users', workspaceUid, 'members', memberUid));
+          return true;
+        } catch (e) {
+          console.error('Erro ao remover membro:', e);
+          if (window.toast) window.toast('Sem permissão para remover membro.');
+          return false;
+        }
+      };
+
+      window._wsLeaveWorkspace = async () => {
+        if (!currentUser || !workspaceUid) return;
+        const oldStore = workspaceUid;
+        teardownWorkspaceListeners();
+        if (oldStore !== currentUser.uid) {
+          await deleteDoc(doc(db, 'users', oldStore, 'members', currentUser.uid)).catch(() => {});
+        }
+        await deleteDoc(doc(db, 'user_profiles', currentUser.uid)).catch(() => {});
+        workspaceUid = null;
+        syncWorkspaceUI({ members: [] });
+        if (window.openWorkspaceJoinModal) window.openWorkspaceJoinModal(true);
+      };
+
+      window._wsLinkTeamMemberId = async (teamMemberId) => {
+        if (!currentUser || !workspaceUid || !teamMemberId) return;
+        linkedTeamMemberId = teamMemberId;
+        await Promise.all([
+          setDoc(doc(db, 'users', workspaceUid, 'members', currentUser.uid), {
+            teamMemberId,
+            updatedAt: serverTimestamp()
+          }, { merge: true }).catch(() => {}),
+          setDoc(doc(db, 'user_profiles', currentUser.uid), {
+            teamMemberId,
+            updatedAt: serverTimestamp()
+          }, { merge: true }).catch(() => {})
+        ]);
+        syncWorkspaceUI();
       };
 
       // Sincroniza crachás salvos na nuvem (users/{workspaceUid}/badges/saved)
@@ -2518,137 +2934,134 @@
       };
 
       window.firebaseLogout = async () => {
-        if (unsubSnap) { unsubSnap(); unsubSnap = null; }
-        if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
-        if (unsubBadgesSnap) { unsubBadgesSnap(); unsubBadgesSnap = null; }
-        hasLoadedCloudState = false;
-        didInitialVitrineSync = false;
+        teardownWorkspaceListeners();
+        currentUser = null;
+        currentUid = null;
         workspaceUid = null;
+        workspaceRole = 'owner';
+        workspaceInviteCode = '';
+        linkedTeamMemberId = null;
         isWorkspaceOwner = true;
         window._workspaceUid = null;
+        window._workspaceRole = 'owner';
         window._isWorkspaceOwner = true;
         window._currentUserEmail = null;
+        syncWorkspaceUI({ members: [] });
         await signOut(auth);
         if (window.toast) window.toast('Você saiu da conta Google.');
       };
 
       onAuthStateChanged(auth, async (user) => {
         if (user) {
+          currentUser = user;
+          currentUid = user.uid;
           window._isSignedIn = true;
           window._currentUid = user.uid;
           window._currentUserEmail = (user.email || '').trim().toLowerCase();
-          currentUid = user.uid;
-          hasLoadedCloudState = false;
-          didInitialVitrineSync = false;
           gate.classList.add('hidden');
           emailEl.textContent = user.email || '';
           btnAuth.textContent = 'Sair';
-          setStatus('var(--warning)', 'Conectando à loja 3DEMIX...');
+          setStatus('var(--warning)', 'Verificando sua loja / equipe...');
 
-          // 0. Resolve a loja compartilhada (se o e-mail foi autorizado pelo dono em Equipe & Ponto)
-          workspaceUid = user.uid;
-          isWorkspaceOwner = true;
-          const lowerEmail = window._currentUserEmail;
-          if (lowerEmail) {
-            try {
-              const accessSnap = await getDoc(doc(db, 'team_access', lowerEmail));
-              if (accessSnap.exists() && accessSnap.data()?.ownerUid) {
-                workspaceUid = accessSnap.data().ownerUid;
-                isWorkspaceOwner = (workspaceUid === user.uid);
+          // 1. Se veio por link de convite (?equipe=3DEMIX-4829), entra automaticamente nessa equipe!
+          let pendingInvite = '';
+          try {
+            pendingInvite = sessionStorage.getItem('3demix_pending_invite') || '';
+            if (pendingInvite) sessionStorage.removeItem('3demix_pending_invite');
+          } catch { /* ignore */ }
+
+          if (pendingInvite) {
+            const joinRes = await window._wsJoinByCode(pendingInvite);
+            if (joinRes?.ok) {
+              if (window.toast) window.toast(`Bem-vindo à equipe ${joinRes.storeName || '3DEMIX'}!`);
+              return;
+            }
+            if (window.openWorkspaceJoinModal) {
+              window.openWorkspaceJoinModal(true, pendingInvite);
+              const errEl = document.getElementById('wsJoinError');
+              if (errEl && joinRes?.error) {
+                errEl.textContent = joinRes.error;
+                errEl.classList.remove('hidden');
               }
-            } catch (e) {
-              console.debug('team_access lookup skipped:', e.code || e.message);
+              return;
             }
           }
-          window._workspaceUid = workspaceUid;
-          window._isWorkspaceOwner = isWorkspaceOwner;
 
-          // 1. Conecta o snapshot principal PRIMEIRO (antes de baixar imagens) para evitar qualquer sobrescrita
-          const ref = doc(db, 'users', workspaceUid, 'app', 'state');
-          if (unsubSnap) unsubSnap();
-          unsubSnap = onSnapshot(ref, (snap) => {
-            if (snap.exists() && snap.data().payload) {
+          // 2. Consulta user_profiles/{uid} para saber em qual loja esta conta Google está conectada
+          try {
+            const profSnap = await getDoc(doc(db, 'user_profiles', user.uid));
+            if (profSnap.exists() && profSnap.data()?.storeUid) {
+              const p = profSnap.data();
+              if (p.storeUid === user.uid) {
+                await connectToWorkspace(user, user.uid, 'owner', p.storeName || '3DEMIX', p.teamMemberId || null);
+                return;
+              }
+              // Valida se ainda faz parte de users/{storeUid}/members/{uid}
               try {
-                suppressNextCloudWrite = true;
-                window._applyCloudState(JSON.parse(snap.data().payload));
-                suppressNextCloudWrite = false;
-                hasLoadedCloudState = true;
-                setStatus('var(--success)', isWorkspaceOwner ? 'Sincronizado na nuvem (PC + Celular)' : 'Conectado à equipe 3DEMIX');
-                if (window.autoIdentifyOperatorByEmail) {
-                  window.autoIdentifyOperatorByEmail(user.email, isWorkspaceOwner);
+                const mSnap = await getDoc(doc(db, 'users', p.storeUid, 'members', user.uid));
+                if (mSnap.exists()) {
+                  const liveRole = mSnap.data()?.role === 'co_owner' ? 'co_owner' : 'member';
+                  const liveTeamId = mSnap.data()?.teamMemberId || p.teamMemberId || null;
+                  await connectToWorkspace(user, p.storeUid, liveRole, p.storeName || '3DEMIX', liveTeamId);
+                  return;
                 }
-                if (!didInitialVitrineSync && isWorkspaceOwner && window._buildVitrinePayload) {
-                  didInitialVitrineSync = true;
-                  window._saveVitrineToCloud(window._buildVitrinePayload(false));
-                }
-              } catch (e) {
-                suppressNextCloudWrite = false;
-                hasLoadedCloudState = true;
+              } catch (memberReadErr) {
+                console.warn('Falha ao validar membro na loja:', memberReadErr);
               }
-            } else {
-              hasLoadedCloudState = true;
-              if (window.autoIdentifyOperatorByEmail) {
-                window.autoIdentifyOperatorByEmail(user.email, isWorkspaceOwner);
-              }
-              if (isWorkspaceOwner) {
-                window._saveStateToCloud(window._getAppState());
-              }
+              // Foi removido pelo dono -> limpa perfil antigo e abre tela de código
+              deleteDoc(doc(db, 'user_profiles', user.uid)).catch(() => {});
+              setStatus('var(--warning)', 'Escolha uma equipe ou crie sua loja');
+              if (window.openWorkspaceJoinModal) window.openWorkspaceJoinModal(true);
+              return;
             }
-          }, (err) => {
-            console.error('Snapshot error:', err);
-            setStatus('var(--error)', 'Sem permissão no Firestore — publique firestore.rules');
-          });
+          } catch (profErr) {
+            console.warn('user_profiles read warning:', profErr);
+          }
 
-          // 2. Sincroniza crachás salvos na nuvem (users/{workspaceUid}/badges/saved)
-          const badgesRef = doc(db, 'users', workspaceUid, 'badges', 'saved');
-          if (unsubBadgesSnap) unsubBadgesSnap();
-          unsubBadgesSnap = onSnapshot(badgesRef, (bSnap) => {
-            if (bSnap.exists() && bSnap.data().payload && window._applyCloudBadges) {
+          // 3. Primeira vez sem user_profiles: verifica se já possui loja própria (migração automática do dono!)
+          try {
+            const existingStateSnap = await getDoc(doc(db, 'users', user.uid, 'app', 'state'));
+            if (existingStateSnap.exists() && existingStateSnap.data()?.payload) {
+              let storeName = '3DEMIX';
               try {
-                window._applyCloudBadges(JSON.parse(bSnap.data().payload));
-              } catch { /* ignore malformed */ }
-            } else if (window._getSavedBadges && window._saveBadgesToCloud) {
-              const localBadges = window._getSavedBadges();
-              if (Array.isArray(localBadges) && localBadges.length > 0) {
-                window._saveBadgesToCloud(localBadges);
-              }
+                const parsed = JSON.parse(existingStateSnap.data().payload);
+                if (parsed?.settings?.storeName) storeName = parsed.settings.storeName;
+              } catch { /* ignore */ }
+              setDoc(doc(db, 'user_profiles', user.uid), {
+                storeUid: user.uid,
+                storeName,
+                role: 'owner',
+                email: (user.email || '').toLowerCase(),
+                displayName: user.displayName || '',
+                updatedAt: serverTimestamp()
+              }, { merge: true }).catch(() => {});
+              await connectToWorkspace(user, user.uid, 'owner', storeName, null);
+              return;
             }
-          }, () => {});
+          } catch (stateCheckErr) {
+            console.warn('existing state check warning:', stateCheckErr);
+          }
 
-          // 3. Escuta status ao vivo da Bambu Lab A1 espelhado na nuvem
-          const printerRef = doc(db, 'users', workspaceUid, 'printer', 'live');
-          if (unsubPrinterSnap) unsubPrinterSnap();
-          unsubPrinterSnap = onSnapshot(printerRef, (pSnap) => {
-            if (pSnap.exists() && pSnap.data().payload && window._applyCloudPrinterStatus) {
-              try {
-                window._applyCloudPrinterStatus(JSON.parse(pSnap.data().payload));
-              } catch { /* ignore malformed */ }
-            }
-          }, () => {});
-
-          // 4. Carrega imagens separadas em paralelo sem travar o carregamento do estado
-          getDocs(collection(db, 'users', workspaceUid, 'images')).then((imgSnaps) => {
-            const map = {};
-            imgSnaps.forEach((d) => {
-              if (d.data() && d.data().dataUrl) map[d.id] = d.data().dataUrl;
-            });
-            if (window._mergeCloudImages) window._mergeCloudImages(map);
-          }).catch((e) => {
-            console.warn('Image collection read warning:', e);
-          });
+          // 4. Conta nova sem loja: mostra escolha limpa (Entrar com Código da Equipe OU Criar minha loja)
+          setStatus('var(--warning)', 'Digite o código da equipe ou crie sua loja');
+          syncWorkspaceUI({ members: [] });
+          if (window.openWorkspaceJoinModal) window.openWorkspaceJoinModal(true);
         } else {
-          if (unsubSnap) { unsubSnap(); unsubSnap = null; }
-          if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
-          if (unsubBadgesSnap) { unsubBadgesSnap(); unsubBadgesSnap = null; }
-          hasLoadedCloudState = false;
+          teardownWorkspaceListeners();
+          currentUser = null;
+          currentUid = null;
+          workspaceUid = null;
+          workspaceRole = 'owner';
+          workspaceInviteCode = '';
+          linkedTeamMemberId = null;
+          isWorkspaceOwner = true;
           window._isSignedIn = false;
           window._currentUid = null;
           window._workspaceUid = null;
+          window._workspaceRole = 'owner';
           window._isWorkspaceOwner = true;
           window._currentUserEmail = null;
-          currentUid = null;
-          workspaceUid = null;
-          isWorkspaceOwner = true;
+          syncWorkspaceUI({ members: [] });
           emailEl.textContent = '';
           btnAuth.textContent = 'Entrar com Google';
           setStatus('var(--warning)', 'Desconectado — faça login para sincronizar');
