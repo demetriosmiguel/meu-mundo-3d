@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.12.0)
+// 3DEMIX — Core Application Engine (v2.13.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.12.0';
+const APP_VERSION = 'v2.13.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.13.0',
+    date: '09/12/2026',
+    title: 'Novo Menu Equipe & Ponto (PIN + Sensor de Crachá) + Auditoria Completa',
+    current: true,
+    changes: [
+      'Identificação obrigatória ao abrir o painel por código PIN ou aproximando o Crachá no sensor (leitor RFID/NFC USB de mesa ou NFC no celular Android), com opção de já bater Entrada automaticamente.',
+      'Novo menu ⏱️ Equipe & Ponto com Cartão de Ponto (Entrada, Pausa e Saída), batida rápida por sensor/quiosque, cronômetro ao vivo de quem está trabalhando e resumo de horas Hoje / Semana / Mês com exportação CSV.',
+      'Auditoria completa (📜 Registro de Alterações): toda inclusão, edição, movimentação, venda ou exclusão fica gravada na nuvem com quem fez, data e hora exata (protegida contra exclusão).',
+      'Controle de permissão Admin vs Operador: apenas o Administrador pode cadastrar equipe/crachás, ajustar pontos antigos, excluir vendas/produtos/estoque ou alterar configurações críticas.'
+    ]
+  },
+  {
     version: 'v2.12.0',
     date: '09/12/2026',
     title: 'Auditoria Completa + Kanban Arrastar e Soltar + Modo Monitor Tela Cheia + Termômetro de Prazos',
-    current: true,
+    current: false,
     changes: [
       'Fila de Produção agora permite arrastar e soltar (Drag & Drop) os cards entre todas as colunas (para frente e para trás), mantendo também os botões de avançar e voltar.',
       'Novo botão 📺 Tela Cheia (Monitor) na aba Produção com relógio ao vivo e atualização automática, ideal para deixar acompanhando em uma TV ou segundo monitor.',
@@ -544,7 +556,10 @@ function normalizeState(raw) {
     customers: Array.isArray(raw && raw.customers) ? raw.customers : [],
     expenses: Array.isArray(raw && raw.expenses) ? raw.expenses : [],
     consumptionLog: Array.isArray(raw && raw.consumptionLog) ? raw.consumptionLog : [],
-    maintenance: raw && raw.maintenance ? raw.maintenance : {}
+    maintenance: raw && raw.maintenance ? raw.maintenance : {},
+    team: Array.isArray(raw && raw.team) ? raw.team : [],
+    timeEntries: Array.isArray(raw && raw.timeEntries) ? raw.timeEntries : [],
+    auditLogs: Array.isArray(raw && raw.auditLogs) ? raw.auditLogs : []
   };
 
   // Migrate any legacy inline base64 images out of catalog into customImages map
@@ -578,6 +593,7 @@ function persist() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   if (window._saveStateToCloud) window._saveStateToCloud(state);
 }
+window._persistAppState = persist;
 
 window._applyCloudState = function (cloudData) {
   if (!cloudData) return;
@@ -752,11 +768,12 @@ const TAB_TITLES = {
   catalogo: 'Catálogo & Vendas',
   producao: 'Fila de Produção',
   cracha: 'Crachá 3DEMIX',
+  equipe: 'Equipe, Ponto & Auditoria',
   config: 'Estoque & Configurações'
 };
 
 function switchTab(tab) {
-  ['dashboard', 'calculadora', 'catalogo', 'producao', 'cracha', 'config'].forEach((t) => {
+  ['dashboard', 'calculadora', 'catalogo', 'producao', 'cracha', 'equipe', 'config'].forEach((t) => {
     document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
     const btn = document.getElementById('tab-' + t);
     btn.className = 'sb-nav-btn ' + (t === tab ? 'tab-active' : 'tab-inactive') + ' w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer';
@@ -778,6 +795,7 @@ function renderAll() {
   renderCatalogAndSales();
   renderProductionBoard();
   renderDashboard();
+  if (window.renderEquipeView) window.renderEquipeView();
 }
 
 function updateNavProdBadge() {
@@ -1410,6 +1428,9 @@ function saveCalcToCatalog(forceNew) {
   }
 
   cancelEditMode();
+  if (window.logAudit) {
+    window.logAudit(isUpdate ? 'update' : 'create', 'Catálogo', `${isUpdate ? 'Atualizou' : 'Incluiu'} produto "${item.name}" (margem ${item.margin}%)`);
+  }
   persist();
   renderAll();
   toast(isUpdate ? `"${item.name}" atualizado no catálogo!` : `"${item.name}" adicionado ao catálogo!`);
@@ -1945,6 +1966,8 @@ function uploadProductPhoto(prodId, ev) {
       saveCustomImages();
       if (window._saveProductImageToCloud) window._saveProductImageToCloud(prodId, dataUrl);
       if (window._saveVitrineToCloud) window._saveVitrineToCloud(window._buildVitrinePayload(false));
+      const pPhoto = state.catalog.find((x) => x.id === prodId);
+      if (window.logAudit) window.logAudit('update', 'Catálogo', `Atualizou a foto do produto "${pPhoto ? pPhoto.name : prodId}"`);
       renderCatalogAndSales();
       toast('Foto atualizada no catálogo e na Vitrine!');
     };
@@ -1954,9 +1977,12 @@ function uploadProductPhoto(prodId, ev) {
 }
 
 function deleteProduct(prodId) {
-  if (!confirm('Remover este produto do catálogo?')) return;
+  if (window.requireAdmin && !window.requireAdmin('excluir produtos do catálogo')) return;
+  const target = state.catalog.find((p) => p.id === prodId);
+  if (!confirm(`Remover "${target ? target.name : 'este produto'}" do catálogo?`)) return;
   state.catalog = state.catalog.filter((p) => p.id !== prodId);
   if (editingProductId === prodId) cancelEditMode();
+  if (window.logAudit) window.logAudit('delete', 'Catálogo', `Excluiu produto "${target ? target.name : prodId}"`);
   persist();
   renderAll();
   toast('Produto removido.');
@@ -1999,6 +2025,10 @@ function recordSaleFromProduct(p, ch, qty, unitPrice) {
     totalRev: unitPrice * qty,
     profit
   });
+
+  if (window.logAudit) {
+    window.logAudit('sale', 'Vendas', `Registrou venda: ${qty}x "${p.name}" via ${ch.name} — Total ${brl(unitPrice * qty)} (lucro ${brl(profit)})`);
+  }
 }
 
 function openSaleModal(prodId) {
@@ -2059,6 +2089,7 @@ function confirmSale() {
 }
 
 function deleteSale(saleId) {
+  if (window.requireAdmin && !window.requireAdmin('estornar vendas')) return;
   const sale = state.sales.find((s) => s.id === saleId);
   if (!sale) return;
   if (Array.isArray(sale.filamentsUsed) && sale.filamentsUsed.length > 0) {
@@ -2071,6 +2102,9 @@ function deleteSale(saleId) {
     if (fil) fil.leftGrams = Math.min(fil.totalGrams, fil.leftGrams + (sale.gramsUsed || 0));
   }
   state.sales = state.sales.filter((s) => s.id !== saleId);
+  if (window.logAudit) {
+    window.logAudit('delete', 'Vendas', `Estornou venda: ${sale.qty}x "${sale.prodName}" (${brl(sale.totalRev)})`);
+  }
   persist();
   renderAll();
   toast('Venda estornada e filamento devolvido ao estoque.');
@@ -2098,6 +2132,9 @@ function toggleProductVitrine(prodId) {
   const p = state.catalog.find((x) => x.id === prodId);
   if (!p) return;
   p.hiddenFromVitrine = !p.hiddenFromVitrine;
+  if (window.logAudit) {
+    window.logAudit('update', 'Catálogo', `${p.hiddenFromVitrine ? 'Ocultou' : 'Mostrou'} "${p.name}" na vitrine 3demix.com.br`);
+  }
   persist();
   renderAll();
   toast(p.hiddenFromVitrine
@@ -2195,6 +2232,9 @@ function confirmAddOrder() {
     createdAt: Date.now()
   });
   upsertCustomer(client, whatsapp);
+  if (window.logAudit) {
+    window.logAudit('create', 'Produção', `Incluiu pedido: ${qty}x "${p.name}" para ${client} (${brl(unitPrice * qty)}${deadline ? `, prazo ${deadline.split('-').reverse().join('/')}` : ''})`);
+  }
   persist();
   closeOrderModal();
   renderAll();
@@ -2225,8 +2265,10 @@ function notifyOrderWhatsApp(orderId) {
 }
 
 function deleteCustomer(custId) {
-  if (!confirm('Remover este cliente da lista?')) return;
+  const target = (state.customers || []).find((c) => c.id === custId);
+  if (!confirm(`Remover "${target ? target.name : 'este cliente'}" da lista?`)) return;
   state.customers = (state.customers || []).filter((c) => c.id !== custId);
+  if (window.logAudit) window.logAudit('delete', 'Clientes', `Excluiu cliente "${target ? target.name : custId}"`);
   persist();
   renderProductionBoard();
   toast('Cliente removido.');
@@ -2284,6 +2326,7 @@ function confirmSaveCustomer() {
       existing.phone = phone;
       existing.notes = notes;
     }
+    if (window.logAudit) window.logAudit('update', 'Clientes', `Alterou cliente "${name}"${phone ? ` (${phone})` : ''}`);
     toast(`Cliente "${name}" atualizado!`);
   } else {
     state.customers.unshift({
@@ -2294,6 +2337,7 @@ function confirmSaveCustomer() {
       ordersCount: 0,
       lastOrderAt: Date.now()
     });
+    if (window.logAudit) window.logAudit('create', 'Clientes', `Cadastrou cliente "${name}"${phone ? ` (${phone})` : ''}`);
     toast(`Cliente "${name}" cadastrado!`);
   }
 
@@ -2540,7 +2584,12 @@ function moveOrderToStage(orderId, targetStageId) {
   if (!targetStage || order.status === targetStageId) return;
 
   const prevStatus = order.status;
+  const prevStage = ORDER_STAGES.find((s) => s.id === prevStatus);
   order.status = targetStageId;
+
+  if (window.logAudit) {
+    window.logAudit('move', 'Produção', `Moveu pedido de ${order.client} (${order.qty}x ${order.prodName}): ${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}`);
+  }
 
   if (targetStageId === 'enviado' && !order.saleRecorded) {
     const p = state.catalog.find((x) => x.id === order.prodId);
@@ -2676,7 +2725,11 @@ function toggleProductionFullscreen() {
 document.addEventListener('fullscreenchange', syncProductionFullscreenUI);
 
 function deleteOrder(orderId) {
+  const target = state.orders.find((o) => o.id === orderId);
   state.orders = state.orders.filter((o) => o.id !== orderId);
+  if (window.logAudit && target) {
+    window.logAudit('delete', 'Produção', `Excluiu pedido de ${target.client} (${target.qty}x ${target.prodName})`);
+  }
   persist();
   renderAll();
   toast('Pedido removido da fila.');
@@ -2887,6 +2940,10 @@ function renderConfigView() {
 }
 
 function saveConfig() {
+  if (window.requireAdmin && !window.requireAdmin('alterar configurações da loja')) {
+    renderConfigView();
+    return;
+  }
   state.config.printerVal = parseFloat(document.getElementById('cfgPrinterVal').value) || 3277.49;
   state.config.printerLife = parseFloat(document.getElementById('cfgPrinterLife').value) || 3000;
   state.config.kwhQty = parseFloat(document.getElementById('cfgKwhQty').value) || 242;
@@ -2901,13 +2958,21 @@ function saveConfig() {
   state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@3demix';
   state.config.basePrinterHours = parseFloat(document.getElementById('cfgBaseHours').value) || 0;
   state.config.thermalRollWidth = parseInt(document.getElementById('cfgThermalWidth').value, 10) || 80;
+  if (window.logAudit) window.logAudit('update', 'Configurações', 'Atualizou configurações gerais da loja, A1 e energia');
   persist();
   renderAll();
   toast('Configurações salvas!');
 }
 
 function updateChannel(idx, field, val) {
-  state.config.channels[idx][field] = parseFloat(val) || 0;
+  if (window.requireAdmin && !window.requireAdmin('alterar taxas de venda')) {
+    renderConfigView();
+    return;
+  }
+  const ch = state.config.channels[idx];
+  const oldVal = ch[field];
+  ch[field] = parseFloat(val) || 0;
+  if (window.logAudit) window.logAudit('update', 'Configurações', `Alterou taxa "${field}" de ${ch.name}: ${oldVal} → ${ch[field]}`);
   persist();
   renderAll();
   toast('Taxa atualizada!');
@@ -2915,7 +2980,10 @@ function updateChannel(idx, field, val) {
 
 function updateFilPrice(id, val) {
   const f = getFilament(id);
-  if (f) f.priceKg = parseFloat(val) || 74.90;
+  const oldPrice = f ? f.priceKg : 0;
+  const newPrice = parseFloat(val) || 74.90;
+  if (f) f.priceKg = newPrice;
+  if (window.logAudit && f) window.logAudit('update', 'Estoque', `Alterou preço/kg de "${f.name}": ${brl(oldPrice)} → ${brl(newPrice)}`);
   persist();
   renderAll();
   toast('Preço do filamento atualizado!');
@@ -2926,6 +2994,7 @@ function restockFil(id) {
   if (f) {
     f.leftGrams += 1000;
     f.totalGrams = Math.max(f.totalGrams, f.leftGrams);
+    if (window.logAudit) window.logAudit('update', 'Estoque', `Repôs +1 kg em "${f.name}" (restante: ${Math.round(f.leftGrams)}g)`);
   }
   persist();
   renderAll();
@@ -2939,17 +3008,19 @@ function confirmAddFilament() {
   const name = document.getElementById('nfName').value.trim();
   if (!name) return toast('Informe o nome do filamento.');
   const grams = parseFloat(document.getElementById('nfGrams').value) || 1000;
+  const priceKg = parseFloat(document.getElementById('nfPrice').value) || 74.90;
   state.filaments.push({
     id: 'fil_' + Date.now(),
     name,
     type: document.getElementById('nfType').value,
     watts: parseFloat(document.getElementById('nfWatts').value) || 100,
-    priceKg: parseFloat(document.getElementById('nfPrice').value) || 74.90,
+    priceKg,
     totalGrams: grams,
     leftGrams: grams,
     color: document.getElementById('nfColor').value
   });
   document.getElementById('nfName').value = '';
+  if (window.logAudit) window.logAudit('create', 'Estoque', `Adicionou rolo "${name}" (${grams}g, ${brl(priceKg)}/kg)`);
   persist();
   closeFilModal();
   renderAll();
@@ -2957,8 +3028,11 @@ function confirmAddFilament() {
 }
 
 function deleteFilament(id) {
-  if (!confirm('Remover este rolo do estoque?')) return;
+  if (window.requireAdmin && !window.requireAdmin('excluir filamentos do estoque')) return;
+  const target = state.filaments.find((f) => f.id === id);
+  if (!confirm(`Remover "${target ? target.name : 'este rolo'}" do estoque?`)) return;
   state.filaments = state.filaments.filter((f) => f.id !== id);
+  if (window.logAudit) window.logAudit('delete', 'Estoque', `Excluiu rolo "${target ? target.name : id}"`);
   persist();
   renderAll();
   toast('Rolo removido do estoque.');
@@ -2989,6 +3063,7 @@ function confirmConsumeFil() {
     reason
   });
   if (state.consumptionLog.length > 30) state.consumptionLog.length = 30;
+  if (window.logAudit) window.logAudit('update', 'Estoque', `Baixa de ${grams}g em "${f.name}" (${reason})`);
   persist();
   closeConsumeModal();
   renderAll();
@@ -2998,7 +3073,7 @@ function confirmConsumeFil() {
 function openExpenseModal() {
   document.getElementById('eDesc').value = '';
   document.getElementById('eAmount').value = '';
-  document.getElementById('eDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('eDate').value = formatLocalDateISO(new Date());
   document.getElementById('expenseModal').classList.remove('hidden');
 }
 function closeExpenseModal() { document.getElementById('expenseModal').classList.add('hidden'); }
@@ -3018,6 +3093,7 @@ function confirmAddExpense() {
     desc,
     amount
   });
+  if (window.logAudit) window.logAudit('create', 'Despesas', `Lançou despesa "${desc}" (${category}) — ${brl(amount)}`);
   persist();
   closeExpenseModal();
   renderAll();
@@ -3025,7 +3101,10 @@ function confirmAddExpense() {
 }
 
 function deleteExpense(id) {
+  if (window.requireAdmin && !window.requireAdmin('excluir despesas')) return;
+  const target = state.expenses.find((e) => e.id === id);
   state.expenses = state.expenses.filter((e) => e.id !== id);
+  if (window.logAudit && target) window.logAudit('delete', 'Despesas', `Excluiu despesa "${target.desc}" (${brl(target.amount)})`);
   persist();
   renderAll();
   toast('Despesa removida.');
@@ -3465,6 +3544,9 @@ document.addEventListener('keydown', (ev) => {
     if (window.closeInvoiceImportModal) window.closeInvoiceImportModal();
     if (window.closeAdGeneratorModal) window.closeAdGeneratorModal();
     if (window.closeQuotePdfModal) window.closeQuotePdfModal();
+    if (window.closeTeamMemberModal) window.closeTeamMemberModal();
+    if (window.closeEditTimeEntryModal) window.closeEditTimeEntryModal();
+    if (window.closeOperatorGate) window.closeOperatorGate();
     closeCustomerModal();
     exitProductionFullscreen();
     closeSaleModal();
@@ -3482,3 +3564,4 @@ initBranding();
 initGcodeDropZone();
 renderAll();
 initBambuMonitor();
+if (window.initTeamAudit) window.initTeamAudit();
