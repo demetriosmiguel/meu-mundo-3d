@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.13.0)
+// 3DEMIX — Core Application Engine (v2.14.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.13.0';
+const APP_VERSION = 'v2.14.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.14.0',
+    date: '09/12/2026',
+    title: 'Novo Módulo 📋 Tarefas (To-Do Kanban) com Responsável, Checklist, Recorrência e Placar',
+    current: true,
+    changes: [
+      'Novo menu 📋 Tarefas no painel com 4 colunas Arrastar & Soltar (A Fazer ⇄ Em Andamento ⇄ Revisão ⇄ Concluído), responsável integrado à Equipe, prioridade, categoria e prazo com alertas.',
+      'Checklist interativo direto no card com barra de progresso e Tarefas Recorrentes (Diária, Semanal ou Mensal) que recriam automaticamente a próxima rotina ao concluir.',
+      '🏆 Placar de produtividade (30 dias), filtro rápido "👤 Minhas Tarefas", envio da tarefa no WhatsApp em 1 clique, impressão da Lista do Dia na Epson TM-T20 (80mm) e modo 📺 Tela Cheia.'
+    ]
+  },
+  {
     version: 'v2.13.0',
     date: '09/12/2026',
     title: 'Novo Menu Equipe & Ponto (PIN + Sensor de Crachá) + Auditoria Completa',
-    current: true,
+    current: false,
     changes: [
       'Identificação obrigatória ao abrir o painel por código PIN ou aproximando o Crachá no sensor (leitor RFID/NFC USB de mesa ou NFC no celular Android), com opção de já bater Entrada automaticamente.',
       'Novo menu ⏱️ Equipe & Ponto com Cartão de Ponto (Entrada, Pausa e Saída), batida rápida por sensor/quiosque, cronômetro ao vivo de quem está trabalhando e resumo de horas Hoje / Semana / Mês com exportação CSV.',
@@ -559,7 +570,8 @@ function normalizeState(raw) {
     maintenance: raw && raw.maintenance ? raw.maintenance : {},
     team: Array.isArray(raw && raw.team) ? raw.team : [],
     timeEntries: Array.isArray(raw && raw.timeEntries) ? raw.timeEntries : [],
-    auditLogs: Array.isArray(raw && raw.auditLogs) ? raw.auditLogs : []
+    auditLogs: Array.isArray(raw && raw.auditLogs) ? raw.auditLogs : [],
+    tasks: Array.isArray(raw && raw.tasks) ? raw.tasks : []
   };
 
   // Migrate any legacy inline base64 images out of catalog into customImages map
@@ -767,13 +779,14 @@ const TAB_TITLES = {
   calculadora: 'Calculadora 3D',
   catalogo: 'Catálogo & Vendas',
   producao: 'Fila de Produção',
+  tarefas: 'Tarefas da Equipe',
   cracha: 'Crachá 3DEMIX',
   equipe: 'Equipe, Ponto & Auditoria',
   config: 'Estoque & Configurações'
 };
 
 function switchTab(tab) {
-  ['dashboard', 'calculadora', 'catalogo', 'producao', 'cracha', 'equipe', 'config'].forEach((t) => {
+  ['dashboard', 'calculadora', 'catalogo', 'producao', 'tarefas', 'cracha', 'equipe', 'config'].forEach((t) => {
     document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
     const btn = document.getElementById('tab-' + t);
     btn.className = 'sb-nav-btn ' + (t === tab ? 'tab-active' : 'tab-inactive') + ' w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer';
@@ -796,6 +809,7 @@ function renderAll() {
   renderProductionBoard();
   renderDashboard();
   if (window.renderEquipeView) window.renderEquipeView();
+  if (window.renderTasksBoard) window.renderTasksBoard();
 }
 
 function updateNavProdBadge() {
@@ -3547,6 +3561,8 @@ document.addEventListener('keydown', (ev) => {
     if (window.closeTeamMemberModal) window.closeTeamMemberModal();
     if (window.closeEditTimeEntryModal) window.closeEditTimeEntryModal();
     if (window.closeOperatorGate) window.closeOperatorGate();
+    if (window.closeTaskModal) window.closeTaskModal();
+    if (window.exitTasksFullscreen) window.exitTasksFullscreen();
     closeCustomerModal();
     exitProductionFullscreen();
     closeSaleModal();
