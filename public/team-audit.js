@@ -515,6 +515,7 @@
 
     const titleEl = document.getElementById('teamMemberModalTitle');
     const nameEl = document.getElementById('tmName');
+    const emailEl = document.getElementById('tmEmail');
     const roleEl = document.getElementById('tmRole');
     const adminEl = document.getElementById('tmIsAdmin');
     const pinEl = document.getElementById('tmPin');
@@ -528,6 +529,7 @@
       if (!u) return;
       if (titleEl) titleEl.textContent = '✏️ Editar Colaborador';
       if (nameEl) nameEl.value = u.name || '';
+      if (emailEl) emailEl.value = u.email || '';
       if (roleEl) roleEl.value = u.role || '';
       if (adminEl) adminEl.value = u.isAdmin ? 'admin' : 'operador';
       if (pinEl) pinEl.value = u.pin || '';
@@ -536,6 +538,7 @@
     } else {
       if (titleEl) titleEl.textContent = '👤 Novo Colaborador';
       if (nameEl) nameEl.value = '';
+      if (emailEl) emailEl.value = '';
       if (roleEl) roleEl.value = 'Operador de Impressão 3D';
       if (adminEl) adminEl.value = 'operador';
       if (pinEl) pinEl.value = '';
@@ -567,6 +570,7 @@
     const st = ensureTeamState();
 
     const name = (document.getElementById('tmName')?.value || '').trim();
+    const email = (document.getElementById('tmEmail')?.value || '').trim().toLowerCase();
     const role = (document.getElementById('tmRole')?.value || '').trim() || 'Operador';
     const isAdmin = (document.getElementById('tmIsAdmin')?.value || 'operador') === 'admin';
     const pin = normalizeCode(document.getElementById('tmPin')?.value || '');
@@ -589,27 +593,30 @@
       }
     }
 
+    let prevEmail = '';
     if (editingMemberId) {
       const existing = st.team.find((u) => u.id === editingMemberId);
       if (!existing) return;
-      // Garante pelo menos 1 admin ativo
       const otherAdmins = st.team.filter((u) => u.id !== editingMemberId && u.isAdmin && u.active !== false);
       if (existing.isAdmin && (!isAdmin || !active) && otherAdmins.length === 0) {
         if (window.toast) window.toast('É obrigatório manter pelo menos 1 Administrador ativo.');
         return;
       }
+      prevEmail = (existing.email || '').trim().toLowerCase();
       existing.name = name;
+      existing.email = email;
       existing.role = role;
       existing.isAdmin = isAdmin;
       existing.pin = pin;
       existing.cardUid = cardUid;
       existing.active = active;
-      window.logAudit('update', 'Equipe & Ponto', `Atualizou colaborador "${name}" (${isAdmin ? 'Admin' : 'Operador'}${cardUid ? ', crachá vinculado' : ''})`);
+      window.logAudit('update', 'Equipe & Ponto', `Atualizou colaborador "${name}" (${isAdmin ? 'Admin' : 'Operador'}${email ? `, ${email}` : ''}${cardUid ? ', crachá vinculado' : ''})`);
       if (window.toast) window.toast(`Colaborador "${name}" atualizado!`);
     } else {
       st.team.push({
         id: 'usr_' + Date.now(),
         name,
+        email,
         role,
         isAdmin,
         pin,
@@ -617,8 +624,18 @@
         active,
         createdAt: Date.now()
       });
-      window.logAudit('create', 'Equipe & Ponto', `Cadastrou novo colaborador "${name}" (${isAdmin ? 'Admin' : 'Operador'}${cardUid ? ', crachá vinculado' : ''})`);
+      window.logAudit('create', 'Equipe & Ponto', `Cadastrou colaborador "${name}" (${isAdmin ? 'Admin' : 'Operador'}${email ? `, ${email}` : ''}${cardUid ? ', crachá vinculado' : ''})`);
       if (window.toast) window.toast(`Colaborador "${name}" cadastrado!`);
+    }
+
+    // Sincroniza acesso compartilhado na nuvem (team_access/{email}) para entrar direto pelo Google
+    if (prevEmail && prevEmail !== email && window._revokeTeamAccessInCloud) {
+      window._revokeTeamAccessInCloud(prevEmail);
+    }
+    if (email && active && window._syncTeamAccessToCloud) {
+      window._syncTeamAccessToCloud(email, { name, role, isAdmin });
+    } else if (email && !active && window._revokeTeamAccessInCloud) {
+      window._revokeTeamAccessInCloud(email);
     }
 
     persistApp();
@@ -636,6 +653,9 @@
     if (target.isAdmin && otherAdmins.length === 0) {
       if (window.toast) window.toast('Não é possível remover o único Administrador ativo.');
       return;
+    }
+    if (target.email && window._revokeTeamAccessInCloud) {
+      window._revokeTeamAccessInCloud(target.email);
     }
     st.team = st.team.filter((u) => u.id !== memberId);
     window.logAudit('delete', 'Equipe & Ponto', `Removeu colaborador "${target.name}" (${target.role})`);
@@ -953,14 +973,15 @@
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${u.active === false ? 'bg-red-500/15 text-red-600' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'} shrink-0">${u.active === false ? 'Inativo' : 'Ativo'}</span>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-[11px]">
+          ${u.email ? `<span class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold truncate max-w-full">📧 ${esc(u.email)}</span>` : '<span class="px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">📧 Sem e-mail Google</span>'}
           <span class="px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)]">🔑 PIN: <strong>••••</strong></span>
           <span class="px-2 py-1 rounded-lg ${u.cardUid ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 font-bold' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">
-            ${u.cardUid ? `📡 Crachá: ${esc(u.cardUid.slice(0, 4))}•••${esc(u.cardUid.slice(-3))}` : '📡 Sem crachá vinculado'}
+            ${u.cardUid ? `📡 Crachá: ${esc(u.cardUid.slice(0, 4))}•••${esc(u.cardUid.slice(-3))}` : '📡 Sem crachá'}
           </span>
         </div>
         ${isAdmin ? `
           <div class="flex items-center gap-2 pt-1">
-            <button type="button" onclick="openTeamMemberModal('${esc(u.id)}')" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">✏️ Editar / Crachá</button>
+            <button type="button" onclick="openTeamMemberModal('${esc(u.id)}')" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">✏️ Editar / Acesso</button>
             <button type="button" onclick="deleteTeamMember('${esc(u.id)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-[var(--error)] hover:bg-red-500/10 cursor-pointer" title="Remover">🗑️</button>
           </div>
         ` : ''}
@@ -978,6 +999,39 @@
 
   window.renderEquipeView = renderEquipeView;
 
+  // Identificação automática pelo e-mail Google (elimina duplo login no celular/PC pessoal!)
+  window.autoIdentifyOperatorByEmail = function (googleEmail, isOwner) {
+    const st = ensureTeamState();
+    if (!st || !googleEmail) return false;
+    const cleanEmail = String(googleEmail).trim().toLowerCase();
+    if (!cleanEmail) return false;
+
+    // 1. Procura colaborador ativo com esse e-mail cadastrado
+    let found = st.team.find((u) => u.active !== false && u.email && String(u.email).trim().toLowerCase() === cleanEmail);
+
+    // 2. Se for o dono da loja e o admin padrão ainda não tem e-mail, vincula automaticamente
+    if (!found && isOwner) {
+      const primaryAdmin = st.team.find((u) => u.isAdmin && u.active !== false);
+      if (primaryAdmin) {
+        if (!primaryAdmin.email) primaryAdmin.email = cleanEmail;
+        found = primaryAdmin;
+      }
+    }
+
+    if (found) {
+      const prev = getActiveOperator();
+      setActiveOperator(found);
+      const modal = document.getElementById('operatorGateModal');
+      if (modal) modal.classList.add('hidden');
+      if (!prev || prev.id !== found.id) {
+        window.logAudit('login', 'Equipe & Ponto', `Acesso automático via Google (${cleanEmail})`, found);
+      }
+      renderEquipeView();
+      return true;
+    }
+    return false;
+  };
+
   window.initTeamAudit = function () {
     ensureTeamState();
     updateTopbarOperatorBadge();
@@ -985,9 +1039,18 @@
     if (!liveWorkTimer) {
       liveWorkTimer = setInterval(updateLiveWorkClocks, 1000);
     }
-    // Se ninguém estiver identificado nesta sessão, abre a tela de PIN / Crachá automaticamente
-    if (!getActiveOperator()) {
-      window.openOperatorGate(false);
+    // Só abre o modal de PIN se estiver no modo offline (sem Google) e sem operador identificado;
+    // quando logado no Google, autoIdentifyOperatorByEmail identifica automaticamente sem pedir PIN duplicado!
+    if (!getActiveOperator() && !window._isSignedIn) {
+      // Aguarda um instante para o Firebase Auth resolver antes de pedir PIN
+      setTimeout(() => {
+        if (!getActiveOperator() && !window._isSignedIn) {
+          const authGate = document.getElementById('authGate');
+          if (authGate && authGate.classList.contains('hidden')) {
+            window.openOperatorGate(false);
+          }
+        }
+      }, 900);
     }
   };
 })();

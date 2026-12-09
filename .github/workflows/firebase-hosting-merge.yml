@@ -17,3 +17,11 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MEU_MUNDO_3D_CEF5A }}
           channelId: live
           projectId: meu-mundo-3d-cef5a
+      - name: Deploy Firestore Rules
+        continue-on-error: true
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
+        run: |
+          printf '%s' '${{ secrets.FIREBASE_SERVICE_ACCOUNT_MEU_MUNDO_3D_CEF5A }}' > /tmp/firebase-sa.json
+          npx --yes firebase-tools@latest deploy --only firestore:rules --project meu-mundo-3d-cef5a
+          rm -f /tmp/firebase-sa.json

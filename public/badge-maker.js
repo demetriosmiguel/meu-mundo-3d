@@ -591,13 +591,31 @@
     selectedBadgeIds = new Set(savedBadges.map((b) => b.id));
   }
 
-  function persistSavedBadges() {
+  function persistSavedBadges(skipCloud) {
     try {
       localStorage.setItem(SAVED_BADGES_KEY, JSON.stringify(savedBadges));
     } catch {
       if (window.toast) window.toast('Espaço local cheio. Remova algum crachá antigo.');
     }
+    if (!skipCloud && window._saveBadgesToCloud) {
+      window._saveBadgesToCloud(savedBadges);
+    }
   }
+
+  window._getSavedBadges = function () { return savedBadges; };
+
+  window._applyCloudBadges = function (cloudList) {
+    if (!Array.isArray(cloudList)) return;
+    if (cloudList.length === 0 && savedBadges.length > 0) {
+      // Se a nuvem ainda não tinha crachás mas o navegador local tem (os 6 crachás já criados!), sobe pra nuvem!
+      if (window._saveBadgesToCloud) window._saveBadgesToCloud(savedBadges);
+      return;
+    }
+    savedBadges = cloudList;
+    selectedBadgeIds = new Set(savedBadges.map((b) => b.id));
+    persistSavedBadges(true);
+    renderSavedBadgesList();
+  };
 
   function renderSavedBadgesList() {
     const grid = document.getElementById('savedBadgesGrid');

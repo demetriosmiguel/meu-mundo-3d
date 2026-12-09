@@ -2135,7 +2135,11 @@
       <div class="space-y-3 text-xs">
         <div>
           <label class="block text-[var(--muted-foreground)] mb-1">Nome completo *</label>
-          <input id="tmName" type="text" placeholder="Ex: Carlos Silva" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+          <input id="tmName" type="text" placeholder="Ex: Mônica Andrade" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+        </div>
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">📧 E-mail Google (para entrar no painel pelo próprio celular/PC)</label>
+          <input id="tmEmail" type="email" placeholder="Ex: monica@gmail.com" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -2330,7 +2334,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
     import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-    import { getFirestore, doc, setDoc, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
     import { firebaseConfig } from './firebase-config.js';
 
     const dot = document.getElementById('syncDot');
@@ -2366,17 +2370,65 @@
 
       let unsubSnap = null;
       let unsubPrinterSnap = null;
+      let unsubBadgesSnap = null;
       let currentUid = null;
+      let workspaceUid = null;
+      let isWorkspaceOwner = true;
       let saveTimer = null;
       let suppressNextCloudWrite = false;
       let hasLoadedCloudState = false;
       let didInitialVitrineSync = false;
 
+      // Concede acesso à loja compartilhada para o e-mail Google de um colaborador
+      window._syncTeamAccessToCloud = async (email, info = {}) => {
+        const key = String(email || '').trim().toLowerCase();
+        if (!workspaceUid || !isWorkspaceOwner || !key || !key.includes('@')) return;
+        try {
+          await setDoc(doc(db, 'team_access', key), {
+            ownerUid: workspaceUid,
+            name: info.name || '',
+            role: info.role || '',
+            isAdmin: Boolean(info.isAdmin),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (e) {
+          console.error('Erro ao salvar team_access:', e);
+        }
+      };
+
+      window._revokeTeamAccessInCloud = async (email) => {
+        const key = String(email || '').trim().toLowerCase();
+        if (!workspaceUid || !isWorkspaceOwner || !key || !key.includes('@')) return;
+        try {
+          await deleteDoc(doc(db, 'team_access', key));
+        } catch (e) {
+          console.debug('Revoke team_access skipped:', e.code || e.message);
+        }
+      };
+
+      // Sincroniza crachás salvos na nuvem (users/{workspaceUid}/badges/saved)
+      window._saveBadgesToCloud = async (badgesList) => {
+        if (!workspaceUid || !Array.isArray(badgesList)) return;
+        try {
+          const payload = JSON.stringify(badgesList);
+          if (new Blob([payload]).size > 900_000) {
+            console.warn('Crachás excedem limite de 900KB no Firestore; mantidos localmente.');
+            return;
+          }
+          await setDoc(doc(db, 'users', workspaceUid, 'badges', 'saved'), {
+            payload,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (e) {
+          console.debug('Badges cloud sync skipped:', e.code || e.message);
+        }
+      };
+
       // Espelha status ao vivo da Bambu Lab A1 para o Firestore (permite acompanhar no celular fora de casa)
       window._savePrinterLiveToCloud = async (printerData) => {
-        if (!currentUid || !printerData) return;
+        if (!workspaceUid || !printerData) return;
         try {
-          await setDoc(doc(db, 'users', currentUid, 'printer', 'live'), {
+          await setDoc(doc(db, 'users', workspaceUid, 'printer', 'live'), {
             payload: JSON.stringify(printerData),
             updatedAt: serverTimestamp()
           }, { merge: true });
@@ -2385,11 +2437,11 @@
         }
       };
 
-      // Firestore 1MB protection: strip base64 images from main state and store each image in users/{uid}/images/{prodId}
+      // Firestore 1MB protection: strip base64 images from main state and store each image in users/{workspaceUid}/images/{prodId}
       window._saveProductImageToCloud = async (prodId, dataUrl) => {
-        if (!currentUid) return;
+        if (!workspaceUid) return;
         try {
-          await setDoc(doc(db, 'users', currentUid, 'images', prodId), {
+          await setDoc(doc(db, 'users', workspaceUid, 'images', prodId), {
             dataUrl,
             updatedAt: serverTimestamp()
           });
@@ -2399,7 +2451,7 @@
       };
 
       window._saveVitrineToCloud = async (vitrinePayload) => {
-        if (!currentUid) return { ok: false, error: 'Faça login com sua conta Google primeiro.' };
+        if (!workspaceUid) return { ok: false, error: 'Faça login com sua conta Google primeiro.' };
         try {
           let payloadObj = vitrinePayload;
           let serialized = JSON.stringify(payloadObj);
@@ -2418,7 +2470,7 @@
             updatedAt: serverTimestamp()
           };
           await Promise.all([
-            setDoc(doc(db, 'public_vitrine', currentUid), data, { merge: true }),
+            setDoc(doc(db, 'public_vitrine', workspaceUid), data, { merge: true }),
             setDoc(doc(db, 'public_vitrine', 'loja'), data, { merge: true })
           ]);
           const count = Array.isArray(payloadObj?.products) ? payloadObj.products.length : 0;
@@ -2431,7 +2483,7 @@
 
       window._saveStateToCloud = (appState) => {
         // NUNCA grava na nuvem antes do primeiro snapshot inicial ser lido (evita sobrescrever dados da nuvem ao digitar PIN logo ao abrir)
-        if (!currentUid || suppressNextCloudWrite || !hasLoadedCloudState) return;
+        if (!workspaceUid || suppressNextCloudWrite || !hasLoadedCloudState) return;
         setStatus('var(--warning)', 'Salvando na nuvem...');
         clearTimeout(saveTimer);
         saveTimer = setTimeout(async () => {
@@ -2441,12 +2493,12 @@
               ...appState,
               catalog: (appState.catalog || []).map(({ image, ...rest }) => rest)
             };
-            const ref = doc(db, 'users', currentUid, 'app', 'state');
+            const ref = doc(db, 'users', workspaceUid, 'app', 'state');
             await setDoc(ref, { payload: JSON.stringify(cleanState), updatedAt: serverTimestamp() }, { merge: true });
             if (window._buildVitrinePayload) {
               await window._saveVitrineToCloud(window._buildVitrinePayload(false));
             }
-            setStatus('var(--success)', 'Sincronizado na nuvem (PC + Celular)');
+            setStatus('var(--success)', isWorkspaceOwner ? 'Sincronizado na nuvem (PC + Celular)' : 'Conectado à equipe 3DEMIX');
           } catch (e) {
             console.error('Firestore save error:', e);
             setStatus('var(--error)', 'Erro ao salvar na nuvem (verifique regras do Firestore)');
@@ -2468,8 +2520,14 @@
       window.firebaseLogout = async () => {
         if (unsubSnap) { unsubSnap(); unsubSnap = null; }
         if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
+        if (unsubBadgesSnap) { unsubBadgesSnap(); unsubBadgesSnap = null; }
         hasLoadedCloudState = false;
         didInitialVitrineSync = false;
+        workspaceUid = null;
+        isWorkspaceOwner = true;
+        window._workspaceUid = null;
+        window._isWorkspaceOwner = true;
+        window._currentUserEmail = null;
         await signOut(auth);
         if (window.toast) window.toast('Você saiu da conta Google.');
       };
@@ -2478,16 +2536,35 @@
         if (user) {
           window._isSignedIn = true;
           window._currentUid = user.uid;
+          window._currentUserEmail = (user.email || '').trim().toLowerCase();
           currentUid = user.uid;
           hasLoadedCloudState = false;
           didInitialVitrineSync = false;
           gate.classList.add('hidden');
           emailEl.textContent = user.email || '';
           btnAuth.textContent = 'Sair';
-          setStatus('var(--warning)', 'Carregando dados da nuvem...');
+          setStatus('var(--warning)', 'Conectando à loja 3DEMIX...');
+
+          // 0. Resolve a loja compartilhada (se o e-mail foi autorizado pelo dono em Equipe & Ponto)
+          workspaceUid = user.uid;
+          isWorkspaceOwner = true;
+          const lowerEmail = window._currentUserEmail;
+          if (lowerEmail) {
+            try {
+              const accessSnap = await getDoc(doc(db, 'team_access', lowerEmail));
+              if (accessSnap.exists() && accessSnap.data()?.ownerUid) {
+                workspaceUid = accessSnap.data().ownerUid;
+                isWorkspaceOwner = (workspaceUid === user.uid);
+              }
+            } catch (e) {
+              console.debug('team_access lookup skipped:', e.code || e.message);
+            }
+          }
+          window._workspaceUid = workspaceUid;
+          window._isWorkspaceOwner = isWorkspaceOwner;
 
           // 1. Conecta o snapshot principal PRIMEIRO (antes de baixar imagens) para evitar qualquer sobrescrita
-          const ref = doc(db, 'users', user.uid, 'app', 'state');
+          const ref = doc(db, 'users', workspaceUid, 'app', 'state');
           if (unsubSnap) unsubSnap();
           unsubSnap = onSnapshot(ref, (snap) => {
             if (snap.exists() && snap.data().payload) {
@@ -2496,8 +2573,11 @@
                 window._applyCloudState(JSON.parse(snap.data().payload));
                 suppressNextCloudWrite = false;
                 hasLoadedCloudState = true;
-                setStatus('var(--success)', 'Sincronizado na nuvem (PC + Celular)');
-                if (!didInitialVitrineSync && window._buildVitrinePayload) {
+                setStatus('var(--success)', isWorkspaceOwner ? 'Sincronizado na nuvem (PC + Celular)' : 'Conectado à equipe 3DEMIX');
+                if (window.autoIdentifyOperatorByEmail) {
+                  window.autoIdentifyOperatorByEmail(user.email, isWorkspaceOwner);
+                }
+                if (!didInitialVitrineSync && isWorkspaceOwner && window._buildVitrinePayload) {
                   didInitialVitrineSync = true;
                   window._saveVitrineToCloud(window._buildVitrinePayload(false));
                 }
@@ -2507,15 +2587,36 @@
               }
             } else {
               hasLoadedCloudState = true;
-              window._saveStateToCloud(window._getAppState());
+              if (window.autoIdentifyOperatorByEmail) {
+                window.autoIdentifyOperatorByEmail(user.email, isWorkspaceOwner);
+              }
+              if (isWorkspaceOwner) {
+                window._saveStateToCloud(window._getAppState());
+              }
             }
           }, (err) => {
             console.error('Snapshot error:', err);
             setStatus('var(--error)', 'Sem permissão no Firestore — publique firestore.rules');
           });
 
-          // 2. Escuta status ao vivo da Bambu Lab A1 espelhado na nuvem
-          const printerRef = doc(db, 'users', user.uid, 'printer', 'live');
+          // 2. Sincroniza crachás salvos na nuvem (users/{workspaceUid}/badges/saved)
+          const badgesRef = doc(db, 'users', workspaceUid, 'badges', 'saved');
+          if (unsubBadgesSnap) unsubBadgesSnap();
+          unsubBadgesSnap = onSnapshot(badgesRef, (bSnap) => {
+            if (bSnap.exists() && bSnap.data().payload && window._applyCloudBadges) {
+              try {
+                window._applyCloudBadges(JSON.parse(bSnap.data().payload));
+              } catch { /* ignore malformed */ }
+            } else if (window._getSavedBadges && window._saveBadgesToCloud) {
+              const localBadges = window._getSavedBadges();
+              if (Array.isArray(localBadges) && localBadges.length > 0) {
+                window._saveBadgesToCloud(localBadges);
+              }
+            }
+          }, () => {});
+
+          // 3. Escuta status ao vivo da Bambu Lab A1 espelhado na nuvem
+          const printerRef = doc(db, 'users', workspaceUid, 'printer', 'live');
           if (unsubPrinterSnap) unsubPrinterSnap();
           unsubPrinterSnap = onSnapshot(printerRef, (pSnap) => {
             if (pSnap.exists() && pSnap.data().payload && window._applyCloudPrinterStatus) {
@@ -2525,8 +2626,8 @@
             }
           }, () => {});
 
-          // 3. Carrega imagens separadas em paralelo sem travar o carregamento do estado
-          getDocs(collection(db, 'users', user.uid, 'images')).then((imgSnaps) => {
+          // 4. Carrega imagens separadas em paralelo sem travar o carregamento do estado
+          getDocs(collection(db, 'users', workspaceUid, 'images')).then((imgSnaps) => {
             const map = {};
             imgSnaps.forEach((d) => {
               if (d.data() && d.data().dataUrl) map[d.id] = d.data().dataUrl;
@@ -2538,10 +2639,16 @@
         } else {
           if (unsubSnap) { unsubSnap(); unsubSnap = null; }
           if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
+          if (unsubBadgesSnap) { unsubBadgesSnap(); unsubBadgesSnap = null; }
           hasLoadedCloudState = false;
           window._isSignedIn = false;
           window._currentUid = null;
+          window._workspaceUid = null;
+          window._isWorkspaceOwner = true;
+          window._currentUserEmail = null;
           currentUid = null;
+          workspaceUid = null;
+          isWorkspaceOwner = true;
           emailEl.textContent = '';
           btnAuth.textContent = 'Entrar com Google';
           setStatus('var(--warning)', 'Desconectado — faça login para sincronizar');
