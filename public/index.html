@@ -2369,6 +2369,7 @@
       let currentUid = null;
       let saveTimer = null;
       let suppressNextCloudWrite = false;
+      let hasLoadedCloudState = false;
       let didInitialVitrineSync = false;
 
       // Espelha status ao vivo da Bambu Lab A1 para o Firestore (permite acompanhar no celular fora de casa)
@@ -2429,7 +2430,8 @@
       };
 
       window._saveStateToCloud = (appState) => {
-        if (!currentUid || suppressNextCloudWrite) return;
+        // NUNCA grava na nuvem antes do primeiro snapshot inicial ser lido (evita sobrescrever dados da nuvem ao digitar PIN logo ao abrir)
+        if (!currentUid || suppressNextCloudWrite || !hasLoadedCloudState) return;
         setStatus('var(--warning)', 'Salvando na nuvem...');
         clearTimeout(saveTimer);
         saveTimer = setTimeout(async () => {
@@ -2466,6 +2468,7 @@
       window.firebaseLogout = async () => {
         if (unsubSnap) { unsubSnap(); unsubSnap = null; }
         if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
+        hasLoadedCloudState = false;
         didInitialVitrineSync = false;
         await signOut(auth);
         if (window.toast) window.toast('Você saiu da conta Google.');
@@ -2476,25 +2479,42 @@
           window._isSignedIn = true;
           window._currentUid = user.uid;
           currentUid = user.uid;
+          hasLoadedCloudState = false;
           didInitialVitrineSync = false;
           gate.classList.add('hidden');
           emailEl.textContent = user.email || '';
           btnAuth.textContent = 'Sair';
-          setStatus('var(--success)', 'Sincronizado na nuvem (PC + Celular)');
+          setStatus('var(--warning)', 'Carregando dados da nuvem...');
 
-          // Load separated product images from users/{uid}/images
-          try {
-            const imgSnaps = await getDocs(collection(db, 'users', user.uid, 'images'));
-            const map = {};
-            imgSnaps.forEach((d) => {
-              if (d.data() && d.data().dataUrl) map[d.id] = d.data().dataUrl;
-            });
-            if (window._mergeCloudImages) window._mergeCloudImages(map);
-          } catch (e) {
-            console.warn('Image collection read warning:', e);
-          }
+          // 1. Conecta o snapshot principal PRIMEIRO (antes de baixar imagens) para evitar qualquer sobrescrita
+          const ref = doc(db, 'users', user.uid, 'app', 'state');
+          if (unsubSnap) unsubSnap();
+          unsubSnap = onSnapshot(ref, (snap) => {
+            if (snap.exists() && snap.data().payload) {
+              try {
+                suppressNextCloudWrite = true;
+                window._applyCloudState(JSON.parse(snap.data().payload));
+                suppressNextCloudWrite = false;
+                hasLoadedCloudState = true;
+                setStatus('var(--success)', 'Sincronizado na nuvem (PC + Celular)');
+                if (!didInitialVitrineSync && window._buildVitrinePayload) {
+                  didInitialVitrineSync = true;
+                  window._saveVitrineToCloud(window._buildVitrinePayload(false));
+                }
+              } catch (e) {
+                suppressNextCloudWrite = false;
+                hasLoadedCloudState = true;
+              }
+            } else {
+              hasLoadedCloudState = true;
+              window._saveStateToCloud(window._getAppState());
+            }
+          }, (err) => {
+            console.error('Snapshot error:', err);
+            setStatus('var(--error)', 'Sem permissão no Firestore — publique firestore.rules');
+          });
 
-          // Escuta status ao vivo da Bambu Lab A1 espelhado na nuvem (útil no celular)
+          // 2. Escuta status ao vivo da Bambu Lab A1 espelhado na nuvem
           const printerRef = doc(db, 'users', user.uid, 'printer', 'live');
           if (unsubPrinterSnap) unsubPrinterSnap();
           unsubPrinterSnap = onSnapshot(printerRef, (pSnap) => {
@@ -2505,31 +2525,20 @@
             }
           }, () => {});
 
-          const ref = doc(db, 'users', user.uid, 'app', 'state');
-          if (unsubSnap) unsubSnap();
-          unsubSnap = onSnapshot(ref, (snap) => {
-            if (snap.exists() && snap.data().payload) {
-              try {
-                suppressNextCloudWrite = true;
-                window._applyCloudState(JSON.parse(snap.data().payload));
-                suppressNextCloudWrite = false;
-                setStatus('var(--success)', 'Sincronizado na nuvem (PC + Celular)');
-                if (!didInitialVitrineSync && window._buildVitrinePayload) {
-                  didInitialVitrineSync = true;
-                  window._saveVitrineToCloud(window._buildVitrinePayload(false));
-                }
-              } catch (e) {
-                suppressNextCloudWrite = false;
-              }
-            } else {
-              window._saveStateToCloud(window._getAppState());
-            }
-          }, (err) => {
-            console.error('Snapshot error:', err);
-            setStatus('var(--error)', 'Sem permissão no Firestore — publique firestore.rules');
+          // 3. Carrega imagens separadas em paralelo sem travar o carregamento do estado
+          getDocs(collection(db, 'users', user.uid, 'images')).then((imgSnaps) => {
+            const map = {};
+            imgSnaps.forEach((d) => {
+              if (d.data() && d.data().dataUrl) map[d.id] = d.data().dataUrl;
+            });
+            if (window._mergeCloudImages) window._mergeCloudImages(map);
+          }).catch((e) => {
+            console.warn('Image collection read warning:', e);
           });
         } else {
+          if (unsubSnap) { unsubSnap(); unsubSnap = null; }
           if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
+          hasLoadedCloudState = false;
           window._isSignedIn = false;
           window._currentUid = null;
           currentUid = null;

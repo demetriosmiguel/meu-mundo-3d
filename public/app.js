@@ -1,7 +1,7 @@
-// 3DEMIX — Core Application Engine (v2.14.1)
+// 3DEMIX — Core Application Engine (v2.14.5)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.14.1';
+const APP_VERSION = 'v2.14.5';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
@@ -620,7 +620,21 @@ window._persistAppState = persist;
 
 window._applyCloudState = function (cloudData) {
   if (!cloudData) return;
-  state = normalizeState(cloudData);
+  const prevTasks = Array.isArray(state && state.tasks) ? state.tasks : [];
+  const prevTeam = Array.isArray(state && state.team) ? state.team : [];
+  const prevTime = Array.isArray(state && state.timeEntries) ? state.timeEntries : [];
+  const next = normalizeState(cloudData);
+  // Proteção: nunca apagar tarefas/equipe/ponto locais se o snapshot da nuvem veio de uma versão antiga sem esses campos
+  if ((!Array.isArray(cloudData.tasks) || cloudData.tasks.length === 0) && prevTasks.length > 0) {
+    next.tasks = prevTasks;
+  }
+  if ((!Array.isArray(cloudData.team) || cloudData.team.length === 0) && prevTeam.length > 0) {
+    next.team = prevTeam;
+  }
+  if ((!Array.isArray(cloudData.timeEntries) || cloudData.timeEntries.length === 0) && prevTime.length > 0) {
+    next.timeEntries = prevTime;
+  }
+  state = next;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   renderAll();
 };
