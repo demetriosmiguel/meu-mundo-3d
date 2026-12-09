@@ -221,10 +221,29 @@
       const totalKg = (r.qty * gramsPerRoll) / 1000;
       const priceKg = totalKg > 0 ? Math.round((realTotalItem / totalKg) * 100) / 100 : r.unitPrice;
 
+      const prettyName = isFil
+        ? (() => {
+            const stripped = String(r.name || '')
+              .replace(/\bFILAMENTO\b/gi, '')
+              .replace(/\b(HIGH\s*SPEED|PREMIUM|PRO|PLUS|BASIC|REFIL|REFILL|CARRETEL|ROLO)\b/gi, '')
+              .replace(/\bPESO\b/gi, '')
+              .replace(/\bDI[ÂA]METRO\b/gi, '')
+              .replace(/\b\d+[,.]?\d*\s*(KG|G|MM)\b/gi, '')
+              .replace(/\b(PLA\+?|PETG|ABS|ASA|TPU)\b/gi, '')
+              .replace(/[-–—|/]+/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (!stripped) return r.name;
+            const low = new Set(['de', 'do', 'da', 'dos', 'das', 'e', 'com']);
+            const titled = stripped.toLowerCase().split(' ').map((p, i) => (i > 0 && low.has(p) ? p : p.charAt(0).toUpperCase() + p.slice(1))).join(' ');
+            return `${mat.type} ${titled}`;
+          })()
+        : r.name;
+
       const entry = {
         id: `imp_${idx}_${Date.now()}`,
         selected: isFil,
-        name: r.name,
+        name: prettyName,
         type: mat.type,
         watts: mat.watts,
         color: col.hex,

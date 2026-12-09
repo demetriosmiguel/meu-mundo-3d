@@ -1588,6 +1588,27 @@ function copyProductWhatsAppQuote(prodId) {
   copyTextToClipboard(formatQuoteMessage(p), 'Orçamento da peça copiado pro WhatsApp!');
 }
 
+function formatColorNameForVitrine(raw) {
+  const bruto = String(raw || '').replace(/\s*\([^)]*\)/g, '').trim();
+  if (!bruto) return '';
+  const pareceNfe = /\b(FILAMENTO|PESO|DI[ÂA]METRO|1[,.]75\s*MM|1\s*KG|500\s*G|PREMIUM|HIGH\s*SPEED)\b/i.test(bruto)
+    || (bruto.length > 16 && bruto === bruto.toUpperCase());
+  if (!pareceNfe) return bruto;
+  let limpo = bruto
+    .replace(/\bFILAMENTO\b/gi, '')
+    .replace(/\b(HIGH\s*SPEED|PREMIUM|PRO|PLUS|BASIC|REFIL|REFILL|CARRETEL|ROLO)\b/gi, '')
+    .replace(/\bPESO\b/gi, '')
+    .replace(/\bDI[ÂA]METRO\b/gi, '')
+    .replace(/\b\d+[,.]?\d*\s*(KG|G|MM)\b/gi, '')
+    .replace(/\b(PLA\+?|PETG|ABS|ASA|TPU)\b/gi, '')
+    .replace(/[-–—|/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!limpo) limpo = bruto;
+  const minusculas = new Set(['de', 'do', 'da', 'dos', 'das', 'e', 'com']);
+  return limpo.toLowerCase().split(' ').map((p, i) => (i > 0 && minusculas.has(p) ? p : p.charAt(0).toUpperCase() + p.slice(1))).join(' ');
+}
+
 window._buildVitrinePayload = function (compactForHash) {
   const pixCh = state.config.channels.find((c) => c.id === 'pix') || state.config.channels[0];
   const cardCh = state.config.channels.find((c) => c.id === 'card') || state.config.channels[1] || pixCh;
@@ -1600,7 +1621,7 @@ window._buildVitrinePayload = function (compactForHash) {
     instagram: state.config.instagram || '@3demix',
     colors: state.filaments
       .filter((f) => (f.leftGrams || 0) >= 50)
-      .map((f) => ({ name: String(f.name || '').replace(/\s*\([^)]*\)/g, '').trim(), type: f.type, color: f.color })),
+      .map((f) => ({ name: formatColorNameForVitrine(f.name), type: f.type, color: f.color })),
     products: visibleCatalog.map((p) => {
       const c = computeCosts(p);
       const primary = getFilament(getProductFilaments(p)[0].filId);
