@@ -221,6 +221,9 @@
     const discount = Math.max(0, parseFloat(document.getElementById('qpdfDiscount')?.value) || 0);
 
     if (pixKey && window._savePixKeyConfig) window._savePixKeyConfig(pixKey);
+    if (client && client !== 'Cliente' && window._saveCustomerFromQuote) {
+      window._saveCustomerFromQuote(client, clientPhone);
+    }
 
     const subtotal = quotePdfItems.reduce((s, it) => s + (it.qty * it.unitPrice), 0);
     const total = Math.max(0, subtotal - discount);
@@ -593,6 +596,66 @@
       }
     };
 
+    function getRegisteredCustomers() {
+      const appState = window._getAppState ? window._getAppState() : {};
+      return Array.isArray(appState.customers) ? appState.customers : [];
+    }
+
+    function normSearch(s) {
+      return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    }
+
+    window.filterQuoteCustomers = function () {
+      const all = getRegisteredCustomers();
+      const box = document.getElementById('qpdfCustomerPickerBox');
+      const sel = document.getElementById('qpdfCustomerSelect');
+      const cnt = document.getElementById('qpdfCustomerCount');
+      const qRaw = document.getElementById('qpdfCustomerSearch')?.value || '';
+      if (!sel) return;
+
+      if (box) box.classList.toggle('hidden', all.length === 0);
+      if (all.length === 0) return;
+
+      const qText = normSearch(qRaw);
+      const qDigits = qRaw.replace(/\D/g, '');
+      const filtered = !qText
+        ? all
+        : all.filter((c) => {
+            const nameMatch = normSearch(c.name).includes(qText);
+            const phoneDigits = String(c.phone || '').replace(/\D/g, '');
+            const phoneMatch = qDigits ? phoneDigits.includes(qDigits) : normSearch(c.phone).includes(qText);
+            return nameMatch || phoneMatch;
+          });
+
+      if (cnt) cnt.textContent = `${filtered.length} de ${all.length} cliente(s)`;
+
+      const options = filtered.map((c) => {
+        const label = c.phone ? `${c.name} — ${c.phone}` : c.name;
+        return `<option value="${esc(c.id)}">${esc(label)}</option>`;
+      });
+
+      sel.innerHTML = (filtered.length === 0
+        ? `<option value="">Nenhum cliente encontrado</option>`
+        : `<option value="">Selecionar cliente (${filtered.length})...</option>` + options.join(''));
+
+      // Se a busca filtrou para exatamente 1 cliente, já seleciona e preenche automaticamente!
+      if (qText && filtered.length === 1) {
+        sel.value = filtered[0].id;
+        window.pickQuoteCustomer(filtered[0].id, true);
+      }
+    };
+
+    window.pickQuoteCustomer = function (custId, silent) {
+      if (!custId) return;
+      const found = getRegisteredCustomers().find((c) => c.id === custId);
+      if (!found) return;
+      const nameEl = document.getElementById('qpdfClient');
+      const phoneEl = document.getElementById('qpdfClientPhone');
+      if (nameEl) nameEl.value = found.name || '';
+      if (phoneEl) phoneEl.value = found.phone || '';
+      if (!silent && window.toast) window.toast(`👤 Cliente selecionado: ${found.name}`);
+    };
+
     // ---- Orçamento PDF & Imagem WhatsApp ----
     window.openQuotePdfModal = function (preselectedProdId) {
       const appState = window._getAppState ? window._getAppState() : { catalog: [], config: {} };
@@ -603,6 +666,10 @@
           return `<option value="${esc(p.id)}">${esc(p.name)} — ${brl(info.pixPrice)}</option>`;
         }).join('');
       }
+
+      const searchEl = document.getElementById('qpdfCustomerSearch');
+      if (searchEl) searchEl.value = '';
+      window.filterQuoteCustomers();
 
       const pixKeyInput = document.getElementById('qpdfPixKey');
       if (pixKeyInput) pixKeyInput.value = (appState.config && appState.config.pixKey) || (appState.config && appState.config.whatsapp) || '';

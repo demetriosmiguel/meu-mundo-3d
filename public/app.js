@@ -1,15 +1,24 @@
-// 3DEMIX — Core Application Engine (v2.10.1)
+// 3DEMIX — Core Application Engine (v2.10.2)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.10.1';
+const APP_VERSION = 'v2.10.2';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.10.2',
+    date: '09/12/2026',
+    title: 'Busca e Seleção de Cliente Cadastrado no Orçamento',
+    current: true,
+    changes: [
+      'No Orçamento Profissional (PDF / WhatsApp), agora você pode buscar e selecionar qualquer cliente já cadastrado por nome ou telefone, preenchendo nome e WhatsApp automaticamente.'
+    ]
+  },
+  {
     version: 'v2.10.1',
     date: '09/12/2026',
     title: 'Copiar Foto no Anúncio + Foto & Envio Visual no Orçamento WhatsApp',
-    current: true,
+    current: false,
     changes: [
       'Gerador de Anúncio (Shopee/ML/Instagram) agora exibe a foto do produto com botões 🖼️ Copiar Foto (Ctrl+V direto) e ⬇️ Baixar.',
       'Orçamento Profissional (PDF A4) agora exibe a foto de cada produto na tabela de itens.',
@@ -2931,6 +2940,31 @@ window._savePixKeyConfig = function (pixKey) {
   if (!pixKey || state.config.pixKey === pixKey) return;
   state.config.pixKey = pixKey;
   persist();
+};
+
+window._saveCustomerFromQuote = function (name, phone) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName || cleanName === 'Cliente') return;
+  if (!Array.isArray(state.customers)) state.customers = [];
+  const cleanPhone = String(phone || '').trim();
+  const existing = state.customers.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
+  if (existing) {
+    if (cleanPhone && !existing.phone) {
+      existing.phone = cleanPhone;
+      persist();
+      renderCustomersCrm();
+    }
+  } else {
+    state.customers.unshift({
+      id: 'cli_' + Date.now(),
+      name: cleanName,
+      phone: cleanPhone,
+      ordersCount: 0,
+      lastOrderAt: Date.now()
+    });
+    persist();
+    renderCustomersCrm();
+  }
 };
 
 // =========================================================================
