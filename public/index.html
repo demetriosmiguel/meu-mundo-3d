@@ -460,7 +460,8 @@
               <p class="text-xs text-[var(--muted-foreground)]">Suporte a 1 até 4 cores simultâneas (AMS Lite)</p>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
-              <button onclick="copyCalcWhatsAppQuote()" title="Copiar orçamento pronto para WhatsApp" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition cursor-pointer">💬 Orçamento</button>
+              <button onclick="copyCalcWhatsAppQuote()" title="Copiar orçamento pronto para WhatsApp" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition cursor-pointer">💬 WhatsApp</button>
+              <button onclick="openQuotePdfModal('__CALC__')" title="Gerar Orçamento Profissional em PDF" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 transition cursor-pointer">📄 PDF</button>
               <button onclick="printCalcThermalQuote()" title="Imprimir orçamento na Epson TM-T20 (80mm)" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 transition cursor-pointer">🖨️ 80mm</button>
               <button id="btnSaveCatalog" onclick="saveCalcToCatalog(false)" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition shrink-0 cursor-pointer">+ Salvar</button>
             </div>
@@ -521,6 +522,38 @@
                 <span>10% (giro)</span>
                 <span>35% (ideal)</span>
                 <span>65% (exclusivo)</span>
+              </div>
+            </div>
+
+            <!-- Foto da Peça + Vitrine 3demix.com.br (Destaque / Oferta / Visibilidade) -->
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-[var(--foreground)]">Foto &amp; Vitrine (3demix.com.br)</span>
+                <div class="flex items-center gap-1.5">
+                  <label class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-[var(--primary)] font-bold cursor-pointer hover:opacity-90">
+                    📷 Escolher Foto
+                    <input id="cPhotoInput" type="file" accept="image/*" onchange="handleCalcPhotoUpload(event)" class="hidden" />
+                  </label>
+                  <button type="button" id="btnCalcClearPhoto" onclick="clearCalcPhoto()" class="hidden px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer">✕</button>
+                </div>
+              </div>
+              <div id="cPhotoPreviewWrap" class="hidden flex items-center gap-2.5 p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                <img id="cPhotoPreview" src="" alt="Foto da peça" class="w-12 h-12 rounded-lg object-cover border border-[var(--border)] shrink-0" />
+                <span class="text-[11px] text-[var(--muted-foreground)]">Foto pronta! Será salva no catálogo e na vitrine ao clicar em <strong>+ Salvar</strong>.</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 pt-0.5">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input id="cShowVitrine" type="checkbox" checked class="accent-[var(--primary)]" />
+                  <span class="font-semibold">Mostrar na Vitrine</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input id="cFeatured" type="checkbox" class="accent-[var(--primary)]" />
+                  <span class="font-semibold">⭐ Mais Vendido</span>
+                </label>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]">
+                <label class="text-[11px] text-[var(--muted-foreground)]">Preço "De:" p/ Oferta (opcional, R$)</label>
+                <input id="cComparePrice" type="number" min="0" step="0.50" placeholder="Ex: 49,90" class="w-28 min-w-0 px-2.5 py-1 rounded-lg text-xs text-right bg-[var(--card)] border border-[var(--border)] tabular-nums" />
               </div>
             </div>
           </div>
@@ -668,11 +701,12 @@
             <p class="text-xs text-[var(--muted-foreground)]">Clique na foto para ampliar, copie orçamentos pro WhatsApp ou abra sua Vitrine Pública</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button onclick="openCareCardModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer">🏷️ Cartão de Cuidados</button>
-            <button onclick="syncVitrineNow()" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--primary)]/30 hover:opacity-90 cursor-pointer">🔄 Sincronizar Vitrine</button>
-            <button onclick="shareVitrineLink()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🔗 Copiar 3demix.com.br</button>
-            <a href="https://3demix.com.br" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">👁️ Ver Vitrine</a>
-            <button onclick="cancelEditMode(); switchTab('calculadora')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">+ Novo Produto</button>
+            <button onclick="openQuotePdfModal()" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer whitespace-nowrap">📄 Orçamento PDF</button>
+            <button onclick="openCareCardModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer whitespace-nowrap">🏷️ Cartão de Cuidados</button>
+            <button onclick="syncVitrineNow()" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--primary)]/30 hover:opacity-90 cursor-pointer whitespace-nowrap">🔄 Sincronizar Vitrine</button>
+            <button onclick="shareVitrineLink()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer whitespace-nowrap">🔗 Copiar 3demix.com.br</button>
+            <a href="https://3demix.com.br" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">👁️ Ver Vitrine</a>
+            <button onclick="cancelEditMode(); switchTab('calculadora')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Novo Produto</button>
           </div>
         </div>
 
@@ -735,12 +769,24 @@
       <div class="friendly-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-bold">Fila de Produção &amp; Pedidos</h2>
-          <p class="text-xs text-[var(--muted-foreground)]">Organize pedidos do cliente até o envio — ao concluir, a venda e a baixa de filamento são lançadas automaticamente</p>
+          <p class="text-xs text-[var(--muted-foreground)]">Organize pedidos do cliente até o envio — avise no WhatsApp em 1 clique e lance a venda ao concluir</p>
         </div>
-        <button onclick="openOrderModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shrink-0">+ Novo Pedido</button>
+        <button onclick="openOrderModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer shrink-0 whitespace-nowrap">+ Novo Pedido</button>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="kanbanBoard"></div>
+
+      <!-- Mini CRM: Clientes Cadastrados -->
+      <div class="friendly-card p-4 sm:p-5 space-y-3.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold" id="customersHeaderTitle">Meus Clientes</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Salvos automaticamente ao criar pedidos — clique no WhatsApp para mandar novidades ou recompra</p>
+          </div>
+          <span id="customersCountBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-[var(--secondary)] text-[var(--primary)] self-start sm:self-auto">0 clientes</span>
+        </div>
+        <div id="customersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
     </section>
 
     <!-- =================================================================== -->
@@ -1242,7 +1288,8 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-[var(--muted-foreground)] mb-1">Cliente</label>
-            <input id="oClient" type="text" placeholder="Nome do cliente" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+            <input id="oClient" list="customersDatalist" oninput="autofillCustomerPhone()" type="text" placeholder="Nome do cliente" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+            <datalist id="customersDatalist"></datalist>
           </div>
           <div>
             <label class="block text-[var(--muted-foreground)] mb-1">WhatsApp (opcional)</label>
@@ -1524,6 +1571,117 @@
     </div>
   </div>
 
+  <!-- Ad Copy Generator Modal (Shopee / Mercado Livre / Instagram) -->
+  <div id="adGeneratorModal" onclick="closeAdGeneratorModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="friendly-card max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="p-4 sm:p-5 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 class="text-base font-bold">📝 Gerador de Anúncio Pronto</h3>
+          <p id="adModalProdName" class="text-xs text-[var(--muted-foreground)] truncate"></p>
+        </div>
+        <button onclick="closeAdGeneratorModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Fechar ✕</button>
+      </div>
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" id="adTab-shopee" onclick="switchAdChannel('shopee')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Shopee</button>
+            <button type="button" id="adTab-ml" onclick="switchAdChannel('ml')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">Mercado Livre</button>
+            <button type="button" id="adTab-instagram" onclick="switchAdChannel('instagram')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">Instagram / Reels</button>
+          </div>
+          <span id="adPriceHint" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--primary)]"></span>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-[var(--muted-foreground)]">Título Otimizado</label>
+            <div class="flex items-center gap-2">
+              <span id="adTitleLen" class="text-[11px] text-[var(--muted-foreground)] tabular-nums"></span>
+              <button type="button" onclick="copyAdTitle()" class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-[var(--primary)] font-bold hover:opacity-90 cursor-pointer">📋 Copiar Título</button>
+            </div>
+          </div>
+          <input id="adTitleOut" type="text" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-semibold text-xs" />
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-[var(--muted-foreground)]">Descrição / Legenda Completa</label>
+            <button type="button" onclick="copyAdDesc()" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 cursor-pointer">📋 Copiar Descrição</button>
+          </div>
+          <textarea id="adDescOut" rows="11" class="w-full p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs leading-relaxed font-sans"></textarea>
+        </div>
+      </div>
+      <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex justify-end">
+        <button onclick="closeAdGeneratorModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] cursor-pointer">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Professional A4 PDF Quote Modal -->
+  <div id="quotePdfModal" onclick="closeQuotePdfModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="friendly-card max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="p-4 sm:p-5 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-bold">📄 Orçamento Profissional em PDF — 3DEMIX</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Monte um orçamento com 1 ou vários itens, prazo, validade e chave Pix para enviar ao cliente.</p>
+        </div>
+        <button onclick="closeQuotePdfModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Fechar ✕</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">Nome do Cliente / Empresa</label>
+            <input id="qpdfClient" type="text" placeholder="Ex: João Silva / Empresa X" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+          </div>
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">Prazo de Produção</label>
+            <input id="qpdfLeadTime" type="text" value="2 a 3 dias úteis" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+          </div>
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">Validade da Proposta</label>
+            <input id="qpdfValidity" type="text" value="7 dias" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-[var(--secondary)] space-y-2">
+          <div class="font-bold text-[var(--foreground)]">Adicionar Peças ao Orçamento</div>
+          <div class="flex flex-wrap gap-2">
+            <select id="qpdfCatalogSelect" class="flex-1 min-w-[180px] px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs"></select>
+            <button type="button" onclick="addCatalogItemToQuotePdf()" class="px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer whitespace-nowrap">+ Do Catálogo</button>
+            <button type="button" onclick="addCustomItemToQuotePdf()" class="px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] font-semibold cursor-pointer whitespace-nowrap">+ Item Avulso</button>
+          </div>
+        </div>
+
+        <div id="qpdfItemsList" class="space-y-2"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">Desconto (R$)</label>
+            <input id="qpdfDiscount" type="number" min="0" step="1" value="0" oninput="renderQuotePdfItems()" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">Chave Pix da Loja</label>
+            <input id="qpdfPixKey" type="text" placeholder="Celular, CPF ou E-mail" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+          </div>
+          <div class="p-2.5 rounded-xl bg-[var(--secondary)] flex items-center justify-between">
+            <span class="font-semibold text-[var(--muted-foreground)]">Total:</span>
+            <strong id="qpdfTotalVal" class="text-base font-extrabold text-[var(--primary)] tabular-nums">R$ 0,00</strong>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">Observações (opcional)</label>
+          <input id="qpdfNotes" type="text" placeholder="Ex: Cores a definir após aprovação. 50% de entrada no Pix." class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+        </div>
+      </div>
+
+      <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex items-center justify-end gap-2">
+        <button onclick="closeQuotePdfModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] cursor-pointer">Cancelar</button>
+        <button onclick="generateQuotePdf()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">🖨️ Gerar / Salvar PDF</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Firebase Login Gate -->
   <div id="authGate" class="hidden fixed inset-0 z-50 bg-[var(--background)]/95 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="friendly-card max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
@@ -1550,6 +1708,7 @@
 
   <script src="/badge-maker.js"></script>
   <script src="/invoice-importer.js"></script>
+  <script src="/sales-tools.js"></script>
   <script src="/app.js"></script>
 
   <script type="module">

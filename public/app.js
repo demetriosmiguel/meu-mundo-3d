@@ -1,15 +1,28 @@
-// 3DEMIX — Core Application Engine (v2.9.2)
+// 3DEMIX — Core Application Engine (v2.10.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.9.2';
+const APP_VERSION = 'v2.10.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.10.0',
+    date: '09/12/2026',
+    title: 'Mega Pacote de Vendas 3DEMIX (5 Novidades)',
+    current: true,
+    changes: [
+      '📸 Foto já na Calculadora + botão Mostrar/Ocultar na Vitrine (3demix.com.br) em 1 clique no Catálogo.',
+      '🏷️ Selo ★ Mais Vendido e Preço Promocional "De / Por" direto na Calculadora e exibidos automaticamente na vitrine 3demix.com.br.',
+      '📝 Gerador de Anúncio Pronto (Shopee, Mercado Livre e Instagram/Reels) com título SEO e descrição completa em 1 clique no Catálogo.',
+      '👥 Mini CRM de Clientes na aba Produção + botão de Aviso Rápido no WhatsApp personalizado conforme a etapa do pedido.',
+      '📄 Orçamento Profissional em PDF (A4 3DEMIX) com múltiplos itens, desconto, prazo, validade e chave Pix.'
+    ]
+  },
+  {
     version: 'v2.9.2',
     date: '09/12/2026',
     title: 'Liberada Exclusão do Último Filamento do Estoque',
-    current: true,
+    current: false,
     changes: [
       'Agora é possível excluir todos os filamentos padrão (inclusive o último rolo restante) para zerar e importar seu estoque real pela Nota Fiscal / Cupom.'
     ]
@@ -485,6 +498,7 @@ function normalizeState(raw) {
     catalog: Array.isArray(raw && raw.catalog) ? raw.catalog : base.catalog,
     sales: Array.isArray(raw && raw.sales) ? raw.sales : [],
     orders: Array.isArray(raw && raw.orders) ? raw.orders : [],
+    customers: Array.isArray(raw && raw.customers) ? raw.customers : [],
     expenses: Array.isArray(raw && raw.expenses) ? raw.expenses : [],
     consumptionLog: Array.isArray(raw && raw.consumptionLog) ? raw.consumptionLog : [],
     maintenance: raw && raw.maintenance ? raw.maintenance : {}
@@ -1003,6 +1017,9 @@ function getCalcItem() {
     weight: Number(r.weight) || 0
   }));
   const totalWeight = validRows.reduce((s, r) => s + r.weight, 0);
+  const showVitEl = document.getElementById('cShowVitrine');
+  const featEl = document.getElementById('cFeatured');
+  const compEl = document.getElementById('cComparePrice');
   return {
     name: document.getElementById('cName').value.trim() || 'Peça sem nome',
     filId: validRows[0].filId,
@@ -1013,7 +1030,10 @@ function getCalcItem() {
     labor: parseFloat(document.getElementById('cLabor').value) || 0,
     extras: parseFloat(document.getElementById('cExtras').value) || 0,
     pack: parseFloat(document.getElementById('cPack').value) || 0,
-    margin: parseFloat(document.getElementById('cMargin').value) || 35
+    margin: parseFloat(document.getElementById('cMargin').value) || 35,
+    hiddenFromVitrine: showVitEl ? !showVitEl.checked : false,
+    featured: featEl ? Boolean(featEl.checked) : false,
+    comparePrice: compEl ? (parseFloat(compEl.value) || 0) : 0
   };
 }
 
@@ -1231,8 +1251,63 @@ function updateEditModeUI() {
   saveBtn.textContent = '+ Salvar';
 }
 
+let pendingCalcPhotoDataUrl = null;
+
+function updateCalcPhotoPreviewUI(src) {
+  const wrap = document.getElementById('cPhotoPreviewWrap');
+  const img = document.getElementById('cPhotoPreview');
+  const btn = document.getElementById('btnCalcClearPhoto');
+  if (!wrap || !img) return;
+  if (src) {
+    img.src = src;
+    wrap.classList.remove('hidden');
+    if (btn) btn.classList.remove('hidden');
+  } else {
+    img.src = '';
+    wrap.classList.add('hidden');
+    if (btn) btn.classList.add('hidden');
+  }
+}
+
+function handleCalcPhotoUpload(ev) {
+  const file = ev.target && ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxDim = 360;
+      let w = img.width, h = img.height;
+      if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+      else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      pendingCalcPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+      updateCalcPhotoPreviewUI(pendingCalcPhotoDataUrl);
+      toast('Foto selecionada! Clique em + Salvar para gravar no catálogo.');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearCalcPhoto() {
+  pendingCalcPhotoDataUrl = null;
+  const inp = document.getElementById('cPhotoInput');
+  if (inp) inp.value = '';
+  updateCalcPhotoPreviewUI('');
+}
+
 function cancelEditMode() {
   editingProductId = null;
+  clearCalcPhoto();
+  const showVitEl = document.getElementById('cShowVitrine');
+  const featEl = document.getElementById('cFeatured');
+  const compEl = document.getElementById('cComparePrice');
+  if (showVitEl) showVitEl.checked = true;
+  if (featEl) featEl.checked = false;
+  if (compEl) compEl.value = '';
   updateEditModeUI();
 }
 
@@ -1249,6 +1324,17 @@ function loadToCalc(prodId) {
   document.getElementById('cExtras').value = p.extras;
   document.getElementById('cPack').value = p.pack;
   document.getElementById('cMargin').value = p.margin;
+
+  const showVitEl = document.getElementById('cShowVitrine');
+  const featEl = document.getElementById('cFeatured');
+  const compEl = document.getElementById('cComparePrice');
+  if (showVitEl) showVitEl.checked = !p.hiddenFromVitrine;
+  if (featEl) featEl.checked = Boolean(p.featured);
+  if (compEl) compEl.value = p.comparePrice > 0 ? String(p.comparePrice) : '';
+
+  pendingCalcPhotoDataUrl = null;
+  updateCalcPhotoPreviewUI(getProductImage(p));
+
   updateEditModeUI();
   switchTab('calculadora');
   toast(`Editando "${p.name}". Ao salvar, o item será atualizado.`);
@@ -1256,24 +1342,32 @@ function loadToCalc(prodId) {
 
 function saveCalcToCatalog(forceNew) {
   const item = getCalcItem();
+  let targetId = null;
+
   if (editingProductId && !forceNew) {
     const idx = state.catalog.findIndex((p) => p.id === editingProductId);
     if (idx !== -1) {
-      state.catalog[idx] = { ...state.catalog[idx], ...item, id: editingProductId };
-      editingProductId = null;
-      updateEditModeUI();
-      persist();
-      renderAll();
-      toast(`"${item.name}" atualizado no catálogo!`);
-      return;
+      targetId = editingProductId;
+      state.catalog[idx] = { ...state.catalog[idx], ...item, id: targetId };
     }
   }
-  state.catalog.unshift({ id: 'p_' + Date.now(), ...item });
-  editingProductId = null;
-  updateEditModeUI();
+
+  const isUpdate = Boolean(targetId);
+  if (!targetId) {
+    targetId = 'p_' + Date.now();
+    state.catalog.unshift({ id: targetId, ...item });
+  }
+
+  if (pendingCalcPhotoDataUrl) {
+    customImages[targetId] = pendingCalcPhotoDataUrl;
+    saveCustomImages();
+    if (window._saveProductImageToCloud) window._saveProductImageToCloud(targetId, pendingCalcPhotoDataUrl);
+  }
+
+  cancelEditMode();
   persist();
   renderAll();
-  toast(`"${item.name}" adicionado ao catálogo!`);
+  toast(isUpdate ? `"${item.name}" atualizado no catálogo!` : `"${item.name}" adicionado ao catálogo!`);
 }
 
 // =========================================================================
@@ -1406,13 +1500,17 @@ function copyProductWhatsAppQuote(prodId) {
 window._buildVitrinePayload = function (compactForHash) {
   const pixCh = state.config.channels.find((c) => c.id === 'pix') || state.config.channels[0];
   const cardCh = state.config.channels.find((c) => c.id === 'card') || state.config.channels[1] || pixCh;
+  const visibleCatalog = state.catalog
+    .filter((p) => !p.hiddenFromVitrine)
+    .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+
   return {
     whatsapp: state.config.whatsapp || '',
     instagram: state.config.instagram || '@3demix',
     colors: state.filaments
       .filter((f) => (f.leftGrams || 0) >= 50)
       .map((f) => ({ name: f.name, type: f.type, color: f.color })),
-    products: state.catalog.map((p) => {
+    products: visibleCatalog.map((p) => {
       const c = computeCosts(p);
       const primary = getFilament(getProductFilaments(p)[0].filId);
       const entry = {
@@ -1423,6 +1521,8 @@ window._buildVitrinePayload = function (compactForHash) {
         pixPrice: Math.round(computeChannelPrice(c.total, pixCh, p.margin).price * 100) / 100,
         cardPrice: Math.round(computeChannelPrice(c.total, cardCh, p.margin).price * 100) / 100
       };
+      if (p.featured) entry.featured = true;
+      if (Number(p.comparePrice) > 0) entry.comparePrice = Math.round(Number(p.comparePrice) * 100) / 100;
       if (!compactForHash && customImages[p.id]) {
         entry.image = customImages[p.id];
       }
@@ -1597,13 +1697,22 @@ function renderCatalogAndSales() {
       const imgSrc = getProductImage(p);
       const colorDots = fils.map((f) => `<span class="w-2.5 h-2.5 rounded-full border border-white/60" style="background:${getFilament(f.filId).color}"></span>`).join('');
       const amsTag = fils.length > 1 ? ` • ${fils.length} cores AMS` : '';
+      const isHidden = Boolean(p.hiddenFromVitrine);
+      const isFeatured = Boolean(p.featured);
+      const hasPromo = Number(p.comparePrice) > pPix.price;
+      const topBadges = [
+        isHidden ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/75 text-amber-300">🙈 Oculto</span>` : '',
+        isFeatured ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0A3FD6] text-white">★ Mais vendido</span>` : '',
+        hasPromo ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#050B3A] text-[#00E5FF]">Oferta</span>` : ''
+      ].filter(Boolean).join('');
       return `
-        <div class="rounded-2xl border border-[var(--border)] bg-[var(--background)] overflow-hidden flex flex-col transition-shadow hover:shadow-md">
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--background)] overflow-hidden flex flex-col transition-shadow hover:shadow-md ${isHidden ? 'opacity-80' : ''}">
           <div class="relative aspect-square bg-[var(--secondary)] overflow-hidden group">
             ${imgSrc
               ? `<img src="${imgSrc}" alt="${escapeHtml(p.name)}" onclick="openPhotoModal('${p.id}')" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-105" />`
               : `<div class="w-full h-full flex flex-col items-center justify-center text-xs text-[var(--muted-foreground)] gap-1"><span>Sem foto</span></div>`
             }
+            ${topBadges ? `<div class="absolute top-2.5 left-2.5 flex flex-wrap gap-1 max-w-[62%]">${topBadges}</div>` : ''}
             <label class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-black/65 text-white hover:bg-black/80 cursor-pointer">
               Trocar foto
               <input type="file" accept="image/*" onchange="uploadProductPhoto('${p.id}', event)" class="hidden" />
@@ -1626,6 +1735,7 @@ function renderCatalogAndSales() {
             <div class="grid grid-cols-2 gap-1.5 text-center tabular-nums">
               <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
                 <div class="text-[11px] text-[var(--muted-foreground)]">Pix</div>
+                ${hasPromo ? `<div class="text-[10px] line-through text-[var(--muted-foreground)]">${brl(p.comparePrice)}</div>` : ''}
                 <div class="text-xs font-extrabold text-[var(--success)]">${brl(pPix.price)}</div>
               </div>
               <div class="p-2 rounded-xl bg-[var(--card)] border border-[var(--border)]">
@@ -1642,11 +1752,18 @@ function renderCatalogAndSales() {
               </div>
             </div>
 
-            <div class="flex items-center gap-1.5 pt-1">
-              <button onclick="openSaleModal('${p.id}')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Vender</button>
-              <button onclick="copyProductWhatsAppQuote('${p.id}')" title="Copiar orçamento WhatsApp" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
-              <button onclick="loadToCalc('${p.id}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] hover:opacity-90 cursor-pointer">Editar</button>
-              <button onclick="deleteProduct('${p.id}')" class="px-2 py-2 rounded-xl text-xs text-[var(--error)] hover:bg-[var(--secondary)] cursor-pointer" title="Excluir">✕</button>
+            <div class="space-y-1.5 pt-1">
+              <div class="flex items-center gap-1.5">
+                <button onclick="openSaleModal('${p.id}')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Vender</button>
+                <button onclick="copyProductWhatsAppQuote('${p.id}')" title="Copiar orçamento WhatsApp" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
+                <button onclick="loadToCalc('${p.id}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] hover:opacity-90 cursor-pointer">Editar</button>
+                <button onclick="deleteProduct('${p.id}')" class="px-2 py-2 rounded-xl text-xs text-[var(--error)] hover:bg-[var(--secondary)] cursor-pointer" title="Excluir">✕</button>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button onclick="toggleProductVitrine('${p.id}')" title="${isHidden ? 'Mostrar na vitrine 3demix.com.br' : 'Ocultar da vitrine 3demix.com.br'}" class="py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer truncate">${isHidden ? '🙈 Oculto' : '👁️ Vitrine'}</button>
+                <button onclick="openAdGeneratorModal('${p.id}')" title="Gerar anúncio pronto para Shopee, ML e Instagram" class="py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer truncate">📝 Anúncio</button>
+                <button onclick="openQuotePdfModal('${p.id}')" title="Gerar Orçamento Profissional em PDF" class="py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer truncate">📄 PDF</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1880,12 +1997,57 @@ const ORDER_STAGES = [
   { id: 'enviado', label: 'Enviado', color: 'var(--success)', next: null, nextLabel: '' }
 ];
 
+function toggleProductVitrine(prodId) {
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p) return;
+  p.hiddenFromVitrine = !p.hiddenFromVitrine;
+  persist();
+  renderAll();
+  toast(p.hiddenFromVitrine
+    ? `"${p.name}" ocultado da vitrine 3demix.com.br.`
+    : `"${p.name}" agora aparece na vitrine 3demix.com.br!`);
+}
+
+function upsertCustomer(name, phone) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName || cleanName === 'Cliente sem nome') return;
+  if (!Array.isArray(state.customers)) state.customers = [];
+  const cleanPhone = String(phone || '').trim();
+  const existing = state.customers.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
+  if (existing) {
+    if (cleanPhone) existing.phone = cleanPhone;
+    existing.ordersCount = (existing.ordersCount || 0) + 1;
+    existing.lastOrderAt = Date.now();
+  } else {
+    state.customers.unshift({
+      id: 'cli_' + Date.now(),
+      name: cleanName,
+      phone: cleanPhone,
+      ordersCount: 1,
+      lastOrderAt: Date.now()
+    });
+  }
+}
+
+function autofillCustomerPhone() {
+  const name = (document.getElementById('oClient')?.value || '').trim().toLowerCase();
+  if (!name || !Array.isArray(state.customers)) return;
+  const found = state.customers.find((c) => c.name.toLowerCase() === name);
+  if (found && found.phone) {
+    document.getElementById('oWhatsapp').value = found.phone;
+  }
+}
+
 function openOrderModal() {
   const prodSel = document.getElementById('oProduct');
   prodSel.innerHTML = state.catalog.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
   const chSel = document.getElementById('oChannel');
   chSel.innerHTML = state.config.channels.map((ch) => `<option value="${ch.id}">${escapeHtml(ch.name)}</option>`).join('');
   chSel.value = 'pix';
+  const dl = document.getElementById('customersDatalist');
+  if (dl) {
+    dl.innerHTML = (state.customers || []).map((c) => `<option value="${escapeHtml(c.name)}"></option>`).join('');
+  }
   document.getElementById('oClient').value = '';
   document.getElementById('oWhatsapp').value = '';
   document.getElementById('oQty').value = 1;
@@ -1935,10 +2097,73 @@ function confirmAddOrder() {
     saleRecorded: false,
     createdAt: Date.now()
   });
+  upsertCustomer(client, whatsapp);
   persist();
   closeOrderModal();
   renderAll();
   toast('Pedido adicionado à fila de produção!');
+}
+
+function notifyOrderWhatsApp(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return;
+  const firstName = String(o.client || 'Cliente').split(' ')[0];
+  let msg = '';
+  if (o.status === 'imprimindo') {
+    msg = `Olá ${firstName}! 🖨️ Passando para avisar que sua peça *${o.prodName}* acabou de entrar na impressora 3D aqui na *3DEMIX*!`;
+  } else if (o.status === 'embalando') {
+    msg = `Olá ${firstName}! 📦 Sua peça *${o.prodName}* ficou pronta e já está sendo embalada com carinho na *3DEMIX*! Em breve combinamos a retirada/envio.`;
+  } else if (o.status === 'enviado') {
+    msg = `Olá ${firstName}! ✅ Seu pedido (*${o.prodName}*) foi enviado/entregue! Muito obrigado por escolher a *3DEMIX*. Qualquer peça personalizada que precisar, é só chamar! 🚀`;
+  } else {
+    msg = `Olá ${firstName}! ✨ Recebemos seu pedido (*${o.qty}x ${o.prodName}*) na *3DEMIX* e ele já está na fila de produção!`;
+  }
+  const waDigits = String(o.whatsapp || '').replace(/\D/g, '');
+  if (waDigits) {
+    const full = waDigits.startsWith('55') ? waDigits : '55' + waDigits;
+    window.open(`https://wa.me/${full}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  } else {
+    copyTextToClipboard(msg, 'Mensagem de status copiada! Cole no WhatsApp do cliente.');
+  }
+}
+
+function deleteCustomer(custId) {
+  if (!confirm('Remover este cliente da lista?')) return;
+  state.customers = (state.customers || []).filter((c) => c.id !== custId);
+  persist();
+  renderProductionBoard();
+  toast('Cliente removido.');
+}
+
+function renderCustomersCrm() {
+  const grid = document.getElementById('customersGrid');
+  const badge = document.getElementById('customersCountBadge');
+  if (!grid) return;
+  const list = Array.isArray(state.customers) ? state.customers : [];
+  if (badge) badge.textContent = `${list.length} ${list.length === 1 ? 'cliente' : 'clientes'}`;
+
+  if (list.length === 0) {
+    grid.innerHTML = `<div class="col-span-full py-5 text-center text-xs text-[var(--muted-foreground)]">Nenhum cliente cadastrado ainda. Ao criar um pedido acima com nome e WhatsApp, o cliente aparece automaticamente aqui.</div>`;
+    return;
+  }
+
+  grid.innerHTML = list.map((c) => {
+    const waDigits = String(c.phone || '').replace(/\D/g, '');
+    const waMsg = encodeURIComponent(`Olá ${c.name.split(' ')[0]}! Tudo bem? Aqui é da 3DEMIX — temos novidades no catálogo em 3demix.com.br 🚀`);
+    const waHref = waDigits ? `https://wa.me/${waDigits.startsWith('55') ? waDigits : '55' + waDigits}?text=${waMsg}` : '';
+    return `
+      <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2 text-xs min-w-0">
+        <div class="min-w-0">
+          <div class="font-bold truncate">${escapeHtml(c.name)}</div>
+          <div class="text-[11px] text-[var(--muted-foreground)] truncate">${c.phone ? escapeHtml(c.phone) : 'Sem WhatsApp'} • ${c.ordersCount || 1} ${(c.ordersCount || 1) === 1 ? 'pedido' : 'pedidos'}</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90">💬 WhatsApp</a>` : ''}
+          <button onclick="deleteCustomer('${c.id}')" title="Remover cliente" class="px-1.5 py-1 text-[var(--error)] hover:opacity-80 cursor-pointer">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 function advanceOrderStatus(orderId) {
@@ -1990,8 +2215,6 @@ function renderProductionBoard() {
           ${items.length === 0
             ? `<p class="text-xs text-[var(--muted-foreground)] text-center py-6">Nenhum pedido aqui</p>`
             : items.map((o) => {
-                const waDigits = String(o.whatsapp || '').replace(/\D/g, '');
-                const waLink = waDigits ? `https://wa.me/${waDigits.startsWith('55') ? waDigits : '55' + waDigits}` : '';
                 return `
                   <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
                     <div class="flex items-start justify-between gap-2">
@@ -2010,7 +2233,7 @@ function renderProductionBoard() {
                     <div class="flex items-center gap-1.5 pt-1">
                       ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">✓ Venda lançada</span>`}
                       <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
-                      ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white">💬</a>` : ''}
+                      <button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status no WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
                     </div>
                   </div>
                 `;
@@ -2020,6 +2243,8 @@ function renderProductionBoard() {
       </div>
     `;
   }).join('');
+
+  renderCustomersCrm();
 }
 
 // =========================================================================
@@ -2657,6 +2882,43 @@ window._applyInvoiceImport = function ({ items, supplier, rawDate, totalAmount, 
   toast(`✅ Estoque atualizado: +${addedGramsTotal.toLocaleString('pt-BR')} g (${parts.join(' e ')})!`);
 };
 
+window._getProductAdInfo = function (prodId) {
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p) return null;
+  const c = computeCosts(p);
+  const primary = getFilament(getProductFilaments(p)[0].filId);
+  const getCh = (id, fallbackIdx) => state.config.channels.find((ch) => ch.id === id) || state.config.channels[fallbackIdx] || state.config.channels[0];
+  return {
+    id: p.id,
+    name: p.name,
+    type: primary.type,
+    weight: c.totalWeight,
+    pixPrice: Math.round(computeChannelPrice(c.total, getCh('pix', 0), p.margin).price * 100) / 100,
+    cardPrice: Math.round(computeChannelPrice(c.total, getCh('card', 1), p.margin).price * 100) / 100,
+    shopeePrice: Math.round(computeChannelPrice(c.total, getCh('shopee', 2), p.margin).price * 100) / 100,
+    mlClassicPrice: Math.round(computeChannelPrice(c.total, getCh('ml_classic', 3), p.margin).price * 100) / 100,
+    mlPremiumPrice: Math.round(computeChannelPrice(c.total, getCh('ml_premium', 4), p.margin).price * 100) / 100,
+    availableColors: state.filaments.filter((f) => (f.leftGrams || 0) >= 50).map((f) => f.name.replace(/\s*\([^)]*\)/g, '')),
+    instagram: state.config.instagram || '@3demix',
+    whatsapp: state.config.whatsapp || ''
+  };
+};
+
+window._getCalcQuotePdfItem = function () {
+  const item = getCalcItem();
+  const c = computeCosts(item);
+  const pixCh = state.config.channels.find((ch) => ch.id === 'pix') || state.config.channels[0];
+  const psych = document.getElementById('cPsychPrice') && document.getElementById('cPsychPrice').checked;
+  const price = Math.round(computeChannelPrice(c.total, pixCh, item.margin, { psychPrice: psych }).price * 100) / 100;
+  return { name: item.name, qty: 1, unitPrice: price };
+};
+
+window._savePixKeyConfig = function (pixKey) {
+  if (!pixKey || state.config.pixKey === pixKey) return;
+  state.config.pixKey = pixKey;
+  persist();
+};
+
 // =========================================================================
 // KEYBOARD SHORTCUTS & BOOTSTRAP
 // =========================================================================
@@ -2665,6 +2927,8 @@ document.addEventListener('keydown', (ev) => {
     closeVersionModal();
     closeBambuModal();
     if (window.closeInvoiceImportModal) window.closeInvoiceImportModal();
+    if (window.closeAdGeneratorModal) window.closeAdGeneratorModal();
+    if (window.closeQuotePdfModal) window.closeQuotePdfModal();
     closeSaleModal();
     closeFilModal();
     closeConsumeModal();

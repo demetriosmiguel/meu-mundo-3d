@@ -99,8 +99,20 @@ function fotoDaPeca(produto) {
 }
 
 function seloDaPeca(produto) {
-  const desconto = seloDeDesconto(produto.pixPrice, produto.cardPrice);
-  return desconto > 0 ? criar('span', 'selo', `${desconto}% OFF no Pix`) : '';
+  const de = Number(produto.comparePrice) || 0;
+  const ofertaPct = de > produto.pixPrice && produto.pixPrice > 0 ? Math.round(((de - produto.pixPrice) / de) * 100) : 0;
+  const descontoPix = seloDeDesconto(produto.pixPrice, produto.cardPrice);
+
+  if (produto.featured && ofertaPct >= 5) {
+    return criar('span', 'selo selo--destaque', `★ Mais vendido • -${ofertaPct}%`);
+  }
+  if (produto.featured) {
+    return criar('span', 'selo selo--destaque', '★ Mais vendido');
+  }
+  if (ofertaPct >= 5) {
+    return criar('span', 'selo selo--oferta', `Oferta -${ofertaPct}%`);
+  }
+  return descontoPix > 0 ? criar('span', 'selo', `${descontoPix}% OFF no Pix`) : '';
 }
 
 // `opcoes` são as cores oferecidas; `prefixoDeFoco` identifica cada bolinha para devolver o foco
@@ -133,6 +145,10 @@ function seletorDeCor(produto, opcoes, prefixoDeFoco) {
 function precosDaPeca(produto) {
   const precos = criar('div', 'peca__precos numeros');
   const pix = criar('div', 'preco--pix');
+  const de = Number(produto.comparePrice) || 0;
+  if (de > produto.pixPrice && produto.pixPrice > 0) {
+    pix.append(criar('span', 'preco__de', `De ${formatarBrl(de)}`));
+  }
   pix.append(criar('span', 'preco__rotulo', 'No Pix'), criar('span', 'preco__valor', formatarBrl(produto.pixPrice)));
   const cartao = criar('div', 'preco--cartao');
   cartao.append(criar('span', 'preco__rotulo', 'No cartão'), criar('span', 'preco__valor', formatarBrl(produto.cardPrice)));

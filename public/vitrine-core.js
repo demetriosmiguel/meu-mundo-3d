@@ -153,15 +153,21 @@ export function normalizarPayload(bruto) {
     whatsapp: texto(entrada.whatsapp),
     instagram: texto(entrada.instagram),
     colors: lista(entrada.colors).map((cor) => ({ name: texto(cor.name), type: texto(cor.type), color: texto(cor.color) })),
-    products: lista(entrada.products).map((produto) => ({
-      id: texto(produto.id),
-      name: texto(produto.name),
-      type: texto(produto.type),
-      color: texto(produto.color),
-      pixPrice: numero(produto.pixPrice),
-      cardPrice: numero(produto.cardPrice),
-      image: texto(produto.image),
-    })),
+    products: lista(entrada.products).map((produto) => {
+      const item = {
+        id: texto(produto.id),
+        name: texto(produto.name),
+        type: texto(produto.type),
+        color: texto(produto.color),
+        pixPrice: numero(produto.pixPrice),
+        cardPrice: numero(produto.cardPrice),
+        image: texto(produto.image),
+      };
+      if (produto.featured) item.featured = true;
+      const de = numero(produto.comparePrice);
+      if (de > 0) item.comparePrice = de;
+      return item;
+    }),
   };
 }
 
