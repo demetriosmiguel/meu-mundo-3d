@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.8.0)
+// 3DEMIX — Core Application Engine (v2.9.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.8.0';
+const APP_VERSION = 'v2.9.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.9.0',
+    date: '09/12/2026',
+    title: 'Importador de Nota Fiscal & Cupom de Filamentos (XML + PDF + Foto OCR)',
+    current: true,
+    changes: [
+      'Novo botão 📄 Importar Nota / Cupom na aba Estoque & Config aceitando XML (NF-e/NFC-e), PDF (DANFE) e Foto/Print de cupom (OCR local grátis em Português) tudo no mesmo lugar.',
+      'Detecta automaticamente material (PLA, PETG, ABS, TPU, ASA), peso (1kg, 500g, etc.), cor aproximada e preço real por kg (com frete e desconto rateados no XML).',
+      'Tela de conferência inteligente: sugere somar ao rolo já existente no estoque ou criar um novo rolo, e permite lançar o total direto nas Despesas do Fluxo de Caixa.'
+    ]
+  },
+  {
     version: 'v2.8.0',
     date: '08/12/2026',
     title: 'Novo Menu Crachá 3DEMIX (3 Modelos + Enquadramento de Rosto)',
-    current: true,
+    current: false,
     changes: [
       'Nova aba Crachá 3DEMIX no menu lateral para criar crachás profissionais Frente e Verso prontos para impressão/PDF em tamanho real (PVC 54×86mm ou Evento 70×100mm).',
       'Escolha entre os 3 modelos oficiais: Azul Noite Tech, Clean Corporativo e Faixa Lateral Estúdio.',
@@ -2533,6 +2544,58 @@ function initBambuMonitor() {
   bambuPollTimer = setInterval(pollLocalBambuBridge, 4500);
 }
 
+window._applyInvoiceImport = function ({ items, supplier, rawDate, totalAmount, logExpense }) {
+  let addedGramsTotal = 0;
+  let updatedCount = 0;
+  let createdCount = 0;
+
+  (items || []).forEach((it, idx) => {
+    const grams = Math.max(100, (Number(it.qty) || 1) * (Number(it.gramsPerRoll) || 1000));
+    const priceKg = Number(it.priceKg) || 74.90;
+    addedGramsTotal += grams;
+
+    const existing = it.targetFilId ? state.filaments.find((f) => f.id === it.targetFilId) : null;
+    if (existing) {
+      existing.leftGrams = (Number(existing.leftGrams) || 0) + grams;
+      existing.totalGrams = Math.max(Number(existing.totalGrams) || 0, existing.leftGrams);
+      if (priceKg > 0) existing.priceKg = priceKg;
+      updatedCount++;
+    } else {
+      state.filaments.push({
+        id: 'fil_' + Date.now() + '_' + idx,
+        name: String(it.name || 'Filamento Novo').trim(),
+        type: it.type || 'PLA',
+        watts: Number(it.watts) || ((it.type === 'PETG' || it.type === 'ABS' || it.type === 'ASA') ? 130 : 100),
+        priceKg,
+        totalGrams: grams,
+        leftGrams: grams,
+        color: it.color || '#1D4ED8'
+      });
+      createdCount++;
+    }
+  });
+
+  if (logExpense && totalAmount > 0) {
+    const dateBr = rawDate ? rawDate.split('-').reverse().join('/') : new Date().toLocaleDateString('pt-BR');
+    const summaryNames = (items || []).map((i) => `${i.qty}x ${i.name}`).join(', ').slice(0, 90);
+    state.expenses.unshift({
+      id: 'exp_' + Date.now(),
+      ts: rawDate ? new Date(rawDate + 'T12:00:00').getTime() : Date.now(),
+      date: dateBr,
+      category: 'Filamentos',
+      desc: `NF/Cupom ${supplier}: ${summaryNames}`,
+      amount: Math.round(totalAmount * 100) / 100
+    });
+  }
+
+  persist();
+  renderAll();
+  const parts = [];
+  if (updatedCount > 0) parts.push(`${updatedCount} rolo(s) reposto(s)`);
+  if (createdCount > 0) parts.push(`${createdCount} novo(s)`);
+  toast(`✅ Estoque atualizado: +${addedGramsTotal.toLocaleString('pt-BR')} g (${parts.join(' e ')})!`);
+};
+
 // =========================================================================
 // KEYBOARD SHORTCUTS & BOOTSTRAP
 // =========================================================================
@@ -2540,6 +2603,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
     closeVersionModal();
     closeBambuModal();
+    if (window.closeInvoiceImportModal) window.closeInvoiceImportModal();
     closeSaleModal();
     closeFilModal();
     closeConsumeModal();

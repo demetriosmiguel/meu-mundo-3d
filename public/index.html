@@ -752,9 +752,12 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-bold" id="filamentsHeaderTitle">Estoque de Filamentos</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Ajuste o preço/kg, clique em <strong>+1 kg</strong> ao repor ou em <strong>- Perda/Uso</strong> para falhas e protótipos</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Ajuste o preço/kg, clique em <strong>+1 kg</strong> ao repor, <strong>- Perda/Uso</strong> para falhas ou importe direto da sua Nota Fiscal / Cupom</p>
           </div>
-          <button onclick="openAddFilamentModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition self-start sm:self-auto cursor-pointer">+ Adicionar Rolo</button>
+          <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button onclick="openInvoiceImportModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">📄 Importar Nota / Cupom</button>
+            <button onclick="openAddFilamentModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">+ Adicionar Rolo</button>
+          </div>
         </div>
         <div id="filamentsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
         <div id="consumptionLogBox" class="hidden pt-3 border-t border-[var(--border)] space-y-1.5">
@@ -1408,6 +1411,75 @@
     </div>
   </div>
 
+  <!-- Invoice / Receipt Importer Modal (XML + PDF + Foto OCR) -->
+  <div id="invoiceImportModal" onclick="closeInvoiceImportModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="friendly-card max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="p-4 sm:p-5 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-base font-bold">Importar Nota Fiscal / Cupom de Filamentos</h3>
+            <span id="invSourceBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)]">XML • PDF • Foto</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">Envie o <strong>.xml</strong> (NF-e/NFC-e), <strong>.pdf</strong> (DANFE) ou uma <strong>foto/print</strong> do pedido para preencher e atualizar o estoque automaticamente.</p>
+        </div>
+        <button onclick="closeInvoiceImportModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Fechar ✕</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
+        <!-- Upload Único -->
+        <label class="block p-5 rounded-2xl border-2 border-dashed border-[var(--primary)]/50 bg-[var(--secondary)]/60 hover:bg-[var(--secondary)] text-center cursor-pointer transition space-y-1.5">
+          <div class="text-2xl">📄 🧾 📸</div>
+          <div class="text-xs font-extrabold text-[var(--foreground)]">Clique aqui para escolher a Nota Fiscal ou Cupom</div>
+          <div class="text-[11px] text-[var(--muted-foreground)]">Aceita <strong>XML (NF-e)</strong> • <strong>PDF (DANFE)</strong> • <strong>Foto / Print (.jpg, .png)</strong> com OCR local grátis</div>
+          <input id="invFileInput" type="file" accept=".xml,.pdf,image/*" onchange="handleInvoiceFileUpload(event)" class="hidden" />
+        </label>
+
+        <!-- Barra de Status / Progresso OCR -->
+        <div id="invStatusBox" class="hidden"></div>
+
+        <!-- Área de Conferência -->
+        <div id="invReviewArea" class="hidden space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label class="block text-[var(--muted-foreground)] mb-1">Fornecedor / Loja</label>
+              <input id="invSupplier" type="text" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-semibold" />
+            </div>
+            <div>
+              <label class="block text-[var(--muted-foreground)] mb-1">Data da Compra</label>
+              <input id="invDate" type="date" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+            </div>
+            <div>
+              <label class="block text-[var(--muted-foreground)] mb-1">Total da Nota (R$)</label>
+              <input id="invTotalAmount" type="number" step="0.01" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-extrabold tabular-nums" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-[var(--muted-foreground)]">Filamentos encontrados (confira antes de salvar):</div>
+            <button type="button" onclick="addManualInvItem()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">+ Adicionar Item</button>
+          </div>
+
+          <div id="invItemsList" class="space-y-2.5"></div>
+
+          <label class="flex items-center gap-2 p-3 rounded-xl bg-[var(--secondary)] text-xs cursor-pointer">
+            <input id="invLogExpense" type="checkbox" checked class="accent-[var(--primary)] w-4 h-4" />
+            <span>Lançar também o valor total desta nota como <strong>Despesa (Filamentos)</strong> no Fluxo de Caixa</span>
+          </label>
+
+          <details id="invRawTextWrap" class="hidden text-xs">
+            <summary class="cursor-pointer font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Ver texto bruto lido do PDF / OCR</summary>
+            <pre id="invRawText" class="mt-2 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[11px] whitespace-pre-wrap max-h-40 overflow-y-auto font-mono"></pre>
+          </details>
+        </div>
+      </div>
+
+      <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex items-center justify-end gap-2">
+        <button onclick="closeInvoiceImportModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] cursor-pointer">Cancelar</button>
+        <button onclick="confirmInvoiceImport()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">✅ Confirmar e Atualizar Estoque</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Firebase Login Gate -->
   <div id="authGate" class="hidden fixed inset-0 z-50 bg-[var(--background)]/95 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="friendly-card max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
@@ -1433,6 +1505,7 @@
   <div id="toast" class="hidden fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold shadow-lg"></div>
 
   <script src="/badge-maker.js"></script>
+  <script src="/invoice-importer.js"></script>
   <script src="/app.js"></script>
 
   <script type="module">
