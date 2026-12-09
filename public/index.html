@@ -141,7 +141,7 @@
     .prod-monitor-fullscreen {
       position: fixed !important;
       inset: 0 !important;
-      z-index: 60 !important;
+      z-index: 40 !important;
       background: var(--background) !important;
       padding: 18px 22px !important;
       overflow-y: auto !important;
@@ -862,36 +862,38 @@
     </section>
 
     <!-- =================================================================== -->
-    <!-- TAB 4.5: TAREFAS / TO-DO DA EQUIPE                                  -->
+    <!-- TAB 4.5: TAREFAS / TO-DO DA EQUIPE (ULTRA-LIMPO + KANBAN COMPACTO)  -->
     <!-- =================================================================== -->
-    <section id="view-tarefas" class="hidden space-y-5">
-      <div id="tasksMonitorWrap" class="space-y-4">
-        <div class="friendly-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-sm font-bold">📋 Tarefas da Equipe (To-Do)</h2>
-              <span id="tasksMonitorClock" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)] tabular-nums">
-                <span class="w-2 h-2 rounded-full bg-[var(--success)] animate-pulse"></span>
-                <span id="tasksMonitorClockText">AO VIVO</span>
-              </span>
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)]">Organize a rotina da 3DEMIX: arraste os cards entre colunas, marque checklists e acompanhe o placar da equipe</p>
+    <section id="view-tarefas" class="hidden space-y-4">
+      <div id="tasksMonitorWrap" class="space-y-3">
+        <!-- Topo super enxuto em 1 linha -->
+        <div class="friendly-card px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h2 class="text-sm font-extrabold truncate">📋 Tarefas</h2>
+            <span id="tasksMonitorClock" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)] tabular-nums">
+              <span class="w-2 h-2 rounded-full bg-[var(--success)] animate-pulse"></span>
+              <span id="tasksMonitorClockText">AO VIVO</span>
+            </span>
           </div>
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button type="button" onclick="printDailyTasksThermal()" title="Imprimir lista de tarefas pendentes na Epson TM-T20" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">🖨️ Lista 80mm</button>
-            <button type="button" id="btnTasksFullscreen" onclick="toggleTasksFullscreen()" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">📺 Tela Cheia</button>
-            <button type="button" onclick="openTaskModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Nova Tarefa</button>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="btnToggleTasksScore" onclick="toggleTasksScoreDrawer()" title="Mostrar/Ocultar placar da equipe" class="lg:hidden px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer">🏆</button>
+            <button type="button" id="btnOnlyMyTasks" onclick="toggleOnlyMyTasks()" title="Mostrar apenas minhas tarefas" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">👤 <span class="hidden sm:inline">Minhas</span></button>
+            <button type="button" id="btnToggleTasksFilters" onclick="toggleTasksFiltersDrawer()" title="Buscar e filtrar tarefas" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">🔍 <span class="hidden sm:inline">Filtros</span></button>
+            <button type="button" onclick="printDailyTasksThermal()" title="Imprimir lista de tarefas pendentes na Epson TM-T20" class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">🖨️ 80mm</button>
+            <button type="button" id="btnTasksFullscreen" onclick="toggleTasksFullscreen()" class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">📺 Tela Cheia</button>
+            <button type="button" onclick="openTaskModal()" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Nova</button>
           </div>
         </div>
 
-        <!-- Placar de Produtividade (Gamificação 30 dias) -->
-        <div id="tasksScoreboardBox" class="friendly-card p-3.5 sm:p-4"></div>
+        <!-- Placar de Produtividade (1 linha fina no PC; recolhível via 🏆 no celular) -->
+        <div id="tasksScoreboardBox" class="hidden lg:block friendly-card px-3.5 py-2.5"></div>
 
-        <!-- Barra de Filtros -->
-        <div class="friendly-card p-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+        <!-- Gaveta de Busca e Filtros (recolhível via 🔍 para manter tela limpa) -->
+        <div id="tasksFiltersBox" class="hidden friendly-card p-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
           <input id="tasksSearch" type="search" oninput="renderTasksBoard()" placeholder="🔍 Buscar tarefa, responsável..." class="sm:col-span-4 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
-          <select id="tasksAssigneeFilter" onchange="renderTasksBoard()" class="sm:col-span-2 px-2.5 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer"></select>
-          <select id="tasksCategoryFilter" onchange="renderTasksBoard()" class="sm:col-span-2 px-2.5 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer">
+          <select id="tasksAssigneeFilter" onchange="renderTasksBoard()" class="sm:col-span-3 px-2.5 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer"></select>
+          <select id="tasksCategoryFilter" onchange="renderTasksBoard()" class="sm:col-span-3 px-2.5 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer">
             <option value="ALL">Todas categorias</option>
             <option value="Modelagem">🎨 Modelagem</option>
             <option value="Manutenção">🖨️ Manutenção</option>
@@ -901,16 +903,21 @@
             <option value="Geral">🔧 Geral</option>
           </select>
           <select id="tasksPriorityFilter" onchange="renderTasksBoard()" class="sm:col-span-2 px-2.5 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer">
-            <option value="ALL">Todas prioridades</option>
+            <option value="ALL">Prioridade</option>
             <option value="high">🔴 Alta</option>
             <option value="medium">🟡 Média</option>
             <option value="low">🟢 Baixa</option>
           </select>
-          <button type="button" id="btnOnlyMyTasks" onclick="toggleOnlyMyTasks()" class="sm:col-span-2 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">👤 Minhas Tarefas</button>
         </div>
 
-        <!-- Quadro Kanban 4 Colunas -->
-        <div id="tasksKanbanBoard" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+        <!-- MODO TELA MENOR (< lg): Abinhas de Status + Lista Ultra-Limpa estilo Todoist -->
+        <div class="lg:hidden space-y-2.5">
+          <div id="tasksMobTabs" class="flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+          <div id="tasksMobileList" class="friendly-card px-3 py-1 divide-y divide-[var(--border)]"></div>
+        </div>
+
+        <!-- MODO TELA GRANDE (>= lg): Quadro Kanban 4 Colunas Compacto -->
+        <div id="tasksKanbanBoard" class="hidden lg:grid grid-cols-4 gap-3.5"></div>
       </div>
     </section>
 

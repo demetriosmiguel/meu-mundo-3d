@@ -505,15 +505,23 @@
     el.textContent = `AO VIVO • ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
   }
 
+  let activeMobileStage = 'todo';
+  let tasksFullscreenActive = false;
+  const expandedTaskIds = new Set();
+
   function syncTasksFullscreenUI() {
     const wrap = document.getElementById('tasksMonitorWrap');
     const btn = document.getElementById('btnTasksFullscreen');
     const clock = document.getElementById('tasksMonitorClock');
-    const isNative = Boolean(document.fullscreenElement && wrap && document.fullscreenElement === wrap);
-    const active = isNative || isTasksFallbackFs;
+
+    // Se o usuário apertou ESC no navegador e saiu do fullscreen nativo, acompanha
+    if (!document.fullscreenElement && !isTasksFallbackFs && tasksFullscreenActive) {
+      tasksFullscreenActive = false;
+    }
+    const active = tasksFullscreenActive || isTasksFallbackFs;
 
     if (wrap) wrap.classList.toggle('prod-monitor-fullscreen', active);
-    if (btn) btn.textContent = active ? '✕ Sair da Tela Cheia' : '📺 Tela Cheia';
+    if (btn) btn.textContent = active ? '✕ Sair' : '📺 Tela Cheia';
     if (clock) clock.classList.toggle('hidden', !active);
 
     if (active) {
@@ -526,6 +534,7 @@
   }
 
   window.exitTasksFullscreen = function () {
+    tasksFullscreenActive = false;
     isTasksFallbackFs = false;
     if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
@@ -534,14 +543,21 @@
   };
 
   window.toggleTasksFullscreen = function () {
-    const wrap = document.getElementById('tasksMonitorWrap');
-    if (!wrap) return;
-    const active = (document.fullscreenElement === wrap) || isTasksFallbackFs;
+    const active = tasksFullscreenActive || isTasksFallbackFs;
     if (active) { window.exitTasksFullscreen(); return; }
-    if (wrap.requestFullscreen) {
-      wrap.requestFullscreen().then(() => { isTasksFallbackFs = false; syncTasksFullscreenUI(); })
-        .catch(() => { isTasksFallbackFs = true; syncTasksFullscreenUI(); });
+    // Usa documentElement para que modais (+ Nova Tarefa, Editar) e toasts continuem visíveis por cima da Tela Cheia!
+    const rootEl = document.documentElement;
+    if (rootEl && rootEl.requestFullscreen) {
+      tasksFullscreenActive = true;
+      rootEl.requestFullscreen().then(() => {
+        isTasksFallbackFs = false;
+        syncTasksFullscreenUI();
+      }).catch(() => {
+        isTasksFallbackFs = true;
+        syncTasksFullscreenUI();
+      });
     } else {
+      tasksFullscreenActive = true;
       isTasksFallbackFs = true;
       syncTasksFullscreenUI();
     }
@@ -550,16 +566,55 @@
   document.addEventListener('fullscreenchange', syncTasksFullscreenUI);
 
   // =========================================================================
-  // FILTROS + PLACAR DA EQUIPE + RENDERIZAÇÃO DO KANBAN
+  // FILTROS RECOLHÍVEIS + PLACAR + RENDERIZAÇÃO (MOBILE LISTA / PC KANBAN)
   // =========================================================================
+  window.toggleTasksFiltersDrawer = function () {
+    const box = document.getElementById('tasksFiltersBox');
+    const btn = document.getElementById('btnToggleTasksFilters');
+    if (!box) return;
+    const isHidden = box.classList.toggle('hidden');
+    if (btn) {
+      btn.className = !isHidden
+        ? 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap'
+        : 'px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap';
+    }
+    if (!isHidden) {
+      const s = document.getElementById('tasksSearch');
+      if (s) setTimeout(() => s.focus(), 40);
+    }
+  };
+
+  window.toggleTasksScoreDrawer = function () {
+    const box = document.getElementById('tasksScoreboardBox');
+    const btn = document.getElementById('btnToggleTasksScore');
+    if (!box) return;
+    const isHidden = box.classList.toggle('hidden');
+    if (btn) {
+      btn.className = !isHidden
+        ? 'lg:hidden px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
+        : 'lg:hidden px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer';
+    }
+  };
+
   window.toggleOnlyMyTasks = function () {
     onlyMyTasks = !onlyMyTasks;
     const btn = document.getElementById('btnOnlyMyTasks');
     if (btn) {
       btn.className = onlyMyTasks
-        ? 'px-3 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap'
-        : 'px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap';
+        ? 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap'
+        : 'px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap';
     }
+    renderTasksBoard();
+  };
+
+  window.selectMobileTaskStage = function (stageId) {
+    activeMobileStage = stageId || 'todo';
+    renderTasksBoard();
+  };
+
+  window.toggleTaskCardExpand = function (taskId) {
+    if (expandedTaskIds.has(taskId)) expandedTaskIds.delete(taskId);
+    else expandedTaskIds.add(taskId);
     renderTasksBoard();
   };
 
@@ -581,6 +636,16 @@
       if (selPrio !== 'ALL' && t.priority !== selPrio) return false;
       if (q && !(`${t.title} ${t.description || ''} ${t.assigneeName || ''} ${t.category || ''}`).toLowerCase().includes(q)) return false;
       return true;
+    });
+  }
+
+  function sortTasksForStage(items, stageId) {
+    return items.slice().sort((a, b) => {
+      if (stageId === 'done') return (b.completedAt || b.createdAt || 0) - (a.completedAt || a.createdAt || 0);
+      const pa = (PRIORITY_META[a.priority] || PRIORITY_META.medium).rank;
+      const pb = (PRIORITY_META[b.priority] || PRIORITY_META.medium).rank;
+      if (pa !== pb) return pa - pb;
+      return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31');
     });
   }
 
@@ -608,31 +673,110 @@
       }
     }
 
-    const ranking = Object.entries(counts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5);
+    const ranking = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const medals = ['🥇', '🥈', '🥉', '⭐', '⭐'];
 
     box.innerHTML = `
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-          <span class="font-extrabold text-[var(--foreground)]">🏆 Placar (30 dias):</span>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-extrabold text-[var(--foreground)]">🏆 30d:</span>
           ${ranking.length === 0
             ? `<span class="text-[var(--muted-foreground)]">Conclua tarefas para pontuar!</span>`
             : ranking.map(([name, pts], idx) => `
-              <span class="px-2.5 py-1 rounded-xl bg-[var(--background)] border border-[var(--border)] font-bold">
+              <span class="px-2 py-0.5 rounded-full bg-[var(--secondary)] font-bold text-[11px]">
                 ${medals[idx] || '•'} ${esc(name.split(' ')[0])}: <span class="text-[var(--primary)]">${pts}</span>
               </span>
             `).join('')
           }
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-xs tabular-nums shrink-0">
-          <span class="px-2.5 py-1 rounded-xl font-bold bg-[var(--secondary)] text-[var(--foreground)]">📋 ${totalPending} pendentes</span>
-          ${totalLate > 0 ? `<span class="px-2.5 py-1 rounded-xl font-bold bg-red-500/15 text-red-600 dark:text-red-400">🔴 ${totalLate} atrasadas</span>` : ''}
-          <span class="px-2.5 py-1 rounded-xl font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ ${totalDone30} concluídas (30d)</span>
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
+          <span class="px-2 py-0.5 rounded-full font-bold bg-[var(--secondary)]">📋 ${totalPending}</span>
+          ${totalLate > 0 ? `<span class="px-2 py-0.5 rounded-full font-bold bg-red-500/15 text-red-600 dark:text-red-400">🔴 ${totalLate} atrasadas</span>` : ''}
+          <span class="px-2 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ ${totalDone30}</span>
         </div>
       </div>
     `;
+  }
+
+  function renderMobileTasksList(filtered) {
+    const tabsEl = document.getElementById('tasksMobTabs');
+    const listEl = document.getElementById('tasksMobileList');
+    if (!tabsEl || !listEl) return;
+
+    const shortLabels = { todo: 'A Fazer', doing: 'Fazendo', review: 'Revisão', done: 'Feito' };
+    tabsEl.innerHTML = TASK_STAGES.map((st) => {
+      const cnt = filtered.filter((t) => t.status === st.id).length;
+      const active = st.id === activeMobileStage;
+      return `
+        <button type="button" onclick="selectMobileTaskStage('${st.id}')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition ${active ? 'bg-[var(--foreground)] text-[var(--background)]' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">
+          ${shortLabels[st.id]} (${cnt})
+        </button>
+      `;
+    }).join('');
+
+    const stage = TASK_STAGES.find((s) => s.id === activeMobileStage) || TASK_STAGES[0];
+    const items = sortTasksForStage(filtered.filter((t) => t.status === stage.id), stage.id);
+
+    if (items.length === 0) {
+      listEl.innerHTML = `<div class="py-8 text-center text-xs text-[var(--muted-foreground)]">Nenhuma tarefa em "${stage.label}". Clique em <strong>+ Nova</strong> para criar!</div>`;
+      return;
+    }
+
+    const dotBorder = { high: 'border-red-500', medium: 'border-amber-500', low: 'border-emerald-500' };
+    listEl.innerHTML = items.map((t) => {
+      const dm = getTaskDueMeta(t);
+      const ck = Array.isArray(t.checklist) ? t.checklist : [];
+      const ckDone = ck.filter((c) => c.done).length;
+      const isOpen = expandedTaskIds.has(t.id);
+      const isDone = t.status === 'done';
+      const dueColor = dm.level === 'late' ? 'text-red-600 dark:text-red-400 font-bold' : dm.level === 'today' ? 'text-amber-600 dark:text-amber-400 font-bold' : '';
+
+      return `
+        <div class="py-2.5 space-y-2">
+          <div class="flex items-start gap-2.5 cursor-pointer" onclick="toggleTaskCardExpand('${esc(t.id)}')">
+            <button type="button"
+                    onclick="event.stopPropagation(); ${isDone ? `retreatTaskStatus('${esc(t.id)}')` : `advanceTaskStatus('${esc(t.id)}')`}"
+                    title="${isDone ? 'Voltar tarefa' : stage.nextLabel}"
+                    class="w-5 h-5 mt-0.5 rounded-full border-2 shrink-0 flex items-center justify-center text-[10px] font-bold cursor-pointer ${isDone ? 'bg-emerald-600 border-emerald-600 text-white' : (dotBorder[t.priority] || 'border-[var(--primary)]') + ' bg-[var(--background)]'}">
+              ${isDone ? '✓' : ''}
+            </button>
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-bold leading-snug ${isDone ? 'line-through opacity-60' : 'text-[var(--foreground)]'}">${esc(t.title)}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                <span>${esc(t.assigneeName ? t.assigneeName.split(' ')[0] : 'Sem resp.')}</span>
+                ${t.dueDate ? `<span class="${dueColor}">• ${dm.label.replace(/^[^\s]+\s/, '')}</span>` : ''}
+                ${ck.length > 0 ? `<span class="text-[var(--primary)] font-semibold">• ☑️ ${ckDone}/${ck.length}</span>` : ''}
+                ${t.recurrence && t.recurrence !== 'none' ? `<span>• 🔁</span>` : ''}
+              </div>
+            </div>
+            <span class="text-xs text-[var(--muted-foreground)] px-1 shrink-0">${isOpen ? '▴' : '▾'}</span>
+          </div>
+
+          ${isOpen ? `
+            <div class="ml-7 p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
+              ${t.description ? `<p class="text-[11px] text-[var(--muted-foreground)] leading-relaxed">${esc(t.description)}</p>` : ''}
+              ${ck.length > 0 ? `
+                <div class="space-y-1">
+                  ${ck.map((c) => `
+                    <label class="flex items-start gap-2 text-[11px] cursor-pointer">
+                      <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleTaskChecklistItem('${esc(t.id)}', '${esc(c.id)}', this.checked)" class="accent-[var(--primary)] mt-0.5 cursor-pointer shrink-0" />
+                      <span class="${c.done ? 'line-through text-[var(--muted-foreground)]' : ''}">${esc(c.text)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              ` : ''}
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                ${stage.prev ? `<button type="button" onclick="retreatTaskStatus('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] cursor-pointer">◀ Voltar</button>` : ''}
+                ${stage.next ? `<button type="button" onclick="advanceTaskStatus('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">${stage.nextLabel}</button>` : ''}
+                <button type="button" onclick="shareTaskWhatsApp('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#25D366] text-white cursor-pointer">💬 Zap</button>
+                <button type="button" onclick="openTaskModal('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] cursor-pointer">✏️ Editar</button>
+                <button type="button" onclick="deleteTask('${esc(t.id)}')" class="px-2 py-1 rounded-lg text-[11px] font-bold text-[var(--error)] cursor-pointer">🗑️</button>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
   }
 
   function renderTasksBoard() {
@@ -641,7 +785,6 @@
     updateNavTasksBadge();
     renderScoreboard(st);
 
-    // Popula filtro de responsáveis
     const aFilter = document.getElementById('tasksAssigneeFilter');
     if (aFilter) {
       const prev = aFilter.value || 'ALL';
@@ -652,94 +795,81 @@
     }
 
     const filtered = getFilteredTasks();
+    renderMobileTasksList(filtered);
+
     const board = document.getElementById('tasksKanbanBoard');
     if (!board) return;
 
+    const prioBorder = { high: 'border-l-red-500', medium: 'border-l-amber-500', low: 'border-l-emerald-500' };
+
     board.innerHTML = TASK_STAGES.map((stage) => {
-      const items = filtered
-        .filter((t) => t.status === stage.id)
-        .sort((a, b) => {
-          if (stage.id === 'done') return (b.completedAt || b.createdAt || 0) - (a.completedAt || a.createdAt || 0);
-          const pa = (PRIORITY_META[a.priority] || PRIORITY_META.medium).rank;
-          const pb = (PRIORITY_META[b.priority] || PRIORITY_META.medium).rank;
-          if (pa !== pb) return pa - pb;
-          return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31');
-        });
+      const items = sortTasksForStage(filtered.filter((t) => t.status === stage.id), stage.id);
 
       return `
-        <div class="friendly-card p-3.5 space-y-3 flex flex-col min-h-[280px] transition-colors"
+        <div class="friendly-card p-3 space-y-2.5 flex flex-col min-h-[280px] transition-colors"
              ondragover="onTaskColDragOver(event)"
              ondragleave="onTaskColDragLeave(event)"
              ondrop="onTaskColDrop(event, '${stage.id}')">
           <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${stage.color}"></span>
-              <h3 class="text-xs font-extrabold uppercase tracking-wide truncate">${stage.icon} ${stage.label}</h3>
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${stage.color}"></span>
+              <h3 class="text-[11px] font-extrabold uppercase tracking-wide truncate">${stage.icon} ${stage.label}</h3>
             </div>
-            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)] tabular-nums shrink-0">${items.length}</span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)] tabular-nums shrink-0">${items.length}</span>
           </div>
 
-          <div class="space-y-2.5 flex-1">
+          <div class="space-y-2 flex-1">
             ${items.length === 0
-              ? `<div class="h-full min-h-[120px] flex items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)] text-center px-3 py-6">Arraste uma tarefa para cá</div>`
+              ? `<div class="h-full min-h-[100px] flex items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-[11px] text-[var(--muted-foreground)] text-center px-2 py-4">Arraste para cá</div>`
               : items.map((t) => {
-                  const pm = PRIORITY_META[t.priority] || PRIORITY_META.medium;
                   const dm = getTaskDueMeta(t);
-                  const catIcon = CATEGORY_ICONS[t.category] || '🔧';
-                  const recLabel = RECURRENCE_LABELS[t.recurrence] || '';
                   const ck = Array.isArray(t.checklist) ? t.checklist : [];
                   const ckDone = ck.filter((c) => c.done).length;
-                  const ckPct = ck.length > 0 ? Math.round((ckDone / ck.length) * 100) : 0;
+                  const isOpen = expandedTaskIds.has(t.id);
+                  const isDone = t.status === 'done';
+                  const hasExtra = Boolean(t.description) || ck.length > 0;
 
                   return `
                     <div draggable="true"
                          ondragstart="onTaskDragStart(event, '${esc(t.id)}')"
                          ondragend="onTaskDragEnd(event)"
-                         class="kanban-card p-3 rounded-xl bg-[var(--background)] border ${dm.border} space-y-2 text-xs shadow-xs">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1">
-                          <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${pm.cls}">${pm.label}</span>
-                          <span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)]">${catIcon} ${esc(t.category || 'Geral')}</span>
-                          ${recLabel ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">${recLabel}</span>` : ''}
-                        </div>
-                        <div class="flex items-center gap-1 shrink-0">
-                          <button type="button" onclick="openTaskModal('${esc(t.id)}')" title="Editar tarefa" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✏️</button>
-                          <button type="button" onclick="deleteTask('${esc(t.id)}')" title="Excluir tarefa" class="text-[var(--error)] hover:opacity-80 cursor-pointer">✕</button>
+                         onclick="toggleTaskCardExpand('${esc(t.id)}')"
+                         class="kanban-card p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] border-l-4 ${prioBorder[t.priority] || 'border-l-[var(--primary)]'} space-y-1.5 text-xs shadow-xs ${isDone ? 'opacity-75' : ''}">
+                      <div class="flex items-start justify-between gap-1.5">
+                        <div class="font-bold text-[var(--foreground)] leading-snug ${isDone ? 'line-through' : ''}">⋮⋮ ${esc(t.title)}</div>
+                        <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                          <button type="button" onclick="openTaskModal('${esc(t.id)}')" title="Editar" class="text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✏️</button>
+                          <button type="button" onclick="deleteTask('${esc(t.id)}')" title="Excluir" class="text-[11px] text-[var(--error)] hover:opacity-80 cursor-pointer">✕</button>
                         </div>
                       </div>
 
-                      <div class="font-bold text-[var(--foreground)] leading-snug ${t.status === 'done' ? 'line-through opacity-75' : ''}">⋮⋮ ${esc(t.title)}</div>
-                      ${t.description ? `<p class="text-[11px] text-[var(--muted-foreground)] leading-snug line-clamp-2">${esc(t.description)}</p>` : ''}
+                      <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--muted-foreground)]">
+                        <span class="font-semibold text-[var(--primary)]">👤 ${esc(t.assigneeName ? t.assigneeName.split(' ')[0] : 'Sem resp.')}</span>
+                        ${t.dueDate ? `<span class="px-1.5 py-0.5 rounded-full font-bold text-[10px] ${dm.cls}">${dm.label}</span>` : ''}
+                        ${ck.length > 0 ? `<span class="px-1.5 py-0.5 rounded-full font-bold text-[10px] bg-blue-500/15 text-blue-700 dark:text-blue-300">☑️ ${ckDone}/${ck.length} ${isOpen ? '▴' : '▾'}</span>` : ''}
+                        ${t.recurrence && t.recurrence !== 'none' ? `<span title="${esc(RECURRENCE_LABELS[t.recurrence])}">🔁</span>` : ''}
+                      </div>
 
-                      ${ck.length > 0 ? `
-                        <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-1.5">
-                          <div class="flex items-center justify-between text-[10px] font-bold text-[var(--muted-foreground)]">
-                            <span>Checklist</span>
-                            <span class="tabular-nums">${ckDone}/${ck.length}</span>
-                          </div>
-                          <div class="w-full h-1.5 rounded-full bg-[var(--secondary)] overflow-hidden">
-                            <div class="h-full rounded-full bg-[var(--primary)] transition-all" style="width:${ckPct}%"></div>
-                          </div>
-                          <div class="space-y-1 pt-0.5">
-                            ${ck.map((c) => `
-                              <label class="flex items-start gap-1.5 text-[11px] cursor-pointer">
-                                <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleTaskChecklistItem('${esc(t.id)}', '${esc(c.id)}', this.checked)" class="accent-[var(--primary)] mt-0.5 cursor-pointer shrink-0" />
-                                <span class="${c.done ? 'line-through text-[var(--muted-foreground)]' : ''}">${esc(c.text)}</span>
-                              </label>
-                            `).join('')}
-                          </div>
+                      ${isOpen && hasExtra ? `
+                        <div class="pt-1.5 border-t border-dashed border-[var(--border)] space-y-1.5" onclick="event.stopPropagation()">
+                          ${t.description ? `<p class="text-[11px] text-[var(--muted-foreground)] leading-snug">${esc(t.description)}</p>` : ''}
+                          ${ck.length > 0 ? `
+                            <div class="space-y-1">
+                              ${ck.map((c) => `
+                                <label class="flex items-start gap-1.5 text-[11px] cursor-pointer">
+                                  <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleTaskChecklistItem('${esc(t.id)}', '${esc(c.id)}', this.checked)" class="accent-[var(--primary)] mt-0.5 cursor-pointer shrink-0" />
+                                  <span class="${c.done ? 'line-through text-[var(--muted-foreground)]' : ''}">${esc(c.text)}</span>
+                                </label>
+                              `).join('')}
+                            </div>
+                          ` : ''}
                         </div>
                       ` : ''}
 
-                      <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                        <span class="font-semibold text-[var(--primary)] truncate">👤 ${esc(t.assigneeName || 'Sem resp.')}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${dm.cls}">${dm.label}</span>
-                      </div>
-
-                      <div class="flex items-center gap-1 pt-1">
-                        ${stage.prev ? `<button type="button" onclick="retreatTaskStatus('${esc(t.id)}')" title="Voltar etapa" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">◀</button>` : ''}
-                        ${stage.next ? `<button type="button" onclick="advanceTaskStatus('${esc(t.id)}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${stage.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✓ Concluída</span>`}
-                        <button type="button" onclick="shareTaskWhatsApp('${esc(t.id)}')" title="Enviar tarefa no WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
+                      <div class="flex items-center gap-1 pt-0.5" onclick="event.stopPropagation()">
+                        ${stage.prev ? `<button type="button" onclick="retreatTaskStatus('${esc(t.id)}')" title="Voltar etapa" class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[var(--secondary)] hover:opacity-90 cursor-pointer">◀</button>` : ''}
+                        ${stage.next ? `<button type="button" onclick="advanceTaskStatus('${esc(t.id)}')" class="flex-1 py-1 px-2 rounded-lg text-[10.5px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${stage.nextLabel}</button>` : `<span class="flex-1 text-center py-0.5 rounded-lg text-[10.5px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✓ Feito</span>`}
+                        <button type="button" onclick="shareTaskWhatsApp('${esc(t.id)}')" title="Mandar no WhatsApp" class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
                       </div>
                     </div>
                   `;

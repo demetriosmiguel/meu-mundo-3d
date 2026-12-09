@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.14.0)
+// 3DEMIX — Core Application Engine (v2.14.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.14.0';
+const APP_VERSION = 'v2.14.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.14.1',
+    date: '09/12/2026',
+    title: 'Tarefas Ultra-Limpas em Telas Menores + Correção de Modais em Tela Cheia',
+    current: true,
+    changes: [
+      'Corrigido modo Tela Cheia em Tarefas e Produção: agora os botões + Nova Tarefa, Editar e + Novo Pedido abrem normalmente por cima da tela cheia.',
+      'Em telas menores (celular/tablet), a aba Tarefas agora usa uma lista ultra-limpa estilo Todoist (1 linha por tarefa, bolinha de 1 toque e expansão suave para ver checklist/detalhes).',
+      'Em telas grandes, os cards do Kanban de Tarefas ficaram 50% mais enxutos com faixa lateral de prioridade e filtros/placar recolhíveis.'
+    ]
+  },
+  {
     version: 'v2.14.0',
     date: '09/12/2026',
     title: 'Novo Módulo 📋 Tarefas (To-Do Kanban) com Responsável, Checklist, Recorrência e Placar',
-    current: true,
+    current: false,
     changes: [
       'Novo menu 📋 Tarefas no painel com 4 colunas Arrastar & Soltar (A Fazer ⇄ Em Andamento ⇄ Revisão ⇄ Concluído), responsável integrado à Equipe, prioridade, categoria e prazo com alertas.',
       'Checklist interativo direto no card com barra de progresso e Tarefas Recorrentes (Diária, Semanal ou Mensal) que recriam automaticamente a próxima rotina ao concluir.',
@@ -2685,12 +2696,17 @@ function updateProdMonitorClock() {
   txt.textContent = `AO VIVO • ${dateStr} • ${timeStr}`;
 }
 
+let prodFullscreenActive = false;
+
 function syncProductionFullscreenUI() {
   const wrap = document.getElementById('productionMonitorWrap');
   const btn = document.getElementById('btnProdFullscreen');
   const clock = document.getElementById('prodMonitorClock');
-  const isNativeFs = Boolean(document.fullscreenElement && wrap && document.fullscreenElement === wrap);
-  const active = isNativeFs || isProdFallbackFullscreen;
+
+  if (!document.fullscreenElement && !isProdFallbackFullscreen && prodFullscreenActive) {
+    prodFullscreenActive = false;
+  }
+  const active = prodFullscreenActive || isProdFallbackFullscreen;
 
   if (wrap) wrap.classList.toggle('prod-monitor-fullscreen', active);
   if (btn) btn.textContent = active ? '✕ Sair da Tela Cheia' : '📺 Tela Cheia';
@@ -2707,6 +2723,7 @@ function syncProductionFullscreenUI() {
 }
 
 function exitProductionFullscreen() {
+  prodFullscreenActive = false;
   isProdFallbackFullscreen = false;
   if (document.fullscreenElement && document.exitFullscreen) {
     document.exitFullscreen().catch(() => {});
@@ -2715,15 +2732,15 @@ function exitProductionFullscreen() {
 }
 
 function toggleProductionFullscreen() {
-  const wrap = document.getElementById('productionMonitorWrap');
-  if (!wrap) return;
-  const isActive = (document.fullscreenElement === wrap) || isProdFallbackFullscreen;
+  const isActive = prodFullscreenActive || isProdFallbackFullscreen;
   if (isActive) {
     exitProductionFullscreen();
     return;
   }
-  if (wrap.requestFullscreen) {
-    wrap.requestFullscreen().then(() => {
+  const rootEl = document.documentElement;
+  if (rootEl && rootEl.requestFullscreen) {
+    prodFullscreenActive = true;
+    rootEl.requestFullscreen().then(() => {
       isProdFallbackFullscreen = false;
       syncProductionFullscreenUI();
     }).catch(() => {
@@ -2731,6 +2748,7 @@ function toggleProductionFullscreen() {
       syncProductionFullscreenUI();
     });
   } else {
+    prodFullscreenActive = true;
     isProdFallbackFullscreen = true;
     syncProductionFullscreenUI();
   }
