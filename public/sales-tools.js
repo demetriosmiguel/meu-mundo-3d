@@ -1,4 +1,4 @@
-// 3DEMIX — Ferramentas de Vendas: Gerador de Anúncios (Shopee/ML/Instagram) + Orçamento Profissional em PDF
+// 3DEMIX — Ferramentas de Vendas: Gerador de Anúncios (c/ Copiar Foto) + Orçamento Profissional em PDF & Imagem p/ WhatsApp
 (function () {
   let activeAdProduct = null;
   let activeAdChannel = 'shopee';
@@ -10,6 +10,46 @@
 
   function brl(v) {
     return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
+  function loadImageEl(src) {
+    return new Promise((resolve, reject) => {
+      if (!src) return reject(new Error('Sem imagem'));
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Não foi possível carregar a imagem'));
+      img.src = src;
+    });
+  }
+
+  async function imageSrcToPngBlob(src) {
+    const img = await loadImageEl(src);
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || img.width || 400;
+    canvas.height = img.naturalHeight || img.height || 400;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Falha ao gerar PNG'))), 'image/png');
+    });
+  }
+
+  async function copyPngBlobToClipboard(blob) {
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      return true;
+    }
+    return false;
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
   function getMaterialCareText(matType) {
@@ -57,7 +97,6 @@
     }
 
     if (channel === 'ml') {
-      // Mercado Livre limita títulos a 60 caracteres
       const cleanBase = name.replace(/\s*\([^)]*\)/g, '').trim();
       const title = `${cleanBase} 3D ${mat}`.slice(0, 60);
       const desc = [
@@ -80,7 +119,6 @@
       return { title, desc, priceHint: `ML Clássico: ${brl(info.mlClassicPrice)} • ML Premium: ${brl(info.mlPremiumPrice)}` };
     }
 
-    // Instagram / Reels
     const title = `🚀 ${name} — feito no capricho na 3DEMIX!`;
     const desc = [
       `Do digital ao real! 🔥`,
@@ -108,6 +146,18 @@
         : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer transition';
     });
 
+    const photoBox = document.getElementById('adPhotoBox');
+    const photoImg = document.getElementById('adPhotoImg');
+    if (photoBox && photoImg) {
+      if (activeAdProduct.image) {
+        photoImg.src = activeAdProduct.image;
+        photoBox.classList.remove('hidden');
+      } else {
+        photoImg.src = '';
+        photoBox.classList.add('hidden');
+      }
+    }
+
     const copy = buildAdCopy(activeAdProduct, activeAdChannel);
     const titleEl = document.getElementById('adTitleOut');
     const descEl = document.getElementById('adDescOut');
@@ -120,7 +170,7 @@
   }
 
   // =========================================================================
-  // ORÇAMENTO PROFISSIONAL EM PDF (A4 3DEMIX)
+  // ORÇAMENTO PROFISSIONAL: LISTA + PDF A4 + IMAGEM PNG PARA WHATSAPP
   // =========================================================================
   function renderQuotePdfItems() {
     const list = document.getElementById('qpdfItemsList');
@@ -140,8 +190,12 @@
 
     list.innerHTML = quotePdfItems.map((it, idx) => `
       <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs">
-        <div class="col-span-12 sm:col-span-6 min-w-0">
-          <input type="text" value="${esc(it.name)}" onchange="updateQuotePdfItem(${idx}, 'name', this.value)" class="w-full min-w-0 px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] font-semibold text-xs" />
+        <div class="col-span-12 sm:col-span-6 flex items-center gap-2 min-w-0">
+          ${it.image
+            ? `<img src="${it.image}" alt="" class="w-9 h-9 rounded-lg object-cover border border-[var(--border)] shrink-0" />`
+            : `<div class="w-9 h-9 rounded-lg bg-[var(--secondary)] border border-[var(--border)] flex items-center justify-center text-[10px] font-bold text-[var(--muted-foreground)] shrink-0">3D</div>`
+          }
+          <input type="text" value="${esc(it.name)}" onchange="updateQuotePdfItem(${idx}, 'name', this.value)" class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] font-semibold text-xs" />
         </div>
         <div class="col-span-4 sm:col-span-2">
           <input type="number" min="1" step="1" value="${it.qty}" onchange="updateQuotePdfItem(${idx}, 'qty', this.value)" class="w-full min-w-0 px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] tabular-nums text-center text-xs" />
@@ -154,6 +208,326 @@
         </div>
       </div>
     `).join('');
+  }
+
+  function readQuoteFormData() {
+    const appState = window._getAppState ? window._getAppState() : { config: {} };
+    const client = (document.getElementById('qpdfClient')?.value || '').trim() || 'Cliente';
+    const clientPhone = (document.getElementById('qpdfClientPhone')?.value || '').trim();
+    const leadTime = (document.getElementById('qpdfLeadTime')?.value || '').trim() || '2 a 3 dias úteis';
+    const validity = (document.getElementById('qpdfValidity')?.value || '').trim() || '7 dias';
+    const pixKey = (document.getElementById('qpdfPixKey')?.value || '').trim();
+    const notes = (document.getElementById('qpdfNotes')?.value || '').trim();
+    const discount = Math.max(0, parseFloat(document.getElementById('qpdfDiscount')?.value) || 0);
+
+    if (pixKey && window._savePixKeyConfig) window._savePixKeyConfig(pixKey);
+
+    const subtotal = quotePdfItems.reduce((s, it) => s + (it.qty * it.unitPrice), 0);
+    const total = Math.max(0, subtotal - discount);
+    return {
+      client,
+      clientPhone,
+      leadTime,
+      validity,
+      pixKey,
+      notes,
+      discount,
+      subtotal,
+      total,
+      today: new Date().toLocaleDateString('pt-BR'),
+      quoteNum: `3DM-${String(Date.now()).slice(-5)}`,
+      wa: (appState.config && appState.config.whatsapp) || '',
+      ig: (appState.config && appState.config.instagram) || '@3demix'
+    };
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
+    const words = String(text || '').split(/\s+/);
+    const lines = [];
+    let current = '';
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = w;
+        if (lines.length >= maxLines - 1) break;
+      } else {
+        current = test;
+      }
+    }
+    if (current) lines.push(current);
+    return lines.slice(0, maxLines);
+  }
+
+  async function renderQuoteImageBlob(q) {
+    const W = 900;
+    const pad = 40;
+    const rowH = 74;
+    const itemsH = Math.max(1, quotePdfItems.length) * rowH;
+    const notesH = q.notes ? 84 : 0;
+    const H = 370 + itemsH + 130 + notesH + 145;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // Fundo branco limpo
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, H);
+
+    // Cabeçalho gradiente 3DEMIX
+    const grad = ctx.createLinearGradient(pad, pad, W - pad, pad + 110);
+    grad.addColorStop(0, '#050B3A');
+    grad.addColorStop(1, '#0A3FD6');
+    drawRoundedRect(ctx, pad, pad, W - pad * 2, 118, 18);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Faixa ciano na base do cabeçalho
+    ctx.fillStyle = '#00E5FF';
+    ctx.fillRect(pad + 12, pad + 113, W - pad * 2 - 24, 5);
+
+    // Logo oficial 3DEMIX no cabeçalho
+    try {
+      const logo = await loadImageEl('/marca/logo-branco-ciano.webp');
+      const lh = 48;
+      const lw = (logo.naturalWidth / logo.naturalHeight) * lh;
+      ctx.drawImage(logo, pad + 26, pad + 20, lw, lh);
+    } catch {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 32px Montserrat, Segoe UI, Arial, sans-serif';
+      ctx.fillText('3DEMIX', pad + 26, pad + 56);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = '600 13px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('Impressão 3D • Do digital ao real!', pad + 26, pad + 92);
+
+    // Dados do orçamento à direita
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#00E5FF';
+    ctx.font = '800 20px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText(`ORÇAMENTO ${q.quoteNum}`, W - pad - 26, pad + 44);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '600 13px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText(`Data: ${q.today}`, W - pad - 26, pad + 68);
+    ctx.fillText(`Validade: ${q.validity}`, W - pad - 26, pad + 88);
+    ctx.textAlign = 'left';
+
+    // Caixas Cliente + Produção
+    const boxY = pad + 138;
+    const boxW = (W - pad * 2 - 16) / 2;
+    drawRoundedRect(ctx, pad, boxY, boxW, 78, 14);
+    ctx.fillStyle = '#F2F5FB';
+    ctx.fill();
+    ctx.strokeStyle = '#DBE1F0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#0A3FD6';
+    ctx.font = '800 11px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('CLIENTE', pad + 18, boxY + 24);
+    ctx.fillStyle = '#050B3A';
+    ctx.font = '800 18px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText(q.client.slice(0, 30), pad + 18, boxY + 52);
+
+    const box2X = pad + boxW + 16;
+    drawRoundedRect(ctx, box2X, boxY, boxW, 78, 14);
+    ctx.fillStyle = '#F2F5FB';
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#0A3FD6';
+    ctx.font = '800 11px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('PRODUÇÃO & ENTREGA', box2X + 18, boxY + 24);
+    ctx.fillStyle = '#050B3A';
+    ctx.font = '700 14px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText(`Prazo estimado: ${q.leadTime}`, box2X + 18, boxY + 46);
+    ctx.fillStyle = '#4A5179';
+    ctx.font = '600 13px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('Catálogo online: 3demix.com.br', box2X + 18, boxY + 66);
+
+    // Cabeçalho da Tabela
+    let y = boxY + 98;
+    drawRoundedRect(ctx, pad, y, W - pad * 2, 38, 10);
+    ctx.fillStyle = '#050B3A';
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 13px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('PEÇA / PRODUTO', pad + 18, y + 24);
+    ctx.textAlign = 'center';
+    ctx.fillText('QTD', W - pad - 245, y + 24);
+    ctx.textAlign = 'right';
+    ctx.fillText('UNITÁRIO', W - pad - 135, y + 24);
+    ctx.fillText('SUBTOTAL', W - pad - 18, y + 24);
+    ctx.textAlign = 'left';
+    y += 44;
+
+    // Linhas da Tabela com Foto de cada produto
+    for (const it of quotePdfItems) {
+      // Miniatura da foto (54x54)
+      const imgX = pad + 10;
+      const imgY = y + 10;
+      const imgS = 54;
+      drawRoundedRect(ctx, imgX, imgY, imgS, imgS, 10);
+      ctx.fillStyle = '#F2F5FB';
+      ctx.fill();
+
+      if (it.image) {
+        try {
+          const pImg = await loadImageEl(it.image);
+          ctx.save();
+          drawRoundedRect(ctx, imgX, imgY, imgS, imgS, 10);
+          ctx.clip();
+          // Cover crop
+          const scale = Math.max(imgS / pImg.width, imgS / pImg.height);
+          const dw = pImg.width * scale;
+          const dh = pImg.height * scale;
+          ctx.drawImage(pImg, imgX + (imgS - dw) / 2, imgY + (imgS - dh) / 2, dw, dh);
+          ctx.restore();
+        } catch { /* fallback box */ }
+      } else {
+        ctx.fillStyle = '#0A3FD6';
+        ctx.font = '800 14px Montserrat, Segoe UI, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('3D', imgX + imgS / 2, imgY + 32);
+        ctx.textAlign = 'left';
+      }
+
+      // Nome do produto (até 2 linhas)
+      ctx.fillStyle = '#050B3A';
+      ctx.font = '700 14px Montserrat, Segoe UI, Arial, sans-serif';
+      const nameLines = wrapCanvasText(ctx, it.name, 430, 2);
+      nameLines.forEach((ln, li) => {
+        ctx.fillText(ln, imgX + imgS + 14, y + (nameLines.length === 1 ? 42 : 31 + li * 20));
+      });
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#4A5179';
+      ctx.font = '700 14px Montserrat, Segoe UI, Arial, sans-serif';
+      ctx.fillText(String(it.qty), W - pad - 245, y + 42);
+
+      ctx.textAlign = 'right';
+      ctx.fillText(brl(it.unitPrice), W - pad - 135, y + 42);
+      ctx.fillStyle = '#050B3A';
+      ctx.font = '800 15px Montserrat, Segoe UI, Arial, sans-serif';
+      ctx.fillText(brl(it.qty * it.unitPrice), W - pad - 18, y + 42);
+      ctx.textAlign = 'left';
+
+      // Divisor
+      ctx.strokeStyle = '#DBE1F0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad, y + rowH);
+      ctx.lineTo(W - pad, y + rowH);
+      ctx.stroke();
+
+      y += rowH;
+    }
+
+    // Bloco de Totais à direita
+    y += 18;
+    const totW = 310;
+    const totX = W - pad - totW;
+    const totH = q.discount > 0 ? 106 : 82;
+    drawRoundedRect(ctx, totX, y, totW, totH, 14);
+    ctx.fillStyle = '#F2F5FB';
+    ctx.fill();
+    ctx.strokeStyle = '#DBE1F0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#4A5179';
+    ctx.font = '600 14px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('Subtotal', totX + 18, y + 28);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#050B3A';
+    ctx.font = '700 14px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText(brl(q.subtotal), totX + totW - 18, y + 28);
+
+    let finalY = y + 66;
+    if (q.discount > 0) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#059669';
+      ctx.font = '700 14px Montserrat, Segoe UI, Arial, sans-serif';
+      ctx.fillText('Desconto', totX + 18, y + 52);
+      ctx.textAlign = 'right';
+      ctx.fillText(`-${brl(q.discount)}`, totX + totW - 18, y + 52);
+      finalY = y + 90;
+    }
+
+    ctx.strokeStyle = '#0A3FD6';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(totX + 16, finalY - 24);
+    ctx.lineTo(totX + totW - 16, finalY - 24);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#0A3FD6';
+    ctx.font = '900 20px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('Total', totX + 18, finalY);
+    ctx.textAlign = 'right';
+    ctx.fillText(brl(q.total), totX + totW - 18, finalY);
+    ctx.textAlign = 'left';
+
+    y += totH + 18;
+
+    // Observações
+    if (q.notes) {
+      drawRoundedRect(ctx, pad, y, W - pad * 2, 66, 12);
+      ctx.fillStyle = '#F2F5FB';
+      ctx.fill();
+      ctx.strokeStyle = '#DBE1F0';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#0A3FD6';
+      ctx.font = '800 11px Montserrat, Segoe UI, Arial, sans-serif';
+      ctx.fillText('OBSERVAÇÕES', pad + 16, y + 22);
+      ctx.fillStyle = '#050B3A';
+      ctx.font = '600 13px Montserrat, Segoe UI, Arial, sans-serif';
+      ctx.fillText(q.notes.slice(0, 95), pad + 16, y + 46);
+      y += 82;
+    }
+
+    // Card Pix 3DEMIX
+    drawRoundedRect(ctx, pad, y, W - pad * 2, 82, 14);
+    ctx.fillStyle = '#050B3A';
+    ctx.fill();
+    ctx.fillStyle = '#00E5FF';
+    ctx.font = '800 12px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('PAGAMENTO FACILITADO VIA PIX', pad + 20, y + 30);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 16px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText(q.pixKey ? `Chave Pix: ${q.pixKey}` : 'Consulte nossa chave Pix ou link de cartão no WhatsApp', pad + 20, y + 58);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#00E5FF';
+    ctx.font = '800 15px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('3demix.com.br', W - pad - 20, y + 34);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '600 13px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText([q.ig, q.wa ? 'WhatsApp: ' + q.wa : ''].filter(Boolean).join(' • '), W - pad - 20, y + 58);
+    ctx.textAlign = 'left';
+
+    // Rodapé
+    ctx.fillStyle = '#4A5179';
+    ctx.font = '600 12px Montserrat, Segoe UI, Arial, sans-serif';
+    ctx.fillText('3DEMIX — Impressão 3D • Peças sob demanda em alta precisão', pad, y + 112);
+
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Falha ao gerar imagem do orçamento'))), 'image/png');
+    });
   }
 
   if (typeof window !== 'undefined') {
@@ -188,7 +562,38 @@
       if (window.copyTextToClipboard) window.copyTextToClipboard(v, 'Descrição completa copiada!');
     };
 
-    // ---- Orçamento PDF ----
+    window.copyAdPhoto = async function () {
+      if (!activeAdProduct || !activeAdProduct.image) {
+        if (window.toast) window.toast('Este produto ainda não tem foto cadastrada.');
+        return;
+      }
+      try {
+        const blob = await imageSrcToPngBlob(activeAdProduct.image);
+        const copied = await copyPngBlobToClipboard(blob);
+        if (copied) {
+          if (window.toast) window.toast('🖼️ Foto copiada! Aperte Ctrl+V na Shopee, ML ou Instagram.');
+        } else {
+          triggerBlobDownload(blob, `3demix-${activeAdProduct.id}.png`);
+          if (window.toast) window.toast('Foto baixada (navegador não permite copiar imagem direto).');
+        }
+      } catch (e) {
+        if (window.toast) window.toast('Não foi possível copiar a foto. Use o botão Baixar Foto.');
+      }
+    };
+
+    window.downloadAdPhoto = async function () {
+      if (!activeAdProduct || !activeAdProduct.image) return;
+      try {
+        const blob = await imageSrcToPngBlob(activeAdProduct.image);
+        const safeName = (activeAdProduct.name || 'produto').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 35);
+        triggerBlobDownload(blob, `3demix-${safeName}.png`);
+        if (window.toast) window.toast('⬇️ Foto do produto baixada!');
+      } catch {
+        if (window.toast) window.toast('Erro ao baixar foto.');
+      }
+    };
+
+    // ---- Orçamento PDF & Imagem WhatsApp ----
     window.openQuotePdfModal = function (preselectedProdId) {
       const appState = window._getAppState ? window._getAppState() : { catalog: [], config: {} };
       const sel = document.getElementById('qpdfCatalogSelect');
@@ -207,10 +612,10 @@
         quotePdfItems.push(window._getCalcQuotePdfItem());
       } else if (preselectedProdId && window._getProductAdInfo) {
         const info = window._getProductAdInfo(preselectedProdId);
-        if (info) quotePdfItems.push({ name: info.name, qty: 1, unitPrice: info.pixPrice });
+        if (info) quotePdfItems.push({ name: info.name, qty: 1, unitPrice: info.pixPrice, image: info.image || '' });
       } else if (appState.catalog && appState.catalog.length > 0 && window._getProductAdInfo) {
         const info = window._getProductAdInfo(appState.catalog[0].id);
-        if (info) quotePdfItems.push({ name: info.name, qty: 1, unitPrice: info.pixPrice });
+        if (info) quotePdfItems.push({ name: info.name, qty: 1, unitPrice: info.pixPrice, image: info.image || '' });
       }
 
       renderQuotePdfItems();
@@ -227,12 +632,12 @@
       if (!prodId || !window._getProductAdInfo) return;
       const info = window._getProductAdInfo(prodId);
       if (!info) return;
-      quotePdfItems.push({ name: info.name, qty: 1, unitPrice: info.pixPrice });
+      quotePdfItems.push({ name: info.name, qty: 1, unitPrice: info.pixPrice, image: info.image || '' });
       renderQuotePdfItems();
     };
 
     window.addCustomItemToQuotePdf = function () {
-      quotePdfItems.push({ name: 'Peça Personalizada 3D', qty: 1, unitPrice: 35.00 });
+      quotePdfItems.push({ name: 'Peça Personalizada 3D', qty: 1, unitPrice: 35.00, image: '' });
       renderQuotePdfItems();
     };
 
@@ -251,33 +656,83 @@
 
     window.renderQuotePdfItems = renderQuotePdfItems;
 
+    window.downloadQuoteImage = async function () {
+      if (quotePdfItems.length === 0) {
+        if (window.toast) window.toast('Adicione pelo menos 1 item ao orçamento.');
+        return;
+      }
+      try {
+        const q = readQuoteFormData();
+        const blob = await renderQuoteImageBlob(q);
+        triggerBlobDownload(blob, `orcamento-3demix-${q.quoteNum}.png`);
+        if (window.toast) window.toast('🖼️ Imagem do orçamento baixada!');
+      } catch (e) {
+        if (window.toast) window.toast('Erro ao gerar imagem do orçamento.');
+      }
+    };
+
+    window.shareQuoteImageToWhatsApp = async function () {
+      if (quotePdfItems.length === 0) {
+        if (window.toast) window.toast('Adicione pelo menos 1 item ao orçamento.');
+        return;
+      }
+      try {
+        if (window.toast) window.toast('Gerando imagem do orçamento 3DEMIX...');
+        const q = readQuoteFormData();
+        const blob = await renderQuoteImageBlob(q);
+        const file = new File([blob], `orcamento-3demix-${q.quoteNum}.png`, { type: 'image/png' });
+
+        // 1. Celular (Android/iOS): compartilhamento nativo com a imagem anexada direto pro WhatsApp
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              title: `Orçamento ${q.quoteNum} — 3DEMIX`,
+              text: `Olá ${q.client}! Segue seu orçamento da 3DEMIX (Total: ${brl(q.total)}).`,
+              files: [file]
+            });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+
+        // 2. PC (Windows): copia a imagem PNG para a área de transferência + abre o WhatsApp da pessoa
+        let copied = false;
+        try { copied = await copyPngBlobToClipboard(blob); } catch { copied = false; }
+        if (!copied) triggerBlobDownload(blob, `orcamento-3demix-${q.quoteNum}.png`);
+
+        const phoneDigits = String(q.clientPhone || '').replace(/\D/g, '');
+        const fullPhone = phoneDigits ? (phoneDigits.startsWith('55') ? phoneDigits : '55' + phoneDigits) : '';
+        const intro = encodeURIComponent(`Olá ${q.client}! Segue seu orçamento da *3DEMIX* (Total: ${brl(q.total)}):`);
+        const waUrl = fullPhone ? `https://wa.me/${fullPhone}?text=${intro}` : `https://wa.me/?text=${intro}`;
+        window.open(waUrl, '_blank', 'noopener');
+
+        if (window.toast) {
+          window.toast(copied
+            ? '✅ Imagem do orçamento copiada! Aperte Ctrl+V na conversa do WhatsApp.'
+            : '✅ Imagem baixada e WhatsApp aberto — anexe o arquivo na conversa.');
+        }
+      } catch (e) {
+        console.error(e);
+        if (window.toast) window.toast('Erro ao gerar imagem para o WhatsApp.');
+      }
+    };
+
     window.generateQuotePdf = function () {
       if (quotePdfItems.length === 0) {
         if (window.toast) window.toast('Adicione pelo menos 1 item ao orçamento.');
         return;
       }
 
-      const appState = window._getAppState ? window._getAppState() : { config: {} };
-      const client = (document.getElementById('qpdfClient')?.value || '').trim() || 'Cliente';
-      const leadTime = (document.getElementById('qpdfLeadTime')?.value || '').trim() || '2 a 3 dias úteis';
-      const validity = (document.getElementById('qpdfValidity')?.value || '').trim() || '7 dias';
-      const pixKey = (document.getElementById('qpdfPixKey')?.value || '').trim();
-      const notes = (document.getElementById('qpdfNotes')?.value || '').trim();
-      const discount = Math.max(0, parseFloat(document.getElementById('qpdfDiscount')?.value) || 0);
-
-      // Salva chave Pix na configuração da loja para reutilizar nos próximos orçamentos
-      if (pixKey && window._savePixKeyConfig) window._savePixKeyConfig(pixKey);
-
-      const subtotal = quotePdfItems.reduce((s, it) => s + (it.qty * it.unitPrice), 0);
-      const total = Math.max(0, subtotal - discount);
-      const today = new Date().toLocaleDateString('pt-BR');
-      const quoteNum = `3DM-${String(Date.now()).slice(-5)}`;
-      const wa = (appState.config && appState.config.whatsapp) || '';
-      const ig = (appState.config && appState.config.instagram) || '@3demix';
-
-      const rowsHtml = quotePdfItems.map((it, idx) => `
+      const q = readQuoteFormData();
+      const rowsHtml = quotePdfItems.map((it) => `
         <tr>
-          <td style="padding:10px 8px;border-bottom:1px solid #DBE1F0;color:#4A5179;">${idx + 1}</td>
+          <td style="padding:10px 8px;border-bottom:1px solid #DBE1F0;width:54px;">
+            ${it.image
+              ? `<img src="${it.image}" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid #DBE1F0;display:block;" />`
+              : `<div style="width:44px;height:44px;border-radius:8px;background:#F2F5FB;border:1px solid #DBE1F0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;color:#0A3FD6;">3D</div>`
+            }
+          </td>
           <td style="padding:10px 8px;border-bottom:1px solid #DBE1F0;font-weight:700;color:#050B3A;">${esc(it.name)}</td>
           <td style="padding:10px 8px;border-bottom:1px solid #DBE1F0;text-align:center;">${it.qty}</td>
           <td style="padding:10px 8px;border-bottom:1px solid #DBE1F0;text-align:right;">${brl(it.unitPrice)}</td>
@@ -289,7 +744,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <title>Orçamento ${quoteNum} — 3DEMIX</title>
+  <title>Orçamento ${q.quoteNum} — 3DEMIX</title>
   <style>
     @font-face { font-family:'Montserrat'; src:url('/marca/montserrat-latin.woff2') format('woff2'); font-weight:400 900; }
     @page { size: A4 portrait; margin: 12mm; }
@@ -328,20 +783,20 @@
         <div style="font-size:11px;opacity:0.9;margin-top:4px;">Impressão 3D • Do digital ao real!</div>
       </div>
       <div class="meta">
-        <strong>ORÇAMENTO ${quoteNum}</strong>
-        <div>Data: ${today}</div>
-        <div>Validade: ${esc(validity)}</div>
+        <strong>ORÇAMENTO ${q.quoteNum}</strong>
+        <div>Data: ${q.today}</div>
+        <div>Validade: ${esc(q.validity)}</div>
       </div>
     </div>
 
     <div class="box-row">
       <div class="box">
         <h4>Cliente</h4>
-        <div style="font-size:14px;font-weight:800;">${esc(client)}</div>
+        <div style="font-size:14px;font-weight:800;">${esc(q.client)}</div>
       </div>
       <div class="box">
         <h4>Produção &amp; Entrega</h4>
-        <div>Prazo estimado: <strong>${esc(leadTime)}</strong></div>
+        <div>Prazo estimado: <strong>${esc(q.leadTime)}</strong></div>
         <div>Catálogo online: <strong>3demix.com.br</strong></div>
       </div>
     </div>
@@ -349,7 +804,7 @@
     <table>
       <thead>
         <tr>
-          <th style="width:36px;">#</th>
+          <th style="width:54px;">Foto</th>
           <th>Descrição da Peça</th>
           <th style="width:55px;text-align:center;">Qtd</th>
           <th style="width:95px;text-align:right;">Unitário</th>
@@ -361,28 +816,28 @@
 
     <div class="totals">
       <div class="totals-box">
-        <div class="t-row"><span>Subtotal</span><strong>${brl(subtotal)}</strong></div>
-        ${discount > 0 ? `<div class="t-row" style="color:#059669;"><span>Desconto</span><strong>-${brl(discount)}</strong></div>` : ''}
-        <div class="t-row t-final"><span>Total</span><span>${brl(total)}</span></div>
+        <div class="t-row"><span>Subtotal</span><strong>${brl(q.subtotal)}</strong></div>
+        ${q.discount > 0 ? `<div class="t-row" style="color:#059669;"><span>Desconto</span><strong>-${brl(q.discount)}</strong></div>` : ''}
+        <div class="t-row t-final"><span>Total</span><span>${brl(q.total)}</span></div>
       </div>
     </div>
 
-    ${notes ? `<div class="box" style="margin-top:14px;"><h4>Observações</h4><div>${esc(notes)}</div></div>` : ''}
+    ${q.notes ? `<div class="box" style="margin-top:14px;"><h4>Observações</h4><div>${esc(q.notes)}</div></div>` : ''}
 
     <div class="pix-card">
       <div>
         <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.8px;color:#00E5FF;font-weight:800;">Pagamento facilitado via Pix</div>
-        <div style="font-size:13px;font-weight:700;margin-top:3px;">${pixKey ? 'Chave Pix: ' + esc(pixKey) : 'Consulte nossa chave Pix ou link de cartão no WhatsApp'}</div>
+        <div style="font-size:13px;font-weight:700;margin-top:3px;">${q.pixKey ? 'Chave Pix: ' + esc(q.pixKey) : 'Consulte nossa chave Pix ou link de cartão no WhatsApp'}</div>
       </div>
       <div style="text-align:right;font-size:11px;">
         <div style="font-weight:800;color:#00E5FF;">3demix.com.br</div>
-        <div>${[ig, wa ? 'WhatsApp: ' + wa : ''].filter(Boolean).map(esc).join(' • ')}</div>
+        <div>${[q.ig, q.wa ? 'WhatsApp: ' + q.wa : ''].filter(Boolean).map(esc).join(' • ')}</div>
       </div>
     </div>
 
     <div class="footer">
       <span><strong>3DEMIX — Impressão 3D</strong> • Peças sob demanda em alta precisão</span>
-      <span>Orçamento gerado em ${today}</span>
+      <span>Orçamento gerado em ${q.today}</span>
     </div>
   </div>
   <script>setTimeout(function(){ window.print(); }, 350);<\/script>

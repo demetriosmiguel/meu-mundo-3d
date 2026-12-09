@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.10.0)
+// 3DEMIX — Core Application Engine (v2.10.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.10.0';
+const APP_VERSION = 'v2.10.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.10.1',
+    date: '09/12/2026',
+    title: 'Copiar Foto no Anúncio + Foto & Envio Visual no Orçamento WhatsApp',
+    current: true,
+    changes: [
+      'Gerador de Anúncio (Shopee/ML/Instagram) agora exibe a foto do produto com botões 🖼️ Copiar Foto (Ctrl+V direto) e ⬇️ Baixar.',
+      'Orçamento Profissional (PDF A4) agora exibe a foto de cada produto na tabela de itens.',
+      'Novo botão 💬 Mandar p/ WhatsApp que gera o orçamento no mesmo layout visual 3DEMIX (PNG em alta resolução) pronto para enviar no WhatsApp do cliente no celular ou PC!'
+    ]
+  },
+  {
     version: 'v2.10.0',
     date: '09/12/2026',
     title: 'Mega Pacote de Vendas 3DEMIX (5 Novidades)',
-    current: true,
+    current: false,
     changes: [
       '📸 Foto já na Calculadora + botão Mostrar/Ocultar na Vitrine (3demix.com.br) em 1 clique no Catálogo.',
       '🏷️ Selo ★ Mais Vendido e Preço Promocional "De / Por" direto na Calculadora e exibidos automaticamente na vitrine 3demix.com.br.',
@@ -2900,7 +2911,8 @@ window._getProductAdInfo = function (prodId) {
     mlPremiumPrice: Math.round(computeChannelPrice(c.total, getCh('ml_premium', 4), p.margin).price * 100) / 100,
     availableColors: state.filaments.filter((f) => (f.leftGrams || 0) >= 50).map((f) => f.name.replace(/\s*\([^)]*\)/g, '')),
     instagram: state.config.instagram || '@3demix',
-    whatsapp: state.config.whatsapp || ''
+    whatsapp: state.config.whatsapp || '',
+    image: getProductImage(p)
   };
 };
 
@@ -2910,7 +2922,9 @@ window._getCalcQuotePdfItem = function () {
   const pixCh = state.config.channels.find((ch) => ch.id === 'pix') || state.config.channels[0];
   const psych = document.getElementById('cPsychPrice') && document.getElementById('cPsychPrice').checked;
   const price = Math.round(computeChannelPrice(c.total, pixCh, item.margin, { psychPrice: psych }).price * 100) / 100;
-  return { name: item.name, qty: 1, unitPrice: price };
+  const existingProd = editingProductId ? state.catalog.find((x) => x.id === editingProductId) : null;
+  const image = pendingCalcPhotoDataUrl || (existingProd ? getProductImage(existingProd) : '');
+  return { name: item.name, qty: 1, unitPrice: price, image };
 };
 
 window._savePixKeyConfig = function (pixKey) {

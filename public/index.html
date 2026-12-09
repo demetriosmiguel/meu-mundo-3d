@@ -1591,6 +1591,21 @@
           <span id="adPriceHint" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--primary)]"></span>
         </div>
 
+        <!-- Foto do Produto para Copiar / Baixar -->
+        <div id="adPhotoBox" class="hidden p-3 rounded-xl bg-[var(--secondary)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <img id="adPhotoImg" src="" alt="Foto do produto" class="w-16 h-16 rounded-xl object-cover border border-[var(--border)] shrink-0 bg-[var(--card)]" />
+            <div class="min-w-0">
+              <div class="font-bold text-[var(--foreground)]">Foto do Produto</div>
+              <p class="text-[11px] text-[var(--muted-foreground)]">Copie a foto e dê <strong>Ctrl + V</strong> direto no anúncio ou baixe no celular.</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="copyAdPhoto()" class="px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 cursor-pointer whitespace-nowrap">🖼️ Copiar Foto</button>
+            <button type="button" onclick="downloadAdPhoto()" class="px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] font-semibold hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">⬇️ Baixar</button>
+          </div>
+        </div>
+
         <div class="space-y-1">
           <div class="flex items-center justify-between">
             <label class="font-bold text-[var(--muted-foreground)]">Título Otimizado</label>
@@ -1607,7 +1622,7 @@
             <label class="font-bold text-[var(--muted-foreground)]">Descrição / Legenda Completa</label>
             <button type="button" onclick="copyAdDesc()" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 cursor-pointer">📋 Copiar Descrição</button>
           </div>
-          <textarea id="adDescOut" rows="11" class="w-full p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs leading-relaxed font-sans"></textarea>
+          <textarea id="adDescOut" rows="10" class="w-full p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs leading-relaxed font-sans"></textarea>
         </div>
       </div>
       <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex justify-end">
@@ -1621,18 +1636,25 @@
     <div onclick="event.stopPropagation()" class="friendly-card max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
       <div class="p-4 sm:p-5 border-b border-[var(--border)] flex items-center justify-between gap-3">
         <div>
-          <h3 class="text-base font-bold">📄 Orçamento Profissional em PDF — 3DEMIX</h3>
-          <p class="text-xs text-[var(--muted-foreground)]">Monte um orçamento com 1 ou vários itens, prazo, validade e chave Pix para enviar ao cliente.</p>
+          <h3 class="text-base font-bold">📄 Orçamento Profissional — 3DEMIX</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Inclui foto das peças, prazo, validade e Pix. Salve em PDF ou envie o mesmo layout visual direto no WhatsApp!</p>
         </div>
         <button onclick="closeQuotePdfModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Fechar ✕</button>
       </div>
 
       <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-[var(--muted-foreground)] mb-1">Nome do Cliente / Empresa</label>
             <input id="qpdfClient" type="text" placeholder="Ex: João Silva / Empresa X" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
           </div>
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">WhatsApp do Cliente (opcional)</label>
+            <input id="qpdfClientPhone" type="text" placeholder="Ex: 31999999999" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-[var(--muted-foreground)] mb-1">Prazo de Produção</label>
             <input id="qpdfLeadTime" type="text" value="2 a 3 dias úteis" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
@@ -1675,9 +1697,11 @@
         </div>
       </div>
 
-      <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex items-center justify-end gap-2">
-        <button onclick="closeQuotePdfModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] cursor-pointer">Cancelar</button>
-        <button onclick="generateQuotePdf()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">🖨️ Gerar / Salvar PDF</button>
+      <div class="px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--background)] flex flex-wrap items-center justify-end gap-2">
+        <button onclick="closeQuotePdfModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] cursor-pointer">Cancelar</button>
+        <button onclick="downloadQuoteImage()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">🖼️ Baixar Imagem</button>
+        <button onclick="shareQuoteImageToWhatsApp()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition cursor-pointer whitespace-nowrap">💬 Mandar p/ WhatsApp</button>
+        <button onclick="generateQuotePdf()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">🖨️ Gerar PDF</button>
       </div>
     </div>
   </div>
