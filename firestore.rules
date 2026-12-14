@@ -187,11 +187,22 @@ service cloud.firestore {
                     && request.resource.data.storeUid.size() > 0
                     && request.resource.data.status == 'pending'
                     && request.resource.data.targetType == 'private'
+                    && request.resource.data.message is string
+                    && request.resource.data.message.size() > 0
+                    && request.resource.data.message.size() <= 1500
+                    && request.resource.data.targetPhone is string
+                    && request.resource.data.targetPhone.size() >= 10
+                    && request.resource.data.targetPhone.size() <= 15
                     && (
                       isStoreMember(request.resource.data.storeUid)
                       || (
                         request.resource.data.customerUid == request.auth.uid
                         && request.resource.data.stage == 'afazer'
+                        && request.resource.data.orderId is string
+                        && draftId == ('wa_' + request.resource.data.orderId + '_afazer')
+                        && exists(/databases/$(database)/documents/store_orders/$(request.resource.data.orderId))
+                        && get(/databases/$(database)/documents/store_orders/$(request.resource.data.orderId)).data.customerUid == request.auth.uid
+                        && get(/databases/$(database)/documents/store_orders/$(request.resource.data.orderId)).data.storeUid == request.resource.data.storeUid
                       )
                     );
     }
