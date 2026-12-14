@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   '/sales-tools.js',
   '/team-audit.js',
   '/workspace-access.js',
+  '/vitrine-cliente.js',
   '/tasks-board.js',
   '/manifest.json',
   '/marca/icone-192.png',

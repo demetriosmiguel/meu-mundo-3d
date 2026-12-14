@@ -95,9 +95,10 @@ service cloud.firestore {
         || (
           docId == 'loja'
           && (
-            (resource != null && resource.data.storeUid is string && isStoreMember(resource.data.storeUid))
+            (resource != null && 'storeUid' in resource.data && resource.data.storeUid is string && isStoreMember(resource.data.storeUid))
             || (
-              (resource == null || !(resource.data.storeUid is string))
+              (resource == null || !('storeUid' in resource.data))
+              && 'storeUid' in request.resource.data
               && request.resource.data.storeUid is string
               && isStoreMember(request.resource.data.storeUid)
               && exists(/databases/$(database)/documents/users/$(request.resource.data.storeUid)/app/state)
@@ -155,10 +156,9 @@ service cloud.firestore {
 
     // Avaliações de clientes (públicas somente quando approved == true)
     match /store_reviews/{reviewId} {
-      allow read: if (resource != null && resource.data.approved == true)
+      allow read: if resource.data.approved == true
                   || (
                     request.auth != null
-                    && resource != null
                     && (
                       resource.data.customerUid == request.auth.uid
                       || isStoreMember(resource.data.storeUid)
