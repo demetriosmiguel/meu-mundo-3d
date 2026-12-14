@@ -209,3 +209,13 @@ test('Auditoria de segurança de firestore.rules: chaves balanceadas e regras bl
   assert.match(rules, /request\.resource\.data\.message\.size\(\) <= 1500/);
   assert.match(rules, /request\.resource\.data\.targetType == 'private'/);
 });
+
+test('Cloud Function Melhor Envio: functions/index.js passa em node --check e valida secret/CORS', () => {
+  const fnPath = path.join(ROOT, 'functions', 'index.js');
+  execFileSync(process.execPath, ['--check', fnPath], { stdio: 'pipe' });
+  const src = read('functions/index.js');
+  assert.match(src, /defineSecret\('MELHOR_ENVIO_TOKEN'\)/);
+  assert.match(src, /southamerica-east1/);
+  assert.match(src, /melhorenvio\.com\.br\/api\/v2\/me\/shipment\/calculate/);
+  assert.match(src, /https:\/\/3demix\.com\.br/);
+});

@@ -180,6 +180,8 @@ export function normalizarPayload(bruto) {
       if (produto.featured) item.featured = true;
       const de = numero(produto.comparePrice);
       if (de > 0) item.comparePrice = de;
+      const peso = numero(produto.weightGrams);
+      if (peso > 0) item.weightGrams = Math.round(peso);
       return item;
     }),
   };
@@ -189,6 +191,17 @@ export function normalizarPayload(bruto) {
   if (pixKey) normalizado.pixKey = pixKey;
   const googleReviewUrl = texto(entrada.googleReviewUrl).trim();
   if (googleReviewUrl) normalizado.googleReviewUrl = googleReviewUrl;
+  if (entrada.shipping && typeof entrada.shipping === 'object') {
+    const s = entrada.shipping;
+    normalizado.shipping = {
+      originCep: limparCep(s.originCep || '31525020') || '31525020',
+      packWeightGrams: Math.max(0, Math.round(numero(s.packWeightGrams) || 100)),
+      boxHeight: Math.max(2, Math.round(numero(s.boxHeight) || 8)),
+      boxWidth: Math.max(11, Math.round(numero(s.boxWidth) || 12)),
+      boxLength: Math.max(16, Math.round(numero(s.boxLength) || 17)),
+      freeShipMin: Math.max(0, Math.round(numero(s.freeShipMin) * 100) / 100),
+    };
+  }
   return normalizado;
 }
 
@@ -319,17 +332,25 @@ export function textoQuantidade(quantidade) {
 
 // Texto do pedido enviado ao WhatsApp. As linhas vazias são filtradas de propósito (a mensagem
 // sai sem linha em branco): é o formato que a loja já recebe hoje.
-export function mensagemPedido(sacola, pagamento, cliente) {
+export function mensagemPedido(sacola, pagamento, cliente, frete) {
   const noPix = pagamento === 'pix';
   const preco = (item) => (noPix ? item.precoPix : item.precoCartao) * item.quantidade;
-  const total = sacola.reduce((soma, item) => soma + preco(item), 0);
+  const subtotal = sacola.reduce((soma, item) => soma + preco(item), 0);
+  const valorFrete = frete && !frete.retirada ? (Number(frete.price) || 0) : 0;
+  const total = subtotal + valorFrete;
   const nome = (cliente || '').trim();
+  const linhaFrete = frete
+    ? (frete.retirada
+      ? '📍 *Entrega:* Retirada em BH (Grátis)'
+      : `🚚 *Frete:* ${frete.company || ''} ${frete.name || 'Entrega'} — ${valorFrete === 0 ? 'Grátis' : formatarBrl(valorFrete)}${frete.days ? ` (${frete.days} dias úteis)` : ''}${frete.cep ? ` • CEP ${frete.cep}` : ''}`.replace(/\s+/g, ' ').trim())
+    : '';
   return [
     '🛍️ *Novo Pedido — Vitrine 3DEMIX*',
     nome ? `👤 *Cliente:* ${nome}` : '',
     '',
     ...sacola.map((item, posicao) => `${posicao + 1}. *${item.quantidade}x ${item.nome}*\n   🎨 Cor: ${item.nomeDaCor} — ${formatarBrl(preco(item))}`),
     '',
+    linhaFrete,
     `💳 *Forma de pagamento:* ${noPix ? 'Pix (com desconto)' : 'Cartão'}`,
     `💰 *Total estimado:* ${formatarBrl(total)}`,
     '',
@@ -350,6 +371,56 @@ export const ETAPAS_PEDIDO = [
 
 export function limparCep(cep) {
   return String(cep || '').replace(/\D/g, '').slice(0, 8);
+}
+
+export function calcularPacoteSacola(sacola, shippingConfig, produtos = []) {
+  const cfg = shippingConfig && typeof shippingConfig === 'object' ? shippingConfig : {};
+  const packWeightGrams = Number.isFinite(Number(cfg.packWeightGrams)) ? Math.max(0, Number(cfg.packWeightGrams)) : 100;
+  let pesoPecasGramas = 0;
+  let totalUnidades = 0;
+
+  for (const item of (Array.isArray(sacola) ? sacola : [])) {
+    const qty = Math.max(1, Number(item.quantidade) || 1);
+    totalUnidades += qty;
+    let pesoUnit = Number(item.pesoGramas) || 0;
+    if (!pesoUnit && Array.isArray(produtos)) {
+      const prod = produtos.find((p) => p && p.id === item.idDoProduto);
+      pesoUnit = Number(prod && prod.weightGrams) || 0;
+    }
+    pesoPecasGramas += (pesoUnit > 0 ? pesoUnit : 80) * qty;
+  }
+
+  const totalGramas = pesoPecasGramas + packWeightGrams;
+  const weightKg = Math.max(0.05, Math.round((totalGramas / 1000) * 1000) / 1000);
+  const baseHeight = Math.max(2, Math.round(Number(cfg.boxHeight) || 8));
+  const widthCm = Math.max(11, Math.round(Number(cfg.boxWidth) || 12));
+  const lengthCm = Math.max(16, Math.round(Number(cfg.boxLength) || 17));
+  // Se houver várias peças, cresce suavemente a altura da caixa sem exagerar
+  const heightCm = Math.min(60, baseHeight + Math.max(0, totalUnidades - 1) * 2);
+
+  return {
+    originCep: limparCep(cfg.originCep || '31525020') || '31525020',
+    weightKg,
+    heightCm,
+    widthCm,
+    lengthCm,
+    freeShipMin: Math.max(0, Number(cfg.freeShipMin) || 0),
+  };
+}
+
+export function aplicarFreteGratis(opcoes, subtotal, freeShipMin) {
+  const listaOpcoes = Array.isArray(opcoes) ? opcoes.map((o) => ({ ...o })) : [];
+  if (listaOpcoes.length === 0) return listaOpcoes;
+  const minimo = Number(freeShipMin) || 0;
+  if (minimo > 0 && Number(subtotal) >= minimo) {
+    listaOpcoes[0] = {
+      ...listaOpcoes[0],
+      originalPrice: listaOpcoes[0].price,
+      price: 0,
+      freteGratis: true,
+    };
+  }
+  return listaOpcoes;
 }
 
 export function mensagemSuporteAvaliacao(codigoPedido, nota, comentario) {

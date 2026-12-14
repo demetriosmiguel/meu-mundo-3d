@@ -25,10 +25,10 @@
   <link rel="icon" href="/marca/icone-192.png" />
   <link rel="apple-touch-icon" href="/marca/icone-192.png" />
   <link rel="preload" href="/marca/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/vitrine.css?v=2170" />
+  <link rel="stylesheet" href="/vitrine.css?v=2180" />
   <!-- Fotos padrão do catálogo (window.DEFAULT_IMAGES), compartilhadas com o Painel -->
   <script src="/default-images.js" defer></script>
-  <script type="module" src="/vitrine.js?v=2170"></script>
+  <script type="module" src="/vitrine.js?v=2180"></script>
 </head>
 <body>
   <a class="pular" href="#catalogo">Ir para o catálogo</a>
@@ -256,6 +256,20 @@
     </div>
     <div id="sacolaItens" class="sacola__itens"></div>
     <div id="sacolaFecho" class="sacola__fecho">
+      <div id="sacolaFreteBox" class="sacola-frete">
+        <div class="sacola-frete__modos" role="group" aria-label="Forma de recebimento">
+          <button id="freteModoRetirada" type="button" class="frete-modo" aria-pressed="true">📍 Retirada BH (Grátis)</button>
+          <button id="freteModoEntrega" type="button" class="frete-modo" aria-pressed="false">🚚 Entrega (CEP)</button>
+        </div>
+        <div id="sacolaFreteEntrega" class="sacola-frete__entrega" hidden>
+          <div class="campo-linha-cep">
+            <input id="sacolaCep" class="campo" type="text" inputmode="numeric" maxlength="9" placeholder="Digite seu CEP (ex: 30140-071)" aria-label="CEP para calcular frete" />
+            <button id="btnCalcularFreteSacola" type="button" class="botao botao--contorno">Calcular</button>
+          </div>
+          <p id="sacolaFreteStatus" class="sacola-frete__status" hidden></p>
+          <div id="sacolaFreteOpcoes" class="sacola-frete__opcoes" role="group" aria-label="Opções de frete"></div>
+        </div>
+      </div>
       <div class="pagamentos" role="group" aria-label="Forma de pagamento">
         <button id="pagarPix" type="button" class="pagamento" aria-pressed="true">Pix <strong id="totalPix" class="numeros">R$ 0,00</strong></button>
         <button id="pagarCartao" type="button" class="pagamento" aria-pressed="false">Cartão <strong id="totalCartao" class="numeros">R$ 0,00</strong></button>

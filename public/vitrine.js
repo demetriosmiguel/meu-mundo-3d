@@ -13,6 +13,8 @@ import {
   MENSAGEM_SOB_MEDIDA,
   adicionarASacola,
   alterarQuantidade,
+  aplicarFreteGratis,
+  calcularPacoteSacola,
   carregarDados,
   corDoProduto,
   coresDaPeca,
@@ -20,6 +22,7 @@ import {
   decodificarPayloadDoHash,
   filtrarProdutos,
   formatarBrl,
+  limparCep,
   mensagemPedido,
   mensagemPedirProduto,
   montarDoEstadoLocal,
@@ -28,10 +31,11 @@ import {
   seloDeDesconto,
   textoQuantidade,
   totaisDaSacola,
-} from '/vitrine-core.js?v=2170';
+} from '/vitrine-core.js?v=2180';
 import { FORMAS, iniciarMesa } from '/vitrine-mesa.js';
-import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2170';
+import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2180';
 
+const FRETE_API_URL = 'https://southamerica-east1-meu-mundo-3d-cef5a.cloudfunctions.net/calcularFreteMelhorEnvio';
 const TEMPO_DO_AVISO_MS = 2400;
 const CORES_NA_MESA = 8;
 const PAUSA_ENTRE_PECAS_MS = 2600; // tempo da peça pronta na mesa antes da próxima
@@ -42,6 +46,9 @@ let pagamento = 'pix';
 let pecaAberta = null; // produto mostrado na janela de detalhe
 const coresEscolhidas = new Map(); // id do produto -> nome da cor
 const sacola = [];
+let modoFrete = 'retirada'; // 'retirada' | 'entrega'
+let opcoesFrete = [];
+let freteSelecionado = { retirada: true, price: 0 };
 
 const porId = (id) => document.getElementById(id);
 
@@ -380,6 +387,135 @@ function atualizarResumoDaSacola() {
   }
 }
 
+function valorFreteAtual() {
+  if (modoFrete !== 'entrega' || !freteSelecionado || freteSelecionado.retirada) return 0;
+  return Number(freteSelecionado.price) || 0;
+}
+
+function definirModoFrete(modo) {
+  modoFrete = modo === 'entrega' ? 'entrega' : 'retirada';
+  porId('freteModoRetirada')?.setAttribute('aria-pressed', String(modoFrete === 'retirada'));
+  porId('freteModoEntrega')?.setAttribute('aria-pressed', String(modoFrete === 'entrega'));
+  const boxEntrega = porId('sacolaFreteEntrega');
+  if (boxEntrega) boxEntrega.hidden = modoFrete !== 'entrega';
+
+  if (modoFrete === 'retirada') {
+    freteSelecionado = { retirada: true, price: 0 };
+  } else if (opcoesFrete.length > 0) {
+    freteSelecionado = opcoesFrete[0];
+  } else {
+    freteSelecionado = null;
+  }
+  desenharOpcoesFrete();
+  desenharSacola();
+}
+
+function desenharOpcoesFrete() {
+  const container = porId('sacolaFreteOpcoes');
+  if (!container) return;
+  if (modoFrete !== 'entrega' || opcoesFrete.length === 0) {
+    container.replaceChildren();
+    return;
+  }
+
+  container.replaceChildren(...opcoesFrete.map((opt) => {
+    const selecionado = freteSelecionado && freteSelecionado.id === opt.id;
+    const btn = criar('button', 'frete-opcao');
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(Boolean(selecionado)));
+    const esq = criar('div', 'frete-opcao__info');
+    esq.append(
+      criar('strong', 'frete-opcao__nome', `${opt.company} • ${opt.name}`),
+      criar('span', 'frete-opcao__prazo', opt.days ? `Entrega em até ${opt.days} ${opt.days === 1 ? 'dia útil' : 'dias úteis'}` : 'Prazo informado no envio'),
+    );
+    const precoTxt = opt.freteGratis ? 'GRÁTIS 🎉' : formatarBrl(opt.price);
+    const dir = criar('strong', 'frete-opcao__preco numeros', precoTxt);
+    btn.append(esq, dir);
+    btn.addEventListener('click', () => {
+      freteSelecionado = opt;
+      desenharOpcoesFrete();
+      desenharSacola();
+    });
+    return btn;
+  }));
+}
+
+async function calcularFreteNaSacola() {
+  const cepInput = porId('sacolaCep');
+  const statusEl = porId('sacolaFreteStatus');
+  const btn = porId('btnCalcularFreteSacola');
+  const cep = limparCep(cepInput?.value || '');
+  if (cep.length !== 8) {
+    if (statusEl) {
+      statusEl.textContent = 'Digite um CEP válido com 8 dígitos.';
+      statusEl.hidden = false;
+    }
+    return;
+  }
+
+  const totais = totaisDaSacola(sacola);
+  const subtotal = pagamento === 'pix' ? totais.pix : totais.cartao;
+  const pacote = calcularPacoteSacola(sacola, dados.shipping, dados.products);
+
+  if (btn) btn.disabled = true;
+  if (statusEl) {
+    statusEl.textContent = `Calculando frete (${Math.round(pacote.weightKg * 1000)}g)...`;
+    statusEl.hidden = false;
+  }
+
+  try {
+    const resp = await fetch(FRETE_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCep: pacote.originCep,
+        toCep: cep,
+        insuranceValue: subtotal,
+        package: {
+          weightKg: pacote.weightKg,
+          heightCm: pacote.heightCm,
+          widthCm: pacote.widthCm,
+          lengthCm: pacote.lengthCm,
+        },
+      }),
+    });
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json || !json.ok || !Array.isArray(json.options) || json.options.length === 0) {
+      opcoesFrete = [];
+      freteSelecionado = null;
+      if (statusEl) {
+        statusEl.textContent = (json && json.error) || 'Não encontramos opções de frete para este CEP. Combine o envio pelo WhatsApp.';
+        statusEl.hidden = false;
+      }
+      desenharOpcoesFrete();
+      desenharSacola();
+      return;
+    }
+
+    const comCep = json.options.map((o) => ({ ...o, cep }));
+    opcoesFrete = aplicarFreteGratis(comCep, subtotal, pacote.freeShipMin);
+    freteSelecionado = opcoesFrete[0];
+    if (statusEl) {
+      const gratisInfo = opcoesFrete[0].freteGratis ? ' 🎉 Você ganhou Frete Grátis!' : '';
+      statusEl.textContent = `Escolha a transportadora abaixo (${Math.round(pacote.weightKg * 1000)}g):${gratisInfo}`;
+      statusEl.hidden = false;
+    }
+    desenharOpcoesFrete();
+    desenharSacola();
+  } catch {
+    opcoesFrete = [];
+    freteSelecionado = null;
+    if (statusEl) {
+      statusEl.textContent = 'Cotação online indisponível no momento — você pode finalizar e combinar o frete pelo WhatsApp.';
+      statusEl.hidden = false;
+    }
+    desenharOpcoesFrete();
+    desenharSacola();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function desenharSacola() {
   const itens = porId('sacolaItens');
   const vazia = sacola.length === 0;
@@ -392,8 +528,9 @@ function desenharSacola() {
   }
 
   const totais = totaisDaSacola(sacola);
-  porId('totalPix').textContent = formatarBrl(totais.pix);
-  porId('totalCartao').textContent = formatarBrl(totais.cartao);
+  const frete = valorFreteAtual();
+  porId('totalPix').textContent = formatarBrl(totais.pix + frete);
+  porId('totalCartao').textContent = formatarBrl(totais.cartao + frete);
   porId('pagarPix').setAttribute('aria-pressed', String(pagamento === 'pix'));
   porId('pagarCartao').setAttribute('aria-pressed', String(pagamento === 'card'));
 
@@ -418,6 +555,9 @@ function desenharSacola() {
         alterarQuantidade(sacola, indice, delta);
         atualizarResumoDaSacola();
         desenharSacola();
+        if (modoFrete === 'entrega' && opcoesFrete.length > 0 && sacola.length > 0) {
+          calcularFreteNaSacola();
+        }
         // A linha é refeita (ou some, se a quantidade zerou): devolve o foco para quem usa teclado.
         const destino = document.querySelector(`[data-foco="quantidade-${indice}-${delta}"]`)
           || porId('janelaSacola').querySelector('[data-fechar]');
@@ -448,12 +588,15 @@ function escolherPagamento(modo) {
 
 function enviarPedido() {
   if (sacola.length === 0) return;
-  const mensagem = mensagemPedido(sacola, pagamento, porId('nomeCliente').value);
+  const mensagem = mensagemPedido(sacola, pagamento, porId('nomeCliente').value, freteSelecionado);
   window.open(linkWhatsapp(mensagem), '_blank', 'noopener');
 }
 
 function limparSacola() {
   sacola.length = 0;
+  opcoesFrete = [];
+  freteSelecionado = modoFrete === 'retirada' ? { retirada: true, price: 0 } : null;
+  desenharOpcoesFrete();
   atualizarResumoDaSacola();
   desenharSacola();
 }
@@ -511,6 +654,15 @@ async function iniciar() {
   });
   porId('pagarPix').addEventListener('click', () => escolherPagamento('pix'));
   porId('pagarCartao').addEventListener('click', () => escolherPagamento('card'));
+  porId('freteModoRetirada')?.addEventListener('click', () => definirModoFrete('retirada'));
+  porId('freteModoEntrega')?.addEventListener('click', () => definirModoFrete('entrega'));
+  porId('btnCalcularFreteSacola')?.addEventListener('click', calcularFreteNaSacola);
+  porId('sacolaCep')?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      calcularFreteNaSacola();
+    }
+  });
   porId('enviarPedido').addEventListener('click', enviarPedido);
   porId('janelaPeca').addEventListener('close', () => {
     const idDaPeca = pecaAberta?.id;
@@ -559,6 +711,7 @@ async function iniciar() {
       getDados: () => dados,
       getSacola: () => sacola,
       getPagamento: () => pagamento,
+      getFrete: () => freteSelecionado,
       limparSacola,
       avisar,
       linkWhatsapp,

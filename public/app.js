@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.17.0)
+// 3DEMIX — Core Application Engine (v2.18.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.17.0';
+const APP_VERSION = 'v2.18.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.18.0',
+    date: '14/12/2026',
+    title: 'Cotação Real de Frete via Melhor Envio na Vitrine (Peso Automático do Catálogo)',
+    current: true,
+    changes: [
+      'Cálculo real de frete (PAC, SEDEX, Jadlog e transportadoras do Melhor Envio) direto na sacola da Vitrine via Cloud Function V2 (southamerica-east1).',
+      'Peso automático: usa o peso em gramas do filamento que já existe em cada peça do catálogo + peso padrão da embalagem (configurável no Painel).',
+      'Nova configuração "📦 Frete & Embalagem Padrão (Melhor Envio)" em Configurações → Loja, A1 & Energia (CEP de origem 31525-020, embalagem, caixa padrão e faixa opcional de Frete Grátis).',
+      'Frete escolhido pelo cliente soma automaticamente nos totais Pix/Cartão, salva no pedido (store_orders), aparece no Kanban e vai detalhado na mensagem do WhatsApp.'
+    ]
+  },
+  {
     version: 'v2.17.0',
     date: '14/12/2026',
     title: 'Área do Cliente na Vitrine + Integração Kanban + Robô WhatsApp + Avaliações',
-    current: true,
+    current: false,
     changes: [
       'Vitrine 3demix.com.br agora tem botão "Entrar / Conta" (Google e E-mail/Senha), perfil do cliente com WhatsApp obrigatório, Retirada em BH ou Entrega com busca automática de CEP (ViaCEP).',
       'Checkout oficial na sacola grava pedidos em store_orders, exibe chave Pix Copia e Cola e envia confirmação automática para a fila do robô whatsapp-bot.',
@@ -379,6 +391,12 @@ const DEFAULT_STATE = {
     instagram: '@3demix',
     pixKey: '',
     googleReviewUrl: '',
+    originCep: '31525-020',
+    packWeightGrams: 100,
+    boxHeight: 8,
+    boxWidth: 12,
+    boxLength: 17,
+    freeShipMin: 0,
     basePrinterHours: 0,
     thermalRollWidth: 80,
     channels: [
@@ -1673,12 +1691,22 @@ window._buildVitrinePayload = function (compactForHash) {
     instagram: state.config.instagram || '@3demix',
     pixKey: state.config.pixKey || '',
     googleReviewUrl: state.config.googleReviewUrl || '',
+    shipping: {
+      originCep: String(state.config.originCep || '31525-020').replace(/\D/g, '').slice(0, 8) || '31525020',
+      packWeightGrams: Math.max(0, Number(state.config.packWeightGrams ?? 100) || 0),
+      boxHeight: Math.max(2, Number(state.config.boxHeight) || 8),
+      boxWidth: Math.max(11, Number(state.config.boxWidth) || 12),
+      boxLength: Math.max(16, Number(state.config.boxLength) || 17),
+      freeShipMin: Math.max(0, Number(state.config.freeShipMin) || 0),
+    },
     colors: state.filaments
       .filter((f) => (f.leftGrams || 0) >= 50)
       .map((f) => ({ name: formatColorNameForVitrine(f.name), type: f.type, color: f.color })),
     products: visibleCatalog.map((p) => {
       const c = computeCosts(p);
-      const primary = getFilament(getProductFilaments(p)[0].filId);
+      const prodFils = getProductFilaments(p);
+      const primary = getFilament(prodFils[0].filId);
+      const totalWeightGrams = Math.round(prodFils.reduce((s, item) => s + (Number(item.weight) || 0), 0));
       const entry = {
         id: p.id,
         name: p.name,
@@ -1687,6 +1715,7 @@ window._buildVitrinePayload = function (compactForHash) {
         pixPrice: Math.round(computeChannelPrice(c.total, pixCh, p.margin).price * 100) / 100,
         cardPrice: Math.round(computeChannelPrice(c.total, cardCh, p.margin).price * 100) / 100
       };
+      if (totalWeightGrams > 0) entry.weightGrams = totalWeightGrams;
       if (p.featured) entry.featured = true;
       if (Number(p.comparePrice) > 0) entry.comparePrice = Math.round(Number(p.comparePrice) * 100) / 100;
       if (!compactForHash) {
@@ -3106,6 +3135,12 @@ function renderConfigView() {
   document.getElementById('cfgInstagram').value = state.config.instagram || '@3demix';
   const googleRevEl = document.getElementById('cfgGoogleReviewUrl');
   if (googleRevEl) googleRevEl.value = state.config.googleReviewUrl || '';
+  if (document.getElementById('cfgOriginCep')) document.getElementById('cfgOriginCep').value = state.config.originCep || '31525-020';
+  if (document.getElementById('cfgPackWeightGrams')) document.getElementById('cfgPackWeightGrams').value = state.config.packWeightGrams ?? 100;
+  if (document.getElementById('cfgBoxHeight')) document.getElementById('cfgBoxHeight').value = state.config.boxHeight || 8;
+  if (document.getElementById('cfgBoxWidth')) document.getElementById('cfgBoxWidth').value = state.config.boxWidth || 12;
+  if (document.getElementById('cfgBoxLength')) document.getElementById('cfgBoxLength').value = state.config.boxLength || 17;
+  if (document.getElementById('cfgFreeShipMin')) document.getElementById('cfgFreeShipMin').value = state.config.freeShipMin || 0;
   document.getElementById('cfgBaseHours').value = state.config.basePrinterHours || 0;
   document.getElementById('cfgThermalWidth').value = String(state.config.thermalRollWidth || 80);
 
@@ -3148,6 +3183,12 @@ function saveConfig() {
   state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@3demix';
   const googleRevEl = document.getElementById('cfgGoogleReviewUrl');
   if (googleRevEl) state.config.googleReviewUrl = googleRevEl.value.trim();
+  if (document.getElementById('cfgOriginCep')) state.config.originCep = document.getElementById('cfgOriginCep').value.trim() || '31525-020';
+  if (document.getElementById('cfgPackWeightGrams')) state.config.packWeightGrams = Math.max(0, parseInt(document.getElementById('cfgPackWeightGrams').value, 10) || 0);
+  if (document.getElementById('cfgBoxHeight')) state.config.boxHeight = Math.max(2, parseInt(document.getElementById('cfgBoxHeight').value, 10) || 8);
+  if (document.getElementById('cfgBoxWidth')) state.config.boxWidth = Math.max(11, parseInt(document.getElementById('cfgBoxWidth').value, 10) || 12);
+  if (document.getElementById('cfgBoxLength')) state.config.boxLength = Math.max(16, parseInt(document.getElementById('cfgBoxLength').value, 10) || 17);
+  if (document.getElementById('cfgFreeShipMin')) state.config.freeShipMin = Math.max(0, parseFloat(document.getElementById('cfgFreeShipMin').value) || 0);
   state.config.basePrinterHours = parseFloat(document.getElementById('cfgBaseHours').value) || 0;
   state.config.thermalRollWidth = parseInt(document.getElementById('cfgThermalWidth').value, 10) || 80;
   if (window.logAudit) window.logAudit('update', 'Configurações', 'Atualizou configurações gerais da loja, A1 e energia');

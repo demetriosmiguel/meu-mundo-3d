@@ -33,7 +33,7 @@ import {
   mensagemPedido,
   mensagemSuporteAvaliacao,
   totaisDaSacola,
-} from '/vitrine-core.js?v=2170';
+} from '/vitrine-core.js?v=2180';
 
 const porId = (id) => document.getElementById(id);
 
@@ -81,7 +81,7 @@ function textoEstrelas(nota) {
   return '★'.repeat(n) + '☆'.repeat(5 - n);
 }
 
-export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento, limparSacola, avisar, linkWhatsapp }) {
+export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento, getFrete, limparSacola, avisar, linkWhatsapp }) {
   const auth = app ? getAuth(app) : null;
   const googleProvider = auth ? new GoogleAuthProvider() : null;
 
@@ -227,6 +227,10 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
       const nomeSacola = porId('nomeCliente');
       if (nomeSacola && !nomeSacola.value && perfilAtual.name) {
         nomeSacola.value = perfilAtual.name;
+      }
+      const cepSacola = porId('sacolaCep');
+      if (cepSacola && !cepSacola.value && perfilAtual.address && perfilAtual.address.cep) {
+        cepSacola.value = perfilAtual.address.cep;
       }
       atualizarBotaoTopo();
       preencherFormularioPerfil();
@@ -435,11 +439,14 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
     try {
       const pagamento = getPagamento();
       const totais = totaisDaSacola(sacola);
-      const totalFinal = pagamento === 'pix' ? totais.pix : totais.cartao;
+      const frete = typeof getFrete === 'function' ? getFrete() : null;
+      const shippingPrice = frete && !frete.retirada ? (Number(frete.price) || 0) : 0;
+      const subtotal = pagamento === 'pix' ? totais.pix : totais.cartao;
+      const totalFinal = Math.round((subtotal + shippingPrice) * 100) / 100;
       const code = gerarCodigoPedido();
       const orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       const items = sacola.map((it) => ({
-        prodId: it.id,
+        prodId: it.idDoProduto || it.id || '',
         name: it.nome,
         colorName: it.nomeDaCor,
         colorHex: it.cor,
@@ -448,6 +455,17 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         pixPrice: it.precoPix,
         cardPrice: it.precoCartao,
       }));
+
+      const shippingInfo = frete && !frete.retirada
+        ? {
+            company: frete.company || '',
+            name: frete.name || 'Entrega',
+            price: shippingPrice,
+            days: Number(frete.days) || 0,
+            cep: frete.cep || (perfilAtual.address && perfilAtual.address.cep) || '',
+            freteGratis: Boolean(frete.freteGratis),
+          }
+        : { retirada: true, price: 0 };
 
       const orderDoc = {
         code,
@@ -460,8 +478,11 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         address: perfilAtual.deliveryMode === 'entrega' ? perfilAtual.address : null,
         paymentMethod: pagamento,
         items,
-        totalPix: totais.pix,
-        totalCard: totais.cartao,
+        subtotal,
+        shippingPrice,
+        shipping: shippingInfo,
+        totalPix: totais.pix + shippingPrice,
+        totalCard: totais.cartao + shippingPrice,
         total: totalFinal,
         status: 'afazer',
         source: 'vitrine',
@@ -474,6 +495,9 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
 
       // Enfileira confirmação automática para o robô WhatsApp local
       const resumoItens = items.map((it) => `• ${it.qty}x ${it.name} (${it.colorName})`).join('\n');
+      const freteLinha = !shippingInfo.retirada
+        ? `📦 *Frete (${shippingInfo.company} ${shippingInfo.name}):* ${shippingPrice === 0 ? 'Grátis' : formatarBrl(shippingPrice)}${shippingInfo.days ? ` (${shippingInfo.days} dias úteis)` : ''}`
+        : '';
       const entregaLinha = orderDoc.deliveryMode === 'entrega' && orderDoc.address
         ? `🚚 *Entrega:* ${orderDoc.address.street}, ${orderDoc.address.number}${orderDoc.address.complement ? ' - ' + orderDoc.address.complement : ''} — ${orderDoc.address.neighborhood}, ${orderDoc.address.city}/${orderDoc.address.state} (CEP ${orderDoc.address.cep})`
         : '📍 *Retirada:* Belo Horizonte (combinamos o melhor horário)';
@@ -487,11 +511,12 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         '',
         resumoItens,
         '',
+        freteLinha,
         `💰 *Total:* ${formatarBrl(totalFinal)} (${pagamento === 'pix' ? 'Pix com desconto' : 'Cartão'})`,
         entregaLinha + pixLinha,
         '',
         '📌 Seu pedido já entrou na fila (*A Fazer*) e vamos te avisar por aqui a cada etapa até ficar pronto!',
-      ].join('\n');
+      ].filter((l) => l !== '').join('\n');
 
       const draftId = `wa_${orderId}_afazer`;
       setDoc(doc(db, 'whatsapp_queue', draftId), {
@@ -514,7 +539,7 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         total: totalFinal,
         pagamento,
         pixKey: dados.pixKey || '',
-        mensagemWhatsapp: mensagemPedido(sacola, pagamento, perfilAtual.name),
+        mensagemWhatsapp: mensagemPedido(sacola, pagamento, perfilAtual.name, frete),
       };
 
       limparSacola();

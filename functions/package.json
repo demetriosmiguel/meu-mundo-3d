@@ -1,0 +1,11 @@
+{
+  "name": "meumundo3d-functions",
+  "description": "Cloud Functions V2 da 3DEMIX (Cotação de frete Melhor Envio)",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-functions": "^6.0.1"
+  }
+}

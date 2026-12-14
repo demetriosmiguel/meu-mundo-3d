@@ -2097,3 +2097,104 @@ main {
   color: var(--texto-suave);
   margin-top: auto;
 }
+
+/* ========================================================================= */
+/* FRETE MELHOR ENVIO NA SACOLA (v2.18.0)                                    */
+/* ========================================================================= */
+
+.sacola-frete {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border-radius: var(--raio-caixa);
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+}
+
+.sacola-frete__modos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.frete-modo {
+  border: 1px solid var(--linha);
+  background: var(--fundo);
+  color: var(--texto-suave);
+  border-radius: 999px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.frete-modo[aria-pressed='true'] {
+  background: var(--acao);
+  border-color: var(--acao);
+  color: #ffffff;
+}
+
+.sacola-frete__entrega {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.sacola-frete__status {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.sacola-frete__opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 11rem;
+  overflow-y: auto;
+}
+
+.frete-opcao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--linha);
+  background: var(--fundo);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.frete-opcao[aria-pressed='true'] {
+  border-color: var(--acao);
+  background: rgba(10, 63, 214, 0.07);
+}
+
+.frete-opcao__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.frete-opcao__nome {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--noite);
+}
+
+.frete-opcao__prazo {
+  font-size: 0.72rem;
+  color: var(--texto-suave);
+}
+
+.frete-opcao__preco {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--acao);
+  white-space: nowrap;
+}

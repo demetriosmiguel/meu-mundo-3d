@@ -7,6 +7,8 @@ import {
   ETAPAS_PEDIDO,
   adicionarASacola,
   alterarQuantidade,
+  aplicarFreteGratis,
+  calcularPacoteSacola,
   carregarDados,
   corDoProduto,
   coresDaPeca,
@@ -394,4 +396,42 @@ test('Área do Cliente: etapas do Kanban, limparCep e mensagemSuporteAvaliacao',
   assert.match(msg, /#3DX-99AA/);
   assert.match(msg, /2\/5 estrelas/);
   assert.match(msg, /Chegou arranhado/);
+});
+
+test('Frete Melhor Envio: calcularPacoteSacola soma peso das peças + embalagem e respeita mínimos', () => {
+  const sacola = [
+    { idDoProduto: 'p1', quantidade: 2 },
+    { idDoProduto: 'p2', quantidade: 1 },
+  ];
+  const produtos = [
+    { id: 'p1', weightGrams: 120 },
+    { id: 'p2', weightGrams: 60 },
+  ];
+  const pkg = calcularPacoteSacola(sacola, { originCep: '31525-020', packWeightGrams: 100, boxHeight: 8, boxWidth: 12, boxLength: 17, freeShipMin: 150 }, produtos);
+  assert.equal(pkg.originCep, '31525020');
+  assert.equal(pkg.weightKg, 0.4); // (2*120 + 60 + 100) / 1000
+  assert.equal(pkg.heightCm, 12);  // 8 + (3-1)*2
+  assert.equal(pkg.widthCm, 12);
+  assert.equal(pkg.lengthCm, 17);
+  assert.equal(pkg.freeShipMin, 150);
+});
+
+test('Frete Melhor Envio: aplicarFreteGratis e mensagemPedido com frete', () => {
+  const opcoes = [
+    { id: 'me_1', company: 'Correios', name: 'PAC', price: 21.4, days: 6 },
+    { id: 'me_2', company: 'Correios', name: 'SEDEX', price: 32.8, days: 2 },
+  ];
+  const comGratis = aplicarFreteGratis(opcoes, 160, 150);
+  assert.equal(comGratis[0].price, 0);
+  assert.equal(comGratis[0].freteGratis, true);
+  assert.equal(comGratis[1].price, 32.8);
+
+  const semGratis = aplicarFreteGratis(opcoes, 100, 150);
+  assert.equal(semGratis[0].price, 21.4);
+
+  const sacola = [];
+  adicionarASacola(sacola, { id: 'c1', name: 'Suporte', pixPrice: 50, cardPrice: 55 }, { name: 'Preto', color: '#000' });
+  const msg = mensagemPedido(sacola, 'pix', 'Carlos', { company: 'Correios', name: 'PAC', price: 20, days: 5, cep: '01001000' });
+  assert.match(msg, /Correios PAC/);
+  assert.match(msg, /70,00/);
 });
