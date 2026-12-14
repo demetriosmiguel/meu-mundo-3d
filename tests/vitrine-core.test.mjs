@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   CORES_GENERICAS,
   DADOS_FIXOS,
+  ETAPAS_PEDIDO,
   adicionarASacola,
   alterarQuantidade,
   carregarDados,
@@ -14,9 +15,11 @@ import {
   filtrarProdutos,
   formatarBrl,
   inferirCategoria,
+  limparCep,
   limparWhatsapp,
   mensagemPedido,
   mensagemPedirProduto,
+  mensagemSuporteAvaliacao,
   montarDoEstadoLocal,
   montarLinkWhatsapp,
   normalizarPayload,
@@ -368,4 +371,27 @@ test('mensagemPedirProduto: texto exato', () => {
     mensagemPedirProduto(peca, preto),
     `Olá! Quero encomendar a peça *Suporte* na cor *Preto* (R$${NBSP}24,90 no Pix). Qual o prazo?`,
   );
+});
+
+test('normalizarPayload: preserva storeUid, pixKey e googleReviewUrl quando válidos', () => {
+  const n = normalizarPayload({
+    storeUid: 'uid-loja-1',
+    pixKey: 'pix@3demix.com.br',
+    googleReviewUrl: 'https://g.page/r/3demix/review',
+    products: [],
+    colors: [],
+  });
+  assert.equal(n.storeUid, 'uid-loja-1');
+  assert.equal(n.pixKey, 'pix@3demix.com.br');
+  assert.equal(n.googleReviewUrl, 'https://g.page/r/3demix/review');
+});
+
+test('Área do Cliente: etapas do Kanban, limparCep e mensagemSuporteAvaliacao', () => {
+  assert.deepEqual(ETAPAS_PEDIDO.map((e) => e.id), ['afazer', 'imprimindo', 'embalando', 'enviado']);
+  assert.equal(limparCep('30.140-071'), '30140071');
+  assert.equal(limparCep('30140071999'), '30140071');
+  const msg = mensagemSuporteAvaliacao('3DX-99AA', 2, 'Chegou arranhado');
+  assert.match(msg, /#3DX-99AA/);
+  assert.match(msg, /2\/5 estrelas/);
+  assert.match(msg, /Chegou arranhado/);
 });

@@ -1,0 +1,857 @@
+// Área do Cliente da Vitrine 3DEMIX (v2.17.0):
+// Login (Google e E-mail/Senha), Perfil com ViaCEP, Checkout oficial (store_orders + whatsapp_queue),
+// Acompanhamento em tempo real (4 etapas) e Avaliações inteligentes (Google / WhatsApp).
+//
+// Segurança: nenhum dado externo entra via innerHTML ou atributo inline; todo texto vai por textContent.
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  signOut,
+  onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  onSnapshot,
+  serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import {
+  ETAPAS_PEDIDO,
+  formatarBrl,
+  limparCep,
+  limparWhatsapp,
+  mensagemPedido,
+  mensagemSuporteAvaliacao,
+  totaisDaSacola,
+} from '/vitrine-core.js?v=2170';
+
+const porId = (id) => document.getElementById(id);
+
+function criar(tag, classe, texto) {
+  const el = document.createElement(tag);
+  if (classe) el.className = classe;
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+
+function primeiroNome(nome, email) {
+  const limpo = String(nome || '').trim();
+  if (limpo) return limpo.split(/\s+/)[0];
+  if (email) return String(email).split('@')[0];
+  return 'Conta';
+}
+
+function gerarCodigoPedido() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let sufixo = '';
+  for (let i = 0; i < 4; i++) sufixo += chars[Math.floor(Math.random() * chars.length)];
+  return `3DX-${sufixo}`;
+}
+
+function timestampParaMs(ts) {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  const parsed = Date.parse(ts);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatarDataCurta(ts) {
+  const ms = timestampParaMs(ts);
+  if (!ms) return 'Agora';
+  try {
+    return new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function textoEstrelas(nota) {
+  const n = Math.max(0, Math.min(5, Math.round(Number(nota) || 0)));
+  return '★'.repeat(n) + '☆'.repeat(5 - n);
+}
+
+export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento, limparSacola, avisar, linkWhatsapp }) {
+  const auth = app ? getAuth(app) : null;
+  const googleProvider = auth ? new GoogleAuthProvider() : null;
+
+  let usuarioAtual = null;
+  let perfilAtual = null;
+  let pedidosCliente = [];
+  let unsubPedidos = null;
+  let modoAuth = 'login'; // 'login' | 'cadastro'
+  let abaContaAtiva = 'pedidos'; // 'pedidos' | 'perfil'
+  let continuarCheckoutAposLogin = false;
+  let pedidoParaAvaliar = null;
+  let notaSelecionada = 5;
+  let ultimoPedidoFinalizado = null;
+
+  function mostrarErro(elId, msg) {
+    const box = porId(elId);
+    if (!box) return;
+    box.textContent = msg || '';
+    box.hidden = !msg;
+  }
+
+  function atualizarBotaoTopo() {
+    const btn = porId('abrirConta');
+    const rotulo = porId('rotuloConta');
+    if (!btn || !rotulo) return;
+    if (usuarioAtual) {
+      const nome = primeiroNome(perfilAtual?.name || usuarioAtual.displayName, usuarioAtual.email);
+      rotulo.textContent = `Olá, ${nome}`;
+      btn.setAttribute('aria-label', `Minha conta (${nome})`);
+    } else {
+      rotulo.textContent = 'Entrar / Conta';
+      btn.setAttribute('aria-label', 'Entrar ou criar minha conta');
+    }
+  }
+
+  function alternarVisaoConta() {
+    const painelAuth = porId('contaAuth');
+    const painelLogado = porId('contaLogado');
+    if (!painelAuth || !painelLogado) return;
+    const logado = Boolean(usuarioAtual);
+    painelAuth.hidden = logado;
+    painelLogado.hidden = !logado;
+
+    if (logado) {
+      const emailEl = porId('contaUsuarioEmail');
+      if (emailEl) emailEl.textContent = usuarioAtual.email || '';
+      selecionarAbaConta(abaContaAtiva);
+    } else {
+      atualizarModoAuth();
+    }
+  }
+
+  function atualizarModoAuth() {
+    const isCadastro = modoAuth === 'cadastro';
+    const campoNome = porId('campoAuthNome');
+    const btnSubmit = porId('btnAuthEmailSubmit');
+    const btnAlternar = porId('btnAlternarModoAuth');
+    if (campoNome) campoNome.hidden = !isCadastro;
+    if (btnSubmit) btnSubmit.textContent = isCadastro ? 'Criar minha conta' : 'Entrar com E-mail';
+    if (btnAlternar) btnAlternar.textContent = isCadastro ? 'Já tenho conta — fazer login' : 'Não tem conta? Criar agora';
+    mostrarErro('contaAuthErro', '');
+  }
+
+  function selecionarAbaConta(aba) {
+    abaContaAtiva = aba === 'perfil' ? 'perfil' : 'pedidos';
+    const btnPedidos = porId('abaPedidos');
+    const btnPerfil = porId('abaPerfil');
+    const secPedidos = porId('secaoMeusPedidos');
+    const secPerfil = porId('secaoMeuPerfil');
+    if (btnPedidos) btnPedidos.setAttribute('aria-pressed', String(abaContaAtiva === 'pedidos'));
+    if (btnPerfil) btnPerfil.setAttribute('aria-pressed', String(abaContaAtiva === 'perfil'));
+    if (secPedidos) secPedidos.hidden = abaContaAtiva !== 'pedidos';
+    if (secPerfil) secPerfil.hidden = abaContaAtiva !== 'perfil';
+    if (abaContaAtiva === 'perfil') preencherFormularioPerfil();
+  }
+
+  function preencherFormularioPerfil() {
+    const p = perfilAtual || {};
+    if (porId('perfilNome')) porId('perfilNome').value = p.name || usuarioAtual?.displayName || '';
+    if (porId('perfilWhatsapp')) porId('perfilWhatsapp').value = p.whatsapp || '';
+    const modo = p.deliveryMode === 'entrega' ? 'entrega' : 'retirada';
+    if (porId('entregaRetirada')) porId('entregaRetirada').checked = modo === 'retirada';
+    if (porId('entregaEndereco')) porId('entregaEndereco').checked = modo === 'entrega';
+    const end = p.address || {};
+    if (porId('perfilCep')) porId('perfilCep').value = end.cep || '';
+    if (porId('perfilRua')) porId('perfilRua').value = end.street || '';
+    if (porId('perfilNumero')) porId('perfilNumero').value = end.number || '';
+    if (porId('perfilComplemento')) porId('perfilComplemento').value = end.complement || '';
+    if (porId('perfilBairro')) porId('perfilBairro').value = end.neighborhood || '';
+    if (porId('perfilCidade')) porId('perfilCidade').value = end.city || '';
+    if (porId('perfilUf')) porId('perfilUf').value = end.state || '';
+    atualizarVisibilidadeEndereco();
+  }
+
+  function atualizarVisibilidadeEndereco() {
+    const bloco = porId('blocoEnderecoEntrega');
+    const entregaMarcada = Boolean(porId('entregaEndereco')?.checked);
+    if (bloco) bloco.hidden = !entregaMarcada;
+  }
+
+  async function buscarCepViaCep() {
+    const cepInput = porId('perfilCep');
+    const statusCep = porId('cepStatus');
+    const cep = limparCep(cepInput?.value || '');
+    if (cep.length !== 8) {
+      if (statusCep) statusCep.textContent = 'Digite os 8 dígitos do CEP.';
+      return;
+    }
+    if (statusCep) statusCep.textContent = 'Buscando endereço...';
+    try {
+      const resp = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+      const data = await resp.json();
+      if (!resp.ok || data.erro) {
+        if (statusCep) statusCep.textContent = 'CEP não encontrado. Preencha manualmente.';
+        return;
+      }
+      if (porId('perfilRua')) porId('perfilRua').value = data.logradouro || '';
+      if (porId('perfilBairro')) porId('perfilBairro').value = data.bairro || '';
+      if (porId('perfilCidade')) porId('perfilCidade').value = data.localidade || '';
+      if (porId('perfilUf')) porId('perfilUf').value = data.uf || '';
+      if (statusCep) statusCep.textContent = `${data.localidade || ''} - ${data.uf || ''}`;
+      porId('perfilNumero')?.focus();
+    } catch {
+      if (statusCep) statusCep.textContent = 'Não foi possível consultar o CEP agora.';
+    }
+  }
+
+  async function carregarPerfil() {
+    if (!db || !usuarioAtual) return;
+    try {
+      const snap = await getDoc(doc(db, 'customer_profiles', usuarioAtual.uid));
+      if (snap.exists()) {
+        perfilAtual = snap.data();
+      } else {
+        perfilAtual = {
+          name: usuarioAtual.displayName || '',
+          email: usuarioAtual.email || '',
+          whatsapp: '',
+          deliveryMode: 'retirada',
+          address: null,
+        };
+      }
+      const nomeSacola = porId('nomeCliente');
+      if (nomeSacola && !nomeSacola.value && perfilAtual.name) {
+        nomeSacola.value = perfilAtual.name;
+      }
+      atualizarBotaoTopo();
+      preencherFormularioPerfil();
+    } catch (e) {
+      console.warn('[Vitrine Cliente] Falha ao ler perfil:', e);
+    }
+  }
+
+  async function salvarPerfil(evento) {
+    if (evento) evento.preventDefault();
+    if (!db || !usuarioAtual) return;
+    mostrarErro('perfilErro', '');
+
+    const name = String(porId('perfilNome')?.value || '').trim();
+    const whatsapp = String(porId('perfilWhatsapp')?.value || '').trim();
+    const waDigitos = limparWhatsapp(whatsapp);
+    const deliveryMode = porId('entregaEndereco')?.checked ? 'entrega' : 'retirada';
+
+    if (name.length < 2) {
+      mostrarErro('perfilErro', 'Informe seu nome completo.');
+      return;
+    }
+    if (waDigitos.length < 12) {
+      mostrarErro('perfilErro', 'Informe seu WhatsApp com DDD (obrigatório para avisos do pedido).');
+      return;
+    }
+
+    let address = null;
+    if (deliveryMode === 'entrega') {
+      const cep = limparCep(porId('perfilCep')?.value || '');
+      const street = String(porId('perfilRua')?.value || '').trim();
+      const number = String(porId('perfilNumero')?.value || '').trim();
+      const complement = String(porId('perfilComplemento')?.value || '').trim();
+      const neighborhood = String(porId('perfilBairro')?.value || '').trim();
+      const city = String(porId('perfilCidade')?.value || '').trim();
+      const state = String(porId('perfilUf')?.value || '').trim().toUpperCase();
+      if (cep.length !== 8 || !street || !number || !city) {
+        mostrarErro('perfilErro', 'Para entrega, preencha CEP, rua, número e cidade.');
+        return;
+      }
+      address = { cep, street, number, complement, neighborhood, city, state };
+    }
+
+    const btn = porId('btnSalvarPerfil');
+    if (btn) btn.disabled = true;
+    try {
+      const novoPerfil = {
+        uid: usuarioAtual.uid,
+        name,
+        email: usuarioAtual.email || '',
+        whatsapp,
+        deliveryMode,
+        address,
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(doc(db, 'customer_profiles', usuarioAtual.uid), novoPerfil, { merge: true });
+      perfilAtual = novoPerfil;
+      const nomeSacola = porId('nomeCliente');
+      if (nomeSacola) nomeSacola.value = name;
+      atualizarBotaoTopo();
+      avisar('Perfil salvo com sucesso!');
+
+      if (continuarCheckoutAposLogin) {
+        continuarCheckoutAposLogin = false;
+        porId('janelaConta')?.close();
+        await finalizarPedidoOficial();
+      }
+    } catch (e) {
+      console.error('[Vitrine Cliente] Erro ao salvar perfil:', e);
+      mostrarErro('perfilErro', 'Não foi possível salvar seu perfil agora. Tente novamente.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // ---------- Meus Pedidos em tempo real ----------
+
+  function desenharMeusPedidos() {
+    const lista = porId('listaMeusPedidos');
+    if (!lista) return;
+    if (pedidosCliente.length === 0) {
+      const vazio = criar('p', 'cliente-vazio', 'Você ainda não fez nenhum pedido por aqui. Monte sua sacola no catálogo para acompanhar tudo em tempo real!');
+      lista.replaceChildren(vazio);
+      return;
+    }
+
+    const cards = pedidosCliente.map((pedido) => {
+      const card = criar('article', 'pedido-card');
+
+      const topo = criar('div', 'pedido-card__topo');
+      const codigo = criar('strong', 'pedido-card__codigo', `Pedido #${pedido.code || pedido.id.slice(-6).toUpperCase()}`);
+      const data = criar('span', 'pedido-card__data', formatarDataCurta(pedido.createdAt));
+      topo.append(codigo, data);
+
+      // Barra das 4 etapas do Kanban
+      const indiceAtual = Math.max(0, ETAPAS_PEDIDO.findIndex((e) => e.id === pedido.status));
+      const trilha = criar('ol', 'pedido-etapas');
+      trilha.setAttribute('aria-label', 'Andamento do pedido');
+      ETAPAS_PEDIDO.forEach((etapa, idx) => {
+        const li = criar('li', 'pedido-etapa');
+        if (idx < indiceAtual) li.classList.add('pedido-etapa--concluida');
+        if (idx === indiceAtual) li.classList.add('pedido-etapa--atual');
+        li.append(criar('span', 'pedido-etapa__ponto'), criar('span', 'pedido-etapa__nome', etapa.rotulo));
+        trilha.append(li);
+      });
+
+      const etapaInfo = ETAPAS_PEDIDO[indiceAtual] || ETAPAS_PEDIDO[0];
+      const statusDesc = criar('p', 'pedido-card__status-desc', etapaInfo.descricao);
+
+      const itensLista = criar('ul', 'pedido-card__itens');
+      (Array.isArray(pedido.items) ? pedido.items : []).forEach((it) => {
+        const li = criar('li', '', `${it.qty || 1}x ${it.name || 'Peça'} (${it.colorName || 'Cor padrão'})`);
+        itensLista.append(li);
+      });
+
+      const rodape = criar('div', 'pedido-card__rodape');
+      const entregaTxt = pedido.deliveryMode === 'entrega' ? 'Entrega' : 'Retirada em BH';
+      const pagTxt = pedido.paymentMethod === 'pix' ? 'Pix' : 'Cartão';
+      const resumo = criar('span', 'pedido-card__total numeros', `${formatarBrl(pedido.total)} • ${pagTxt} • ${entregaTxt}`);
+      rodape.append(resumo);
+
+      if (pedido.status === 'enviado') {
+        if (pedido.reviewed) {
+          rodape.append(criar('span', 'pedido-avaliado', `Avaliado ${textoEstrelas(pedido.reviewRating || 5)}`));
+        } else {
+          const btnAvaliar = criar('button', 'botao botao--acao pedido-btn-avaliar', '⭐ Avaliar pedido');
+          btnAvaliar.type = 'button';
+          btnAvaliar.addEventListener('click', () => abrirModalAvaliacao(pedido));
+          rodape.append(btnAvaliar);
+        }
+      }
+
+      card.append(topo, trilha, statusDesc, itensLista, rodape);
+      return card;
+    });
+
+    lista.replaceChildren(...cards);
+  }
+
+  function assinarMeusPedidos() {
+    if (unsubPedidos) {
+      unsubPedidos();
+      unsubPedidos = null;
+    }
+    if (!db || !usuarioAtual) {
+      pedidosCliente = [];
+      desenharMeusPedidos();
+      return;
+    }
+    const q = query(collection(db, 'store_orders'), where('customerUid', '==', usuarioAtual.uid));
+    unsubPedidos = onSnapshot(q, (snap) => {
+      const lista = [];
+      snap.forEach((d) => lista.push({ id: d.id, ...d.data() }));
+      lista.sort((a, b) => timestampParaMs(b.createdAt) - timestampParaMs(a.createdAt));
+      pedidosCliente = lista;
+      desenharMeusPedidos();
+    }, (erro) => {
+      console.warn('[Vitrine Cliente] Falha ao acompanhar pedidos:', erro);
+    });
+  }
+
+  // ---------- Checkout Oficial ----------
+
+  function perfilCompletoParaPedido() {
+    if (!perfilAtual) return false;
+    if (!String(perfilAtual.name || '').trim()) return false;
+    if (limparWhatsapp(perfilAtual.whatsapp || '').length < 12) return false;
+    if (perfilAtual.deliveryMode === 'entrega') {
+      const a = perfilAtual.address || {};
+      if (limparCep(a.cep).length !== 8 || !a.street || !a.number || !a.city) return false;
+    }
+    return true;
+  }
+
+  async function finalizarPedidoOficial() {
+    const sacola = getSacola();
+    if (!sacola || sacola.length === 0) return;
+
+    const dados = getDados();
+    if (!db || !auth) {
+      avisar('Conexão com a loja indisponível. Envie pelo WhatsApp.');
+      return;
+    }
+    if (!dados.storeUid) {
+      avisar('A loja ainda está sincronizando o catálogo. Use o botão do WhatsApp ou tente em instantes.');
+      return;
+    }
+
+    if (!usuarioAtual) {
+      continuarCheckoutAposLogin = true;
+      porId('janelaSacola')?.close();
+      abrirConta('pedidos', 'Entre com sua conta Google ou e-mail para salvar o pedido e acompanhar a produção em tempo real.');
+      return;
+    }
+
+    if (!perfilCompletoParaPedido()) {
+      continuarCheckoutAposLogin = true;
+      porId('janelaSacola')?.close();
+      abrirConta('perfil', 'Complete seu WhatsApp e opção de entrega/retirada para finalizar o pedido.');
+      return;
+    }
+
+    const btn = porId('finalizarPedidoOficial');
+    if (btn) btn.disabled = true;
+
+    try {
+      const pagamento = getPagamento();
+      const totais = totaisDaSacola(sacola);
+      const totalFinal = pagamento === 'pix' ? totais.pix : totais.cartao;
+      const code = gerarCodigoPedido();
+      const orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const items = sacola.map((it) => ({
+        prodId: it.id,
+        name: it.nome,
+        colorName: it.nomeDaCor,
+        colorHex: it.cor,
+        qty: it.quantidade,
+        unitPrice: pagamento === 'pix' ? it.precoPix : it.precoCartao,
+        pixPrice: it.precoPix,
+        cardPrice: it.precoCartao,
+      }));
+
+      const orderDoc = {
+        code,
+        storeUid: dados.storeUid,
+        customerUid: usuarioAtual.uid,
+        customerName: perfilAtual.name,
+        customerEmail: usuarioAtual.email || '',
+        customerWhatsapp: perfilAtual.whatsapp,
+        deliveryMode: perfilAtual.deliveryMode || 'retirada',
+        address: perfilAtual.deliveryMode === 'entrega' ? perfilAtual.address : null,
+        paymentMethod: pagamento,
+        items,
+        totalPix: totais.pix,
+        totalCard: totais.cartao,
+        total: totalFinal,
+        status: 'afazer',
+        source: 'vitrine',
+        reviewed: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      await setDoc(doc(db, 'store_orders', orderId), orderDoc);
+
+      // Enfileira confirmação automática para o robô WhatsApp local
+      const resumoItens = items.map((it) => `• ${it.qty}x ${it.name} (${it.colorName})`).join('\n');
+      const entregaLinha = orderDoc.deliveryMode === 'entrega' && orderDoc.address
+        ? `🚚 *Entrega:* ${orderDoc.address.street}, ${orderDoc.address.number}${orderDoc.address.complement ? ' - ' + orderDoc.address.complement : ''} — ${orderDoc.address.neighborhood}, ${orderDoc.address.city}/${orderDoc.address.state} (CEP ${orderDoc.address.cep})`
+        : '📍 *Retirada:* Belo Horizonte (combinamos o melhor horário)';
+      const pixLinha = pagamento === 'pix' && dados.pixKey
+        ? `\n🔑 *Chave Pix:* ${dados.pixKey}`
+        : '';
+
+      const msgRobo = [
+        `Olá, *${perfilAtual.name}*! 👋`,
+        `Recebemos seu pedido *#${code}* na *3DEMIX Impressão 3D*!`,
+        '',
+        resumoItens,
+        '',
+        `💰 *Total:* ${formatarBrl(totalFinal)} (${pagamento === 'pix' ? 'Pix com desconto' : 'Cartão'})`,
+        entregaLinha + pixLinha,
+        '',
+        '📌 Seu pedido já entrou na fila (*A Fazer*) e vamos te avisar por aqui a cada etapa até ficar pronto!',
+      ].join('\n');
+
+      const draftId = `wa_${orderId}_afazer`;
+      setDoc(doc(db, 'whatsapp_queue', draftId), {
+        status: 'pending',
+        targetType: 'private',
+        targetPhone: limparWhatsapp(perfilAtual.whatsapp),
+        targetName: perfilAtual.name,
+        title: `Pedido #${code} recebido — 3DEMIX`,
+        message: msgRobo,
+        storeUid: dados.storeUid,
+        customerUid: usuarioAtual.uid,
+        orderId,
+        orderCode: code,
+        stage: 'afazer',
+        createdAt: serverTimestamp(),
+      }).catch((err) => console.warn('[Vitrine Cliente] Fila WhatsApp ignorada:', err));
+
+      ultimoPedidoFinalizado = {
+        code,
+        total: totalFinal,
+        pagamento,
+        pixKey: dados.pixKey || '',
+        mensagemWhatsapp: mensagemPedido(sacola, pagamento, perfilAtual.name),
+      };
+
+      limparSacola();
+      porId('janelaSacola')?.close();
+      abrirModalSucessoCheckout(ultimoPedidoFinalizado);
+    } catch (e) {
+      console.error('[Vitrine Cliente] Erro ao gravar pedido:', e);
+      avisar('Não foi possível registrar o pedido na nuvem. Você pode enviar pelo WhatsApp.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function abrirModalSucessoCheckout(info) {
+    const dlg = porId('janelaPedidoSucesso');
+    if (!dlg) return;
+    if (porId('sucessoCodigo')) porId('sucessoCodigo').textContent = `#${info.code}`;
+    if (porId('sucessoTotal')) {
+      porId('sucessoTotal').textContent = `${formatarBrl(info.total)} (${info.pagamento === 'pix' ? 'Pix' : 'Cartão'})`;
+    }
+    const blocoPix = porId('sucessoBlocoPix');
+    if (blocoPix) {
+      const mostrarPix = info.pagamento === 'pix' && Boolean(info.pixKey);
+      blocoPix.hidden = !mostrarPix;
+      if (mostrarPix && porId('sucessoChavePix')) {
+        porId('sucessoChavePix').textContent = info.pixKey;
+      }
+    }
+    const linkWa = porId('sucessoLinkWhatsapp');
+    if (linkWa) {
+      linkWa.href = linkWhatsapp(info.mensagemWhatsapp);
+    }
+    if (!dlg.open) dlg.showModal();
+  }
+
+  // ---------- Avaliações (pós-entrega + seção pública) ----------
+
+  function atualizarEstrelasModal() {
+    const container = porId('estrelasAvaliacao');
+    if (!container) return;
+    for (const btn of container.children) {
+      const val = Number(btn.dataset.nota || 0);
+      const ativa = val <= notaSelecionada;
+      btn.setAttribute('aria-pressed', String(val === notaSelecionada));
+      btn.classList.toggle('estrela--ativa', ativa);
+    }
+    const rotulo = porId('rotuloNotaAvaliacao');
+    const legendas = ['', 'Precisa melhorar', 'Abaixo do esperado', 'Razoável', 'Muito bom!', 'Excelente!'];
+    if (rotulo) rotulo.textContent = `${notaSelecionada}/5 — ${legendas[notaSelecionada] || ''}`;
+  }
+
+  function abrirModalAvaliacao(pedido) {
+    pedidoParaAvaliar = pedido;
+    notaSelecionada = 5;
+    if (porId('avaliacaoPedidoCodigo')) {
+      porId('avaliacaoPedidoCodigo').textContent = `Pedido #${pedido.code || pedido.id.slice(-6).toUpperCase()}`;
+    }
+    if (porId('avaliacaoComentario')) porId('avaliacaoComentario').value = '';
+    if (porId('formAvaliacao')) porId('formAvaliacao').hidden = false;
+    if (porId('resultadoAvaliacaoPositiva')) porId('resultadoAvaliacaoPositiva').hidden = true;
+    if (porId('resultadoAvaliacaoSuporte')) porId('resultadoAvaliacaoSuporte').hidden = true;
+    mostrarErro('avaliacaoErro', '');
+    atualizarEstrelasModal();
+    const dlg = porId('janelaAvaliacao');
+    if (dlg && !dlg.open) dlg.showModal();
+  }
+
+  async function enviarAvaliacao(evento) {
+    if (evento) evento.preventDefault();
+    if (!db || !usuarioAtual || !pedidoParaAvaliar) return;
+    mostrarErro('avaliacaoErro', '');
+
+    const comment = String(porId('avaliacaoComentario')?.value || '').trim();
+    const btn = porId('btnEnviarAvaliacao');
+    if (btn) btn.disabled = true;
+
+    try {
+      const reviewId = `rev_${pedidoParaAvaliar.id}_${Date.now().toString(36)}`;
+      const nomeExibicao = primeiroNome(perfilAtual?.name || usuarioAtual.displayName, usuarioAtual.email);
+      await setDoc(doc(db, 'store_reviews', reviewId), {
+        storeUid: pedidoParaAvaliar.storeUid || getDados().storeUid || '',
+        orderId: pedidoParaAvaliar.id,
+        orderCode: pedidoParaAvaliar.code || '',
+        customerUid: usuarioAtual.uid,
+        customerName: nomeExibicao,
+        rating: notaSelecionada,
+        comment,
+        approved: false,
+        createdAt: serverTimestamp(),
+      });
+
+      await updateDoc(doc(db, 'store_orders', pedidoParaAvaliar.id), {
+        reviewed: true,
+        reviewId,
+        reviewRating: notaSelecionada,
+        reviewedAt: serverTimestamp(),
+      });
+
+      porId('formAvaliacao').hidden = true;
+      const dados = getDados();
+
+      if (notaSelecionada >= 4) {
+        if (comment && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(comment).catch(() => {});
+        }
+        const boxPos = porId('resultadoAvaliacaoPositiva');
+        const btnGoogle = porId('btnAvaliarGoogle');
+        const msgGoogle = porId('msgAvaliacaoGoogle');
+        if (boxPos) boxPos.hidden = false;
+        if (btnGoogle) {
+          if (dados.googleReviewUrl) {
+            btnGoogle.href = dados.googleReviewUrl;
+            btnGoogle.hidden = false;
+            if (msgGoogle) {
+              msgGoogle.textContent = comment
+                ? 'Seu comentário já foi copiado! Clique abaixo para colar sua avaliação no Google e ajudar a 3DEMIX a crescer.'
+                : 'Ficamos muito felizes! Se puder, deixe também sua avaliação no Google — ajuda demais a nossa oficina.';
+            }
+          } else {
+            btnGoogle.hidden = true;
+            if (msgGoogle) msgGoogle.textContent = 'Muito obrigado pela sua avaliação! Ela já foi enviada para nossa equipe.';
+          }
+        }
+      } else {
+        const boxSup = porId('resultadoAvaliacaoSuporte');
+        const btnWa = porId('btnSuporteAvaliacaoWa');
+        if (boxSup) boxSup.hidden = false;
+        if (btnWa) {
+          btnWa.href = linkWhatsapp(mensagemSuporteAvaliacao(pedidoParaAvaliar.code || pedidoParaAvaliar.id.slice(-6), notaSelecionada, comment));
+        }
+      }
+      avisar('Avaliação registrada! Obrigado pelo feedback.');
+    } catch (e) {
+      console.error('[Vitrine Cliente] Erro ao enviar avaliação:', e);
+      mostrarErro('avaliacaoErro', 'Não foi possível enviar sua avaliação agora. Tente novamente.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function carregarAvaliacoesPublicas() {
+    const secao = porId('avaliacoes');
+    const grade = porId('gradeAvaliacoes');
+    const resumo = porId('resumoAvaliacoes');
+    if (!db || !secao || !grade) return;
+    try {
+      const q = query(collection(db, 'store_reviews'), where('approved', '==', true));
+      const snap = await getDocs(q);
+      const aprovadas = [];
+      snap.forEach((d) => aprovadas.push({ id: d.id, ...d.data() }));
+      aprovadas.sort((a, b) => timestampParaMs(b.createdAt) - timestampParaMs(a.createdAt));
+
+      if (aprovadas.length === 0) {
+        secao.hidden = true;
+        return;
+      }
+
+      const media = aprovadas.reduce((s, r) => s + (Number(r.rating) || 5), 0) / aprovadas.length;
+      if (resumo) {
+        resumo.textContent = `★ ${media.toFixed(1).replace('.', ',')} • ${aprovadas.length} ${aprovadas.length === 1 ? 'avaliação verificada' : 'avaliações verificadas'}`;
+      }
+
+      const cards = aprovadas.slice(0, 9).map((rev) => {
+        const card = criar('article', 'avaliacao-card');
+        const topo = criar('div', 'avaliacao-card__topo');
+        topo.append(
+          criar('span', 'avaliacao-card__estrelas', textoEstrelas(rev.rating)),
+          criar('span', 'avaliacao-card__selo', 'Compra verificada'),
+        );
+        const texto = criar('p', 'avaliacao-card__texto', rev.comment || 'Peça excelente e entrega rápida!');
+        const autor = criar('p', 'avaliacao-card__autor', `${rev.customerName || 'Cliente 3DEMIX'}`);
+        card.append(topo, texto, autor);
+        return card;
+      });
+
+      grade.replaceChildren(...cards);
+      secao.hidden = false;
+    } catch (e) {
+      console.warn('[Vitrine Cliente] Avaliações públicas indisponíveis:', e);
+    }
+  }
+
+  // ---------- Abertura de modais & Eventos ----------
+
+  function abrirConta(abaInicial = 'pedidos', avisoTopo = '') {
+    abaContaAtiva = abaInicial;
+    const avisoEl = porId('contaAvisoTopo');
+    if (avisoEl) {
+      avisoEl.textContent = avisoTopo || '';
+      avisoEl.hidden = !avisoTopo;
+    }
+    alternarVisaoConta();
+    const dlg = porId('janelaConta');
+    if (dlg && !dlg.open) dlg.showModal();
+  }
+
+  async function entrarComGoogle() {
+    if (!auth || !googleProvider) return;
+    mostrarErro('contaAuthErro', '');
+    try {
+      await signInWithPopup(auth, googleProvider);
+      avisar('Login realizado com sucesso!');
+    } catch (e) {
+      mostrarErro('contaAuthErro', 'Não foi possível entrar com o Google: ' + (e.message || e.code));
+    }
+  }
+
+  async function enviarAuthEmail(evento) {
+    if (evento) evento.preventDefault();
+    if (!auth) return;
+    mostrarErro('contaAuthErro', '');
+
+    const email = String(porId('authEmail')?.value || '').trim();
+    const senha = String(porId('authSenha')?.value || '');
+    const nome = String(porId('authNome')?.value || '').trim();
+
+    if (!email || senha.length < 6) {
+      mostrarErro('contaAuthErro', 'Informe um e-mail válido e senha com pelo menos 6 caracteres.');
+      return;
+    }
+
+    const btn = porId('btnAuthEmailSubmit');
+    if (btn) btn.disabled = true;
+    try {
+      if (modoAuth === 'cadastro') {
+        const cred = await createUserWithEmailAndPassword(auth, email, senha);
+        if (nome && cred.user) {
+          await updateProfile(cred.user, { displayName: nome }).catch(() => {});
+        }
+        avisar('Conta criada com sucesso!');
+      } else {
+        await signInWithEmailAndPassword(auth, email, senha);
+        avisar('Bem-vindo(a) de volta!');
+      }
+    } catch (e) {
+      const mapa = {
+        'auth/invalid-credential': 'E-mail ou senha incorretos.',
+        'auth/email-already-in-use': 'Este e-mail já está cadastrado. Tente entrar.',
+        'auth/weak-password': 'Use uma senha com pelo menos 6 caracteres.',
+        'auth/invalid-email': 'Digite um e-mail válido.',
+      };
+      mostrarErro('contaAuthErro', mapa[e.code] || 'Não foi possível autenticar: ' + (e.message || e.code));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function sairDaConta() {
+    if (!auth) return;
+    continuarCheckoutAposLogin = false;
+    await signOut(auth);
+    porId('janelaConta')?.close();
+    avisar('Você saiu da sua conta.');
+  }
+
+  // Liga os eventos de UI
+  porId('abrirConta')?.addEventListener('click', () => abrirConta('pedidos'));
+  porId('btnEntrarGoogle')?.addEventListener('click', entrarComGoogle);
+  porId('formAuthEmail')?.addEventListener('submit', enviarAuthEmail);
+  porId('btnAlternarModoAuth')?.addEventListener('click', () => {
+    modoAuth = modoAuth === 'login' ? 'cadastro' : 'login';
+    atualizarModoAuth();
+  });
+  porId('btnSairConta')?.addEventListener('click', sairDaConta);
+  porId('abaPedidos')?.addEventListener('click', () => selecionarAbaConta('pedidos'));
+  porId('abaPerfil')?.addEventListener('click', () => selecionarAbaConta('perfil'));
+  porId('secaoMeuPerfil')?.addEventListener('submit', salvarPerfil);
+  porId('entregaRetirada')?.addEventListener('change', atualizarVisibilidadeEndereco);
+  porId('entregaEndereco')?.addEventListener('change', atualizarVisibilidadeEndereco);
+  porId('btnBuscarCep')?.addEventListener('click', buscarCepViaCep);
+  porId('perfilCep')?.addEventListener('blur', () => {
+    if (limparCep(porId('perfilCep')?.value || '').length === 8) buscarCepViaCep();
+  });
+
+  porId('finalizarPedidoOficial')?.addEventListener('click', finalizarPedidoOficial);
+
+  porId('btnCopiarPixSucesso')?.addEventListener('click', async () => {
+    const chave = ultimoPedidoFinalizado?.pixKey || '';
+    if (!chave) return;
+    try {
+      await navigator.clipboard.writeText(chave);
+      avisar('Chave Pix copiada!');
+    } catch {
+      avisar(`Chave Pix: ${chave}`);
+    }
+  });
+  porId('btnIrMeusPedidos')?.addEventListener('click', () => {
+    porId('janelaPedidoSucesso')?.close();
+    abrirConta('pedidos');
+  });
+
+  const estrelasContainer = porId('estrelasAvaliacao');
+  if (estrelasContainer) {
+    for (const btn of estrelasContainer.children) {
+      btn.addEventListener('click', () => {
+        notaSelecionada = Number(btn.dataset.nota || 5);
+        atualizarEstrelasModal();
+      });
+    }
+  }
+  porId('formAvaliacao')?.addEventListener('submit', enviarAvaliacao);
+
+  // Escuta estado de login do Firebase Auth
+  if (auth) {
+    onAuthStateChanged(auth, async (user) => {
+      usuarioAtual = user;
+      atualizarBotaoTopo();
+      if (user) {
+        await carregarPerfil();
+        assinarMeusPedidos();
+        alternarVisaoConta();
+
+        if (continuarCheckoutAposLogin) {
+          if (perfilCompletoParaPedido()) {
+            continuarCheckoutAposLogin = false;
+            porId('janelaConta')?.close();
+            await finalizarPedidoOficial();
+          } else {
+            abrirConta('perfil', 'Falta só preencher seu WhatsApp e opção de entrega para concluir o pedido!');
+          }
+        }
+      } else {
+        perfilAtual = null;
+        if (unsubPedidos) {
+          unsubPedidos();
+          unsubPedidos = null;
+        }
+        pedidosCliente = [];
+        desenharMeusPedidos();
+        alternarVisaoConta();
+      }
+    });
+  }
+
+  return {
+    abrirConta,
+    finalizarPedidoOficial,
+    carregarAvaliacoesPublicas,
+  };
+}

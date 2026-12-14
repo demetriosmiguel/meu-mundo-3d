@@ -119,7 +119,7 @@ export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) 
       .filter((produto) => !produto.hiddenFromVitrine)
       .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
 
-    return {
+    const resultado = {
       whatsapp: (estado.config && estado.config.whatsapp) || '',
       instagram: (estado.config && estado.config.instagram) || '@meumundo3d',
       colors: (estado.filaments || [])
@@ -143,6 +143,9 @@ export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) 
         return item;
       }),
     };
+    if (estado.config && estado.config.pixKey) resultado.pixKey = String(estado.config.pixKey);
+    if (estado.config && estado.config.googleReviewUrl) resultado.googleReviewUrl = String(estado.config.googleReviewUrl);
+    return resultado;
   } catch {
     return null;
   }
@@ -160,7 +163,7 @@ const lista = (valor) => (Array.isArray(valor) ? valor.filter((item) => item && 
 // listas são listas, texto é texto e preço é número. A tela nunca recebe o dado cru.
 export function normalizarPayload(bruto) {
   const entrada = bruto && typeof bruto === 'object' ? bruto : {};
-  return {
+  const normalizado = {
     whatsapp: texto(entrada.whatsapp),
     instagram: texto(entrada.instagram),
     colors: lista(entrada.colors).map((cor) => ({ name: texto(cor.name), type: texto(cor.type), color: texto(cor.color) })),
@@ -180,6 +183,13 @@ export function normalizarPayload(bruto) {
       return item;
     }),
   };
+  const storeUid = texto(entrada.storeUid).trim();
+  if (storeUid) normalizado.storeUid = storeUid;
+  const pixKey = texto(entrada.pixKey).trim();
+  if (pixKey) normalizado.pixKey = pixKey;
+  const googleReviewUrl = texto(entrada.googleReviewUrl).trim();
+  if (googleReviewUrl) normalizado.googleReviewUrl = googleReviewUrl;
+  return normalizado;
 }
 
 // Ordem das fontes: a primeira que devolver algo vence.
@@ -330,3 +340,23 @@ export function mensagemPedido(sacola, pagamento, cliente) {
 export function mensagemPedirProduto(produto, cor) {
   return `Olá! Quero encomendar a peça *${produto.name}* na cor *${cor.name}* (${formatarBrl(produto.pixPrice)} no Pix). Qual o prazo?`;
 }
+
+export const ETAPAS_PEDIDO = [
+  { id: 'afazer', rotulo: 'A Fazer', descricao: 'Pedido recebido na fila de produção' },
+  { id: 'imprimindo', rotulo: 'Imprimindo', descricao: 'Sua peça está sendo impressa em 3D' },
+  { id: 'embalando', rotulo: 'Embalando', descricao: 'Acabamento conferido e preparando embalagem' },
+  { id: 'enviado', rotulo: 'Enviado', descricao: 'Pronto para retirada ou enviado para você' },
+];
+
+export function limparCep(cep) {
+  return String(cep || '').replace(/\D/g, '').slice(0, 8);
+}
+
+export function mensagemSuporteAvaliacao(codigoPedido, nota, comentario) {
+  const resumo = (comentario || '').trim();
+  return [
+    `Olá! Acabei de receber meu pedido *#${codigoPedido}* da 3DEMIX e gostaria de conversar sobre minha experiência (${nota}/5 estrelas).`,
+    resumo ? `Detalhes: ${resumo}` : '',
+  ].filter(Boolean).join('\n');
+}
+

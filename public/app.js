@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.16.0)
+// 3DEMIX — Core Application Engine (v2.17.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.16.0';
+const APP_VERSION = 'v2.17.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.17.0',
+    date: '14/12/2026',
+    title: 'Área do Cliente na Vitrine + Integração Kanban + Robô WhatsApp + Avaliações',
+    current: true,
+    changes: [
+      'Vitrine 3demix.com.br agora tem botão "Entrar / Conta" (Google e E-mail/Senha), perfil do cliente com WhatsApp obrigatório, Retirada em BH ou Entrega com busca automática de CEP (ViaCEP).',
+      'Checkout oficial na sacola grava pedidos em store_orders, exibe chave Pix Copia e Cola e envia confirmação automática para a fila do robô whatsapp-bot.',
+      'Pedidos da vitrine caem automaticamente na coluna "A Fazer" da aba Produção (Kanban); ao mover qualquer card (A Fazer → Imprimindo → Embalando → Enviado), o cliente vê ao vivo em "Meus Pedidos" e o robô WhatsApp envia aviso automático.',
+      'Avaliações pós-entrega (1 a 5 estrelas): notas 4–5 copiam o texto e oferecem botão "Avaliar no Google ⭐"; notas 1–3 direcionam ao WhatsApp de atendimento. Painel ganhou moderação (Aprovar/Excluir) e campo do link Google Meu Negócio.'
+    ]
+  },
+  {
     version: 'v2.16.0',
     date: '09/12/2026',
     title: 'Acesso por Código da Equipe + Convite WhatsApp + Promoção para Co-Dono',
-    current: true,
+    current: false,
     changes: [
       'Código único da equipe (ex: 3DEMIX-4829) + botão "💬 Convidar no WhatsApp" em Equipe & Ponto → Equipe & Crachás.',
       'Colaboradores entram com o próprio Google usando o link ou o código da equipe, escolhem seu nome em 1 clique ("Quem é você?") e passam a ver toda a loja em tempo real.',
@@ -365,6 +377,8 @@ const DEFAULT_STATE = {
     mlFreeShipCost: 19.90,
     whatsapp: '',
     instagram: '@3demix',
+    pixKey: '',
+    googleReviewUrl: '',
     basePrinterHours: 0,
     thermalRollWidth: 80,
     channels: [
@@ -1654,8 +1668,11 @@ window._buildVitrinePayload = function (compactForHash) {
     .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
 
   return {
+    storeUid: window._workspaceUid || window._currentUid || '',
     whatsapp: state.config.whatsapp || '',
     instagram: state.config.instagram || '@3demix',
+    pixKey: state.config.pixKey || '',
+    googleReviewUrl: state.config.googleReviewUrl || '',
     colors: state.filaments
       .filter((f) => (f.leftGrams || 0) >= 50)
       .map((f) => ({ name: formatColorNameForVitrine(f.name), type: f.type, color: f.color })),
@@ -2690,9 +2707,90 @@ function moveOrderToStage(orderId, targetStageId) {
     toast(`Pedido movido para "${targetStage.label}".`);
   }
 
+  if (window._onKanbanOrderMoved) {
+    window._onKanbanOrderMoved(order, targetStageId, prevStatus);
+  }
+
   persist();
   renderAll();
 }
+
+window._syncStoreOrdersIntoKanban = function (cloudOrders) {
+  if (!Array.isArray(cloudOrders) || cloudOrders.length === 0) return;
+  let changed = false;
+  let newCount = 0;
+  let lastNewLabel = '';
+
+  cloudOrders.forEach((docOrder) => {
+    if (!docOrder || !docOrder.id) return;
+    const existing = state.orders.find((o) => o.storeOrderId === docOrder.id || o.id === docOrder.id);
+    if (!existing) {
+      const items = Array.isArray(docOrder.items) ? docOrder.items : [];
+      const first = items[0] || {};
+      const totalQty = items.reduce((s, it) => s + (Number(it.qty) || 1), 0) || 1;
+      const totalVal = Number(docOrder.total) || 0;
+      const unitPrice = totalQty > 0 ? Math.round((totalVal / totalQty) * 100) / 100 : totalVal;
+      const prodName = items.length > 1
+        ? `${first.name || 'Pedido Vitrine'} (+${items.length - 1})`
+        : (first.name || 'Pedido Vitrine');
+
+      const itemsSummary = items.map((it) => `${it.qty || 1}x ${it.name || 'Peça'} (${it.colorName || 'Padrão'})`).join('; ');
+      const addr = docOrder.address;
+      const deliveryTxt = docOrder.deliveryMode === 'entrega' && addr
+        ? `Entrega: ${addr.street || ''}, ${addr.number || ''}${addr.complement ? ' - ' + addr.complement : ''} - ${addr.neighborhood || ''}, ${addr.city || ''}/${addr.state || ''} (CEP ${addr.cep || ''})`
+        : 'Retirada em BH';
+      const notes = [
+        docOrder.code ? `Vitrine #${docOrder.code}` : 'Vitrine',
+        itemsSummary,
+        deliveryTxt,
+      ].filter(Boolean).join(' • ');
+
+      state.orders.unshift({
+        id: docOrder.id,
+        storeOrderId: docOrder.id,
+        orderCode: docOrder.code || '',
+        source: 'vitrine',
+        client: docOrder.customerName || 'Cliente Vitrine',
+        whatsapp: docOrder.customerWhatsapp || '',
+        prodId: first.prodId || '',
+        prodName,
+        color: first.colorName || '',
+        qty: totalQty,
+        unitPrice,
+        channelId: docOrder.paymentMethod === 'card' ? 'card' : 'pix',
+        status: docOrder.status || 'afazer',
+        notes,
+        date: new Date().toLocaleDateString('pt-BR'),
+        dueDate: '',
+        saleRecorded: docOrder.status === 'enviado',
+      });
+
+      if (typeof upsertCustomer === 'function') {
+        upsertCustomer(docOrder.customerName || 'Cliente Vitrine', docOrder.customerWhatsapp || '');
+      }
+      changed = true;
+      newCount += 1;
+      lastNewLabel = docOrder.code ? `#${docOrder.code} (${docOrder.customerName || 'Cliente'})` : (docOrder.customerName || 'Cliente');
+    } else {
+      if (!existing.storeOrderId) existing.storeOrderId = docOrder.id;
+      if (docOrder.code && !existing.orderCode) existing.orderCode = docOrder.code;
+      if (docOrder.status && existing.status !== docOrder.status) {
+        existing.status = docOrder.status;
+        changed = true;
+      }
+    }
+  });
+
+  if (changed) {
+    persist();
+    renderAll();
+    if (newCount > 0) {
+      toast(newCount === 1
+        ? `🛍️ Novo pedido da Vitrine na coluna A Fazer: ${lastNewLabel}`
+        : `🛍️ ${newCount} novos pedidos da Vitrine recebidos na coluna A Fazer!`);
+    }
+  }
+};
 
 function advanceOrderStatus(orderId) {
   const order = state.orders.find((o) => o.id === orderId);
@@ -2902,7 +3000,7 @@ let activeConfigSubtab = 'estoque';
 
 function switchConfigSubtab(sub) {
   activeConfigSubtab = sub || 'estoque';
-  ['estoque', 'despesas', 'geral', 'taxas'].forEach((id) => {
+  ['estoque', 'despesas', 'geral', 'taxas', 'avaliacoes'].forEach((id) => {
     const panel = document.getElementById('cfgSub-' + id);
     const btn = document.getElementById('cfgSubBtn-' + id);
     const active = id === activeConfigSubtab;
@@ -3006,6 +3104,8 @@ function renderConfigView() {
   document.getElementById('cfgMlFreeShipCost').value = state.config.mlFreeShipCost;
   document.getElementById('cfgWhatsapp').value = state.config.whatsapp || '';
   document.getElementById('cfgInstagram').value = state.config.instagram || '@3demix';
+  const googleRevEl = document.getElementById('cfgGoogleReviewUrl');
+  if (googleRevEl) googleRevEl.value = state.config.googleReviewUrl || '';
   document.getElementById('cfgBaseHours').value = state.config.basePrinterHours || 0;
   document.getElementById('cfgThermalWidth').value = String(state.config.thermalRollWidth || 80);
 
@@ -3046,12 +3146,68 @@ function saveConfig() {
   state.config.mlFreeShipCost = parseFloat(document.getElementById('cfgMlFreeShipCost').value) || 19.90;
   state.config.whatsapp = document.getElementById('cfgWhatsapp').value.trim();
   state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@3demix';
+  const googleRevEl = document.getElementById('cfgGoogleReviewUrl');
+  if (googleRevEl) state.config.googleReviewUrl = googleRevEl.value.trim();
   state.config.basePrinterHours = parseFloat(document.getElementById('cfgBaseHours').value) || 0;
   state.config.thermalRollWidth = parseInt(document.getElementById('cfgThermalWidth').value, 10) || 80;
   if (window.logAudit) window.logAudit('update', 'Configurações', 'Atualizou configurações gerais da loja, A1 e energia');
   persist();
   renderAll();
   toast('Configurações salvas!');
+}
+
+window._renderStoreReviewsModeration = function (reviews) {
+  const list = Array.isArray(reviews) ? reviews : [];
+  const pending = list.filter((r) => !r.approved).length;
+  const badge = document.getElementById('reviewsPendingBadge');
+  if (badge) {
+    badge.textContent = String(pending);
+    badge.classList.toggle('hidden', pending === 0);
+  }
+  const container = document.getElementById('reviewsModerationList');
+  if (!container) return;
+  if (list.length === 0) {
+    container.innerHTML = '<div class="text-xs text-[var(--muted-foreground)] py-6 text-center">Nenhuma avaliação recebida ainda. Quando os clientes avaliarem pedidos entregues na vitrine, elas aparecerão aqui para aprovação.</div>';
+    return;
+  }
+  container.innerHTML = list.map((r) => {
+    const stars = '★'.repeat(Math.max(1, Math.min(5, Number(r.rating) || 5))) + '☆'.repeat(5 - Math.max(1, Math.min(5, Number(r.rating) || 5)));
+    const statusBadge = r.approved
+      ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ Publicada na Vitrine</span>'
+      : '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300">⏳ Aguardando aprovação</span>';
+    const actionBtn = r.approved
+      ? `<button type="button" onclick="approveReviewFromPanel('${escapeHtml(r.id)}', false)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">Ocultar</button>`
+      : `<button type="button" onclick="approveReviewFromPanel('${escapeHtml(r.id)}', true)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:opacity-90 cursor-pointer">✅ Aprovar na Vitrine</button>`;
+    return `
+      <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-sm text-amber-500 tracking-wider">${stars}</span>
+            <span class="text-xs font-extrabold">${escapeHtml(r.customerName || 'Cliente')}</span>
+            ${r.orderCode ? `<span class="text-[11px] font-mono text-[var(--muted-foreground)]">#${escapeHtml(r.orderCode)}</span>` : ''}
+            ${statusBadge}
+          </div>
+          <p class="text-xs text-[var(--foreground)] leading-relaxed">${escapeHtml(r.comment || '(Sem comentário escrito)')}</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          ${actionBtn}
+          <button type="button" onclick="deleteReviewFromPanel('${escapeHtml(r.id)}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-red-500/10 text-[var(--error)] hover:bg-red-500/20 cursor-pointer">Excluir</button>
+        </div>
+      </div>`;
+  }).join('');
+};
+
+async function approveReviewFromPanel(reviewId, approved) {
+  if (!window._approveStoreReview) return;
+  const ok = await window._approveStoreReview(reviewId, approved);
+  if (ok) toast(approved ? 'Avaliação aprovada e publicada na vitrine!' : 'Avaliação ocultada da vitrine.');
+}
+
+async function deleteReviewFromPanel(reviewId) {
+  if (!confirm('Excluir permanentemente esta avaliação?')) return;
+  if (!window._deleteStoreReview) return;
+  const ok = await window._deleteStoreReview(reviewId);
+  if (ok) toast('Avaliação excluída.');
 }
 
 function updateChannel(idx, field, val) {

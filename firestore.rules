@@ -4,6 +4,7 @@ service cloud.firestore {
     // Verifica se o usuário autenticado é membro ativo da loja storeUid
     function isStoreMember(storeUid) {
       return request.auth != null
+        && storeUid is string
         && (
           request.auth.uid == storeUid
           || exists(/databases/$(database)/documents/users/$(storeUid)/members/$(request.auth.uid))
@@ -13,6 +14,7 @@ service cloud.firestore {
     // Verifica se o usuário autenticado é Dono original OU Co-Dono promovido da loja storeUid
     function isStoreAdmin(storeUid) {
       return request.auth != null
+        && storeUid is string
         && (
           request.auth.uid == storeUid
           || (
@@ -31,13 +33,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/store_invites/$(code)).data.storeUid == storeUid;
     }
 
-    // Perfil pessoal do usuário (guarda em qual loja ele está conectado)
+    // Perfil pessoal do usuário do painel (guarda em qual loja ele está conectado)
     match /user_profiles/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
     // Códigos de convite da equipe (ex: 3DEMIX-4829)
-    // Qualquer usuário logado pode consultar um código específico (get), mas não listar todos
     match /store_invites/{code} {
       allow get: if request.auth != null;
       allow list: if false;
@@ -53,7 +54,6 @@ service cloud.firestore {
     match /users/{storeUid}/members/{memberUid} {
       allow read: if isStoreMember(storeUid) || (request.auth != null && request.auth.uid == memberUid);
 
-      // Criar membro: Admin da loja OU o próprio usuário entrando com um código de convite válido (sempre como 'member')
       allow create: if isStoreAdmin(storeUid)
                     || (
                       request.auth != null
@@ -62,9 +62,6 @@ service cloud.firestore {
                       && hasValidInvite(storeUid, request.resource.data.inviteCodeUsed)
                     );
 
-      // Atualizar membro:
-      // - Admin da loja pode promover/rebaixar (co_owner <-> member), exceto alterar o dono original
-      // - O próprio membro pode atualizar seus dados de vínculo (teamMemberId/displayName) sem alterar o cargo (role)
       allow update: if (isStoreAdmin(storeUid) && memberUid != storeUid)
                     || (
                       request.auth != null
@@ -72,7 +69,6 @@ service cloud.firestore {
                       && request.resource.data.role == resource.data.role
                     );
 
-      // Remover membro: Admin pode remover qualquer membro (exceto dono original) ou o próprio membro pode sair
       allow delete: if (isStoreAdmin(storeUid) && memberUid != storeUid)
                     || (request.auth != null && request.auth.uid == memberUid && memberUid != storeUid);
     }
@@ -91,11 +87,113 @@ service cloud.firestore {
       allow read, write: if isStoreMember(storeUid);
     }
 
-    // Vitrine pública da loja (leitura pública para clientes, escrita para membros da loja)
+    // Vitrine pública da loja (leitura pública; escrita blindada apenas para membros da loja)
     match /public_vitrine/{docId} {
       allow read: if true;
-      allow write: if request.auth != null
-                   && (docId == 'loja' || isStoreMember(docId));
+      allow write: if request.auth != null && (
+        (docId != 'loja' && isStoreMember(docId))
+        || (
+          docId == 'loja'
+          && (
+            (resource != null && resource.data.storeUid is string && isStoreMember(resource.data.storeUid))
+            || (
+              (resource == null || !(resource.data.storeUid is string))
+              && request.resource.data.storeUid is string
+              && isStoreMember(request.resource.data.storeUid)
+              && exists(/databases/$(database)/documents/users/$(request.resource.data.storeUid)/app/state)
+            )
+          )
+        )
+      );
+    }
+
+    // =========================================================================
+    // ÁREA DO CLIENTE (v2.17.0): Perfis, Pedidos, Avaliações e Fila WhatsApp
+    // =========================================================================
+
+    // Perfil do cliente da vitrine (cada cliente lê/escreve apenas o próprio perfil)
+    match /customer_profiles/{customerUid} {
+      allow read, write: if request.auth != null && request.auth.uid == customerUid;
+    }
+
+    // Pedidos oficiais vindos da vitrine (integrados com a aba Produção do Painel)
+    match /store_orders/{orderId} {
+      allow read: if request.auth != null
+                  && (
+                    resource.data.customerUid == request.auth.uid
+                    || isStoreMember(resource.data.storeUid)
+                  );
+
+      // Cliente cria pedido apenas com status inicial 'afazer' e vinculado ao seu próprio UID
+      allow create: if request.auth != null
+                    && request.resource.data.storeUid is string
+                    && request.resource.data.storeUid.size() > 0
+                    && (
+                      isStoreMember(request.resource.data.storeUid)
+                      || (
+                        request.resource.data.customerUid == request.auth.uid
+                        && request.resource.data.status == 'afazer'
+                      )
+                    );
+
+      // Membros da loja atualizam status/dados; cliente só pode registrar avaliação após status == 'enviado'
+      allow update: if request.auth != null
+                    && (
+                      isStoreMember(resource.data.storeUid)
+                      || (
+                        resource.data.customerUid == request.auth.uid
+                        && resource.data.status == 'enviado'
+                        && request.resource.data.status == resource.data.status
+                        && request.resource.data.customerUid == resource.data.customerUid
+                        && request.resource.data.storeUid == resource.data.storeUid
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reviewed', 'reviewId', 'reviewRating', 'reviewedAt'])
+                      )
+                    );
+
+      allow delete: if request.auth != null && isStoreMember(resource.data.storeUid);
+    }
+
+    // Avaliações de clientes (públicas somente quando approved == true)
+    match /store_reviews/{reviewId} {
+      allow read: if (resource != null && resource.data.approved == true)
+                  || (
+                    request.auth != null
+                    && resource != null
+                    && (
+                      resource.data.customerUid == request.auth.uid
+                      || isStoreMember(resource.data.storeUid)
+                    )
+                  );
+
+      // Cliente cria avaliação sempre pendente de aprovação (approved == false) e nota de 1 a 5
+      allow create: if request.auth != null
+                    && request.resource.data.customerUid == request.auth.uid
+                    && request.resource.data.approved == false
+                    && request.resource.data.storeUid is string
+                    && request.resource.data.storeUid.size() > 0
+                    && request.resource.data.rating is int
+                    && request.resource.data.rating >= 1
+                    && request.resource.data.rating <= 5;
+
+      allow update, delete: if request.auth != null && isStoreMember(resource.data.storeUid);
+    }
+
+    // Fila de mensagens para o robô whatsapp-bot local
+    match /whatsapp_queue/{draftId} {
+      allow read, update, delete: if request.auth != null && isStoreMember(resource.data.storeUid);
+
+      allow create: if request.auth != null
+                    && request.resource.data.storeUid is string
+                    && request.resource.data.storeUid.size() > 0
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.targetType == 'private'
+                    && (
+                      isStoreMember(request.resource.data.storeUid)
+                      || (
+                        request.resource.data.customerUid == request.auth.uid
+                        && request.resource.data.stage == 'afazer'
+                      )
+                    );
     }
   }
 }

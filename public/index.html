@@ -1105,6 +1105,7 @@
         <button type="button" id="cfgSubBtn-despesas" onclick="switchConfigSubtab('despesas')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">💸 Despesas</button>
         <button type="button" id="cfgSubBtn-geral" onclick="switchConfigSubtab('geral')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">⚙️ Loja, A1 &amp; Energia</button>
         <button type="button" id="cfgSubBtn-taxas" onclick="switchConfigSubtab('taxas')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">💳 Taxas &amp; Backup</button>
+        <button type="button" id="cfgSubBtn-avaliacoes" onclick="switchConfigSubtab('avaliacoes')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap flex items-center gap-1.5">⭐ Avaliações <span id="reviewsPendingBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white">0</span></button>
       </div>
 
       <!-- SUB-ABA 1: ESTOQUE DE FILAMENTOS -->
@@ -1171,6 +1172,10 @@
               <div class="min-w-0">
                 <label class="block text-xs text-[var(--muted-foreground)] mb-1">Instagram (Cartão/Vitrine)</label>
                 <input id="cfgInstagram" type="text" placeholder="@3demix" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+              </div>
+              <div class="sm:col-span-2 min-w-0">
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1">⭐ Link de Avaliação Google (Meu Negócio)</label>
+                <input id="cfgGoogleReviewUrl" type="url" placeholder="https://g.page/r/seu-link-de-avaliacao/review" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
               </div>
               <div class="sm:col-span-2 min-w-0">
                 <label class="block text-xs text-[var(--muted-foreground)] mb-1">Impressora Térmica (Bobina)</label>
@@ -1274,6 +1279,19 @@
               <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
             </label>
             <button onclick="resetAllData()" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-[var(--error)] text-[var(--error)] hover:opacity-80 cursor-pointer whitespace-nowrap">Restaurar Padrão</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-ABA 5: MODERAÇÃO DE AVALIAÇÕES DA VITRINE -->
+      <div id="cfgSub-avaliacoes" class="hidden space-y-4">
+        <div class="friendly-card p-4 sm:p-5 space-y-3.5">
+          <div>
+            <h2 class="text-sm font-bold">⭐ Moderação de Avaliações da Vitrine</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Aprove avaliações de clientes para exibi-las publicamente em 3demix.com.br ou exclua registros indesejados.</p>
+          </div>
+          <div id="reviewsModerationList" class="space-y-2.5">
+            <div class="text-xs text-[var(--muted-foreground)] py-6 text-center">Carregando avaliações...</div>
           </div>
         </div>
       </div>
@@ -2384,7 +2402,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
     import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
     import { firebaseConfig } from './firebase-config.js';
 
     const dot = document.getElementById('syncDot');
@@ -2436,6 +2454,8 @@
       let unsubBadgesSnap = null;
       let unsubMembersSnap = null;
       let unsubMetaSnap = null;
+      let unsubStoreOrdersSnap = null;
+      let unsubReviewsSnap = null;
       let currentUser = null;
       let currentUid = null;
       let workspaceUid = null;
@@ -2460,6 +2480,8 @@
         if (unsubBadgesSnap) { unsubBadgesSnap(); unsubBadgesSnap = null; }
         if (unsubMembersSnap) { unsubMembersSnap(); unsubMembersSnap = null; }
         if (unsubMetaSnap) { unsubMetaSnap(); unsubMetaSnap = null; }
+        if (unsubStoreOrdersSnap) { unsubStoreOrdersSnap(); unsubStoreOrdersSnap = null; }
+        if (unsubReviewsSnap) { unsubReviewsSnap(); unsubReviewsSnap = null; }
         hasLoadedCloudState = false;
         didInitialVitrineSync = false;
         didPromptWhoAreYou = false;
@@ -2670,7 +2692,106 @@
         }).catch((e) => {
           console.warn('Image collection read warning:', e);
         });
+
+        // 7. Escuta pedidos oficiais vindos da Vitrine (store_orders) em tempo real → Kanban A Fazer
+        const storeOrdersQ = query(collection(db, 'store_orders'), where('storeUid', '==', targetStoreUid));
+        unsubStoreOrdersSnap = onSnapshot(storeOrdersQ, (oSnaps) => {
+          const list = [];
+          oSnaps.forEach((d) => list.push({ id: d.id, ...d.data() }));
+          if (window._syncStoreOrdersIntoKanban) window._syncStoreOrdersIntoKanban(list);
+        }, (err) => {
+          console.debug('store_orders listener warning:', err?.code || err?.message);
+        });
+
+        // 8. Escuta avaliações de clientes (store_reviews) em tempo real para moderação
+        const reviewsQ = query(collection(db, 'store_reviews'), where('storeUid', '==', targetStoreUid));
+        unsubReviewsSnap = onSnapshot(reviewsQ, (rSnaps) => {
+          const list = [];
+          rSnaps.forEach((d) => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => {
+            const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+            const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+            return tb - ta;
+          });
+          if (window._renderStoreReviewsModeration) window._renderStoreReviewsModeration(list);
+        }, (err) => {
+          console.debug('store_reviews listener warning:', err?.code || err?.message);
+        });
       }
+
+      // ---- Integração Kanban → store_orders + Fila do Robô WhatsApp ----
+      window._onKanbanOrderMoved = async (order, targetStageId) => {
+        if (!workspaceUid || !order) return;
+
+        // 1. Atualiza status em store_orders/{id} para o cliente acompanhar ao vivo na Vitrine
+        if (order.storeOrderId) {
+          updateDoc(doc(db, 'store_orders', order.storeOrderId), {
+            status: targetStageId,
+            updatedAt: serverTimestamp()
+          }).catch((e) => console.warn('store_orders status sync warning:', e));
+        }
+
+        // 2. Enfileira aviso automático para o robô local whatsapp-bot (se tiver WhatsApp do cliente)
+        const digits = String(order.whatsapp || '').replace(/\D/g, '');
+        if (digits.length >= 10) {
+          const targetPhone = digits.startsWith('55') ? digits : '55' + digits;
+          const codeLabel = order.orderCode ? ` #${order.orderCode}` : '';
+          const clientName = order.client || 'Cliente';
+          const stageMsgs = {
+            afazer: `Olá, *${clientName}*! 👋 Seu pedido${codeLabel} (*${order.prodName}*) está na nossa fila de produção (*A Fazer*).`,
+            imprimindo: `Boa notícia, *${clientName}*! 🖨️ Sua peça do pedido${codeLabel} (*${order.prodName}*) entrou na impressora 3D (*Imprimindo*)!`,
+            embalando: `Quase lá, *${clientName}*! 📦 Sua peça do pedido${codeLabel} (*${order.prodName}*) ficou pronta e estamos conferindo o acabamento e preparando a embalagem (*Embalando*)!`,
+            enviado: `Tudo pronto, *${clientName}*! 🚀 Seu pedido${codeLabel} (*${order.prodName}*) está marcado como *Enviado / Pronto para retirada*! Quando receber, entre na sua conta em https://3demix.com.br para nos avaliar ⭐`
+          };
+          const stageTitles = {
+            afazer: `Pedido${codeLabel} — A Fazer`,
+            imprimindo: `Pedido${codeLabel} — Imprimindo 🖨️`,
+            embalando: `Pedido${codeLabel} — Embalando 📦`,
+            enviado: `Pedido${codeLabel} — Enviado 🚀`
+          };
+          const draftId = `wa_${order.id}_${targetStageId}_${Date.now().toString(36)}`;
+          setDoc(doc(db, 'whatsapp_queue', draftId), {
+            status: 'pending',
+            targetType: 'private',
+            targetPhone,
+            targetName: clientName,
+            title: stageTitles[targetStageId] || `Atualização do pedido${codeLabel}`,
+            message: stageMsgs[targetStageId] || `Seu pedido${codeLabel} avançou para: ${targetStageId}.`,
+            storeUid: workspaceUid,
+            orderId: order.storeOrderId || order.id,
+            orderCode: order.orderCode || '',
+            stage: targetStageId,
+            createdAt: serverTimestamp()
+          }).catch((e) => console.warn('whatsapp_queue enqueue warning:', e));
+        }
+      };
+
+      window._approveStoreReview = async (reviewId, approved) => {
+        if (!workspaceUid || !reviewId) return false;
+        try {
+          await updateDoc(doc(db, 'store_reviews', reviewId), {
+            approved: Boolean(approved),
+            moderatedAt: serverTimestamp()
+          });
+          return true;
+        } catch (e) {
+          console.error('Erro ao moderar avaliação:', e);
+          if (window.toast) window.toast('Erro ao moderar avaliação (verifique firestore.rules).');
+          return false;
+        }
+      };
+
+      window._deleteStoreReview = async (reviewId) => {
+        if (!workspaceUid || !reviewId) return false;
+        try {
+          await deleteDoc(doc(db, 'store_reviews', reviewId));
+          return true;
+        } catch (e) {
+          console.error('Erro ao excluir avaliação:', e);
+          if (window.toast) window.toast('Erro ao excluir avaliação.');
+          return false;
+        }
+      };
 
       // ---- Pontes chamadas por public/workspace-access.js ----
       window._wsJoinByCode = async (rawCode) => {
@@ -2882,6 +3003,7 @@
             imagesStripped = true;
           }
           const data = {
+            storeUid: workspaceUid,
             payload: serialized,
             updatedAt: serverTimestamp()
           };

@@ -1624,3 +1624,476 @@ main {
   font-weight: 700;
   box-shadow: 0 16px 40px -12px rgba(5, 11, 58, 0.55);
 }
+
+/* ========================================================================= */
+/* ÁREA DO CLIENTE (v2.17.0): Conta, Meus Pedidos, Perfil ViaCEP & Avaliações */
+/* ========================================================================= */
+
+.conta__corpo {
+  padding: 1.25rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  flex: 1;
+}
+
+.cliente-alerta {
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: rgba(10, 63, 214, 0.08);
+  border: 1px solid rgba(10, 63, 214, 0.22);
+  color: var(--acao);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.cliente-erro {
+  padding: 0.65rem 0.9rem;
+  border-radius: 12px;
+  background: rgba(220, 38, 38, 0.1);
+  border: 1px solid rgba(220, 38, 38, 0.25);
+  color: #b91c1c;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.cliente-vazio {
+  padding: 1.5rem 1rem;
+  text-align: center;
+  border-radius: var(--raio-caixa);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  font-size: 0.9rem;
+}
+
+.conta-auth,
+.conta-logado,
+.conta-form,
+.conta-secao {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.conta-divisor {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--texto-suave);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.conta-divisor::before,
+.conta-divisor::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--linha);
+}
+
+.campo-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.campo-grupo label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--texto);
+}
+
+.campo--area {
+  border-radius: 14px;
+  min-height: 5rem;
+  resize: vertical;
+  padding: 0.75rem 0.9rem;
+}
+
+.campo-fieldset {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-caixa);
+  padding: 0.85rem 1rem;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.campo-fieldset legend {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0 0.35rem;
+}
+
+.opcao-radio {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.opcao-radio input {
+  margin-top: 0.25rem;
+  accent-color: var(--acao);
+}
+
+.endereco-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border-radius: var(--raio-caixa);
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+}
+
+.campo-linha-cep {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.campo-grade-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+.cep-status {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--acao);
+}
+
+.conta-abas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  background: var(--superficie);
+  padding: 0.35rem;
+  border-radius: 999px;
+}
+
+.conta-aba {
+  border: 0;
+  background: transparent;
+  padding: 0.55rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--texto-suave);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.conta-aba[aria-pressed='true'] {
+  background: var(--acao);
+  color: #ffffff;
+}
+
+.conta-link {
+  background: none;
+  border: 0;
+  color: var(--acao);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: underline;
+  padding: 0.25rem;
+  align-self: center;
+}
+
+.conta-link--perigo {
+  color: #b91c1c;
+}
+
+.conta-rodape {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--linha);
+  display: flex;
+  justify-content: center;
+}
+
+/* Cards de Meus Pedidos + Barra das 4 etapas */
+.pedidos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.pedido-card {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-caixa);
+  padding: 1rem;
+  background: var(--fundo);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.pedido-card__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pedido-card__codigo {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--noite);
+}
+
+.pedido-card__data {
+  font-size: 0.76rem;
+  color: var(--texto-suave);
+  font-weight: 600;
+}
+
+.pedido-etapas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+}
+
+.pedido-etapa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  text-align: center;
+  color: var(--texto-suave);
+  opacity: 0.55;
+}
+
+.pedido-etapa__ponto {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--linha);
+}
+
+.pedido-etapa__nome {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.pedido-etapa--concluida,
+.pedido-etapa--atual {
+  opacity: 1;
+  color: var(--acao);
+}
+
+.pedido-etapa--concluida .pedido-etapa__ponto {
+  background: #16a34a;
+}
+
+.pedido-etapa--atual .pedido-etapa__ponto {
+  background: var(--acao);
+}
+
+.pedido-card__status-desc {
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+  background: var(--superficie);
+  padding: 0.45rem 0.7rem;
+  border-radius: 10px;
+}
+
+.pedido-card__itens {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  color: var(--texto);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.pedido-card__rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--linha);
+}
+
+.pedido-card__total {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--noite);
+}
+
+.pedido-avaliado {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.14);
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+}
+
+.pedido-btn-avaliar {
+  padding: 0.45rem 0.85rem;
+  font-size: 0.78rem;
+}
+
+/* Modal simples (Sucesso Checkout + Avaliação) */
+.janela--modal-simples {
+  width: min(92vw, 29rem);
+  max-height: 90vh;
+  border-radius: var(--raio-palco);
+  padding: 0;
+  margin: auto;
+  overflow: auto;
+}
+
+.modal-simples__corpo {
+  padding: 1.75rem 1.5rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.modal-simples__apoio {
+  font-size: 0.9rem;
+  color: var(--texto-suave);
+}
+
+.modal-simples__acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.pix-caixa {
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-caixa);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.pix-caixa__rotulo {
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-suave);
+}
+
+.pix-caixa__chave {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  word-break: break-all;
+  background: var(--fundo);
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--linha);
+  color: var(--noite);
+}
+
+/* Estrelas & Avaliações públicas */
+.estrelas-seletor {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.estrela {
+  background: none;
+  border: 0;
+  font-size: 2.2rem;
+  line-height: 1;
+  color: var(--linha);
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+
+.estrela:hover {
+  transform: scale(1.12);
+}
+
+.estrela--ativa {
+  color: #f59e0b;
+}
+
+.estrelas-rotulo {
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--texto-suave);
+}
+
+.avaliacao-retorno {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: var(--raio-caixa);
+  background: var(--superficie);
+  font-size: 0.9rem;
+}
+
+.avaliacoes__grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 1rem;
+}
+
+.avaliacao-card {
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-caixa);
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.avaliacao-card__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.avaliacao-card__estrelas {
+  color: #f59e0b;
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+}
+
+.avaliacao-card__selo {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.12);
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+.avaliacao-card__texto {
+  font-size: 0.88rem;
+  color: var(--texto);
+  line-height: 1.5;
+}
+
+.avaliacao-card__autor {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--texto-suave);
+  margin-top: auto;
+}

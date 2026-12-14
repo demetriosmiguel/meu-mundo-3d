@@ -28,8 +28,9 @@ import {
   seloDeDesconto,
   textoQuantidade,
   totaisDaSacola,
-} from '/vitrine-core.js?v=2144';
+} from '/vitrine-core.js?v=2170';
 import { FORMAS, iniciarMesa } from '/vitrine-mesa.js';
+import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2170';
 
 const TEMPO_DO_AVISO_MS = 2400;
 const CORES_NA_MESA = 8;
@@ -451,15 +452,36 @@ function enviarPedido() {
   window.open(linkWhatsapp(mensagem), '_blank', 'noopener');
 }
 
+function limparSacola() {
+  sacola.length = 0;
+  atualizarResumoDaSacola();
+  desenharSacola();
+}
+
 // ---------- Fontes de dados ----------
 
-let banco;
-async function lerNuvem(idDaVitrine) {
+let appFirebase = null;
+let banco = null;
+
+function garantirFirebase() {
   if (!firebaseConfig || !firebaseConfig.apiKey || firebaseConfig.apiKey.includes('COLE_SUA')) return null;
+  if (!appFirebase) {
+    appFirebase = initializeApp(firebaseConfig);
+    banco = getFirestore(appFirebase);
+  }
+  return { app: appFirebase, db: banco };
+}
+
+async function lerNuvem(idDaVitrine) {
+  const fb = garantirFirebase();
+  if (!fb) return null;
   try {
-    banco = banco || getFirestore(initializeApp(firebaseConfig));
-    const registro = await getDoc(doc(banco, 'public_vitrine', idDaVitrine));
-    if (registro.exists() && registro.data().payload) return JSON.parse(registro.data().payload);
+    const registro = await getDoc(doc(fb.db, 'public_vitrine', idDaVitrine));
+    if (registro.exists() && registro.data().payload) {
+      const parsed = JSON.parse(registro.data().payload);
+      if (!parsed.storeUid && registro.data().storeUid) parsed.storeUid = registro.data().storeUid;
+      return parsed;
+    }
   } catch (erro) {
     console.warn('[Vitrine] Falha ao ler a vitrine na nuvem; seguindo para a próxima fonte:', erro);
   }
@@ -527,6 +549,22 @@ async function iniciar() {
   desenhar();
   desenharCoresDaMesa(coresDisponiveis(dados));
   atualizarResumoDaSacola();
+
+  // Inicializa Área do Cliente (Auth, Perfil, Checkout oficial, Meus Pedidos e Avaliações)
+  const fb = garantirFirebase();
+  if (fb) {
+    const areaCliente = iniciarAreaCliente({
+      app: fb.app,
+      db: fb.db,
+      getDados: () => dados,
+      getSacola: () => sacola,
+      getPagamento: () => pagamento,
+      limparSacola,
+      avisar,
+      linkWhatsapp,
+    });
+    areaCliente.carregarAvaliacoesPublicas();
+  }
 }
 
 iniciar().catch((erro) => {
