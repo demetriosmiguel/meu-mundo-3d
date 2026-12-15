@@ -1,0 +1,11 @@
+# Hostinger (Apache): equivalente aos rewrites/headers do firebase.json (site vitrine)
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ /vitrine.html [L]
+
+<IfModule mod_headers.c>
+  <FilesMatch "^vitrine.*\.(js|css|html)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
