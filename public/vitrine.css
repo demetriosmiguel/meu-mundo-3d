@@ -2303,3 +2303,35 @@ main {
   color: #7f1d1d;
   background: rgba(254, 226, 226, 0.65);
 }
+
+/* Aviso PIX obrigatório e badges de status de pagamento (v2.22.0) */
+.sacola__aviso-pix {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 11px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #1e3a8a;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+}
+.pedido-pag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.pedido-pag--pendente {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.16);
+}
+.pedido-pag--pago {
+  color: #065f46;
+  background: rgba(16, 185, 129, 0.16);
+}
+.pedido-pag--expirado {
+  color: #991b1b;
+  background: rgba(239, 68, 68, 0.14);
+}

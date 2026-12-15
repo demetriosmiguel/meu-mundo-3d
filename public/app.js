@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.21.0)
+// 3DEMIX — Core Application Engine (v2.22.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.21.0';
+const APP_VERSION = 'v2.22.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.22.0',
+    date: '15/12/2026',
+    title: 'Homologação para Vendas: Horário Brasília nos Pedidos, Vitrine Tempo Real, PIX Exclusivo e Cards WhatsApp',
+    current: true,
+    changes: [
+      'Data e horário exatos de criação (DD/MM/AAAA HH:mm, fuso de Brasília) visíveis diretamente em todos os cards da Produção.',
+      'Sincronização automática em tempo real (Firestore onSnapshot) entre Painel e Vitrine (produtos, preços, fotos e configs sem Ctrl+F5 em PC e celular).',
+      'Controle centralizado de Meios de Pagamento (somente PIX habilitado inicialmente, bloqueio no frontend e firestore.rules), aviso de comprovante obrigatório antes de produzir e botão Confirmar PIX na Produção.',
+      'Padronização de todas as mensagens ao cliente no WhatsApp com https://3demix.com.br para sempre exibir o card visual oficial da 3DEMIX.'
+    ]
+  },
+  {
     version: 'v2.21.0',
     date: '15/12/2026',
     title: 'Botão WhatsApp via Robô + Busca na Produção + Cancelamento com Motivo',
-    current: true,
+    current: false,
     changes: [
       'Botão verde de WhatsApp nos cards da Produção agora envia o aviso de status diretamente pela fila do Robô WhatsApp (sem abrir wa.me).',
       'Nova barra de busca em tempo real na aba Produção por número do pedido (#3DX...), cliente, produto ou responsável.',
@@ -1725,6 +1737,11 @@ window._buildVitrinePayload = function (compactForHash) {
     instagram: state.config.instagram || '@3demix',
     pixKey: state.config.pixKey || '',
     googleReviewUrl: state.config.googleReviewUrl || '',
+    paymentMethods: {
+      pix: state.config.paymentMethods ? state.config.paymentMethods.pix !== false : true,
+      card: state.config.paymentMethods ? Boolean(state.config.paymentMethods.card) : false,
+      cash: state.config.paymentMethods ? Boolean(state.config.paymentMethods.cash) : false,
+    },
     shipping: {
       originCep: String(state.config.originCep || '31525-020').replace(/\D/g, '').slice(0, 8) || '31525020',
       packWeightGrams: Math.max(0, Number(state.config.packWeightGrams ?? 100) || 0),
@@ -2449,13 +2466,13 @@ function notifyOrderWhatsApp(orderId) {
   const codeLabel = o.orderCode ? ` #${o.orderCode}` : '';
   let msg = '';
   if (o.status === 'imprimindo') {
-    msg = `Olá ${firstName}! 🖨️ Passando para avisar que sua peça do pedido${codeLabel} (*${o.prodName}*) está na impressora 3D aqui na *3DEMIX*!`;
+    msg = `Olá ${firstName}! 🖨️ Passando para avisar que sua peça do pedido${codeLabel} (*${o.prodName}*) está na impressora 3D aqui na *3DEMIX*!\n🔗 Acompanhe seu pedido em tempo real: https://3demix.com.br`;
   } else if (o.status === 'embalando') {
-    msg = `Olá ${firstName}! 📦 Sua peça do pedido${codeLabel} (*${o.prodName}*) ficou pronta e já está sendo embalada com carinho na *3DEMIX*! Em breve combinamos a retirada/envio.`;
+    msg = `Olá ${firstName}! 📦 Sua peça do pedido${codeLabel} (*${o.prodName}*) ficou pronta e já está sendo embalada com carinho na *3DEMIX*! Em breve combinamos a retirada/envio.\n🔗 Acompanhe seu pedido em tempo real: https://3demix.com.br`;
   } else if (o.status === 'enviado') {
-    msg = `Olá ${firstName}! ✅ Seu pedido${codeLabel} (*${o.prodName}*) foi enviado/entregue! Muito obrigado por escolher a *3DEMIX*. Avalie seu pedido em https://3demix.com.br ⭐`;
+    msg = `Olá ${firstName}! ✅ Seu pedido${codeLabel} (*${o.prodName}*) foi enviado/entregue! Muito obrigado por escolher a *3DEMIX*. Avalie seu pedido ⭐\n🔗 Acompanhe e avalie em: https://3demix.com.br`;
   } else {
-    msg = `Olá ${firstName}! ✨ Seu pedido${codeLabel} (*${o.qty}x ${o.prodName}*) já está na fila de produção da *3DEMIX* (*A Fazer*)!`;
+    msg = `Olá ${firstName}! ✨ Seu pedido${codeLabel} (*${o.qty}x ${o.prodName}*) já está registrado na *3DEMIX* (*A Fazer*)!\n⚠️ Lembrete: sua peça entra em produção assim que recebermos o comprovante do PIX por aqui.\n🔗 Acompanhe seu pedido em tempo real: https://3demix.com.br`;
   }
   const waDigits = String(o.whatsapp || '').replace(/\D/g, '');
   if (waDigits.length >= 10 && window._enqueueInternalWhatsApp) {
@@ -2882,6 +2899,85 @@ function moveOrderToStage(orderId, targetStageId) {
   if (window.renderManagerDashboard) window.renderManagerDashboard();
 }
 
+function _parseOrderTimestampMs(val) {
+  if (!val) return 0;
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'object' && typeof val.toMillis === 'function') return val.toMillis();
+  if (typeof val === 'object' && typeof val.seconds === 'number') return val.seconds * 1000;
+  const parsed = Date.parse(String(val));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatBrasiliaDateTime(ts) {
+  const ms = _parseOrderTimestampMs(ts);
+  if (!ms) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date(ms));
+    const get = (t) => (parts.find((p) => p.type === t) || {}).value || '00';
+    return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`;
+  } catch {
+    return new Date(ms).toLocaleString('pt-BR');
+  }
+}
+
+window.confirmOrderPixPayment = function (orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return;
+  if (order.paymentStatus === 'pago') {
+    toast('O pagamento PIX deste pedido já foi confirmado.');
+    return;
+  }
+  const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
+  if (!confirm(`Confirmar que o comprovante PIX do pedido ${codeLabel} (${brl((order.unitPrice || 0) * (order.qty || 1))}) foi recebido e conferido?`)) {
+    return;
+  }
+  const op = window.getActiveOperator ? window.getActiveOperator() : null;
+  const confirmedBy = op ? op.name : 'Equipe 3DEMIX';
+  order.paymentStatus = 'pago';
+  order.paidAt = new Date().toISOString();
+  order.paidConfirmedBy = confirmedBy;
+
+  if (window._onOrderPaymentConfirmed) {
+    window._onOrderPaymentConfirmed(order, confirmedBy);
+  }
+
+  if (window.pushSystemNotification) {
+    const msgGrupo = `✅ *PIX Confirmado — 3DEMIX*\nPedido: *${codeLabel}* (${order.client})\nValor: *${brl((order.unitPrice || 0) * (order.qty || 1))}*\n🚀 Liberado para produção!\n✍️ Conferido por: ${confirmedBy}`;
+    const teamList = Array.isArray(state.team) ? state.team : [];
+    const assigneeMember = order.assigneeId ? teamList.find((m) => m.id === order.assigneeId && m.active !== false && m.whatsapp) : null;
+    const waTargets = assigneeMember ? [{ name: assigneeMember.name, phone: assigneeMember.whatsapp, message: msgGrupo }] : [];
+    window.pushSystemNotification({
+      eventKey: `order_pix_paid_${order.id}`,
+      severity: 'important',
+      category: 'pedido',
+      title: `PIX confirmado: ${codeLabel}`,
+      body: `${order.client} (${brl((order.unitPrice || 0) * (order.qty || 1))}) — liberado para produção por ${confirmedBy}.`,
+      targetAudience: order.assigneeId ? `member:${order.assigneeId}` : 'all',
+      entityType: 'order',
+      entityId: order.id,
+      origin: confirmedBy,
+      whatsappGroupMessage: msgGrupo,
+      whatsappTargets: waTargets,
+    });
+  }
+
+  if (window.logAudit) {
+    window.logAudit('update', 'Produção', `Confirmou recebimento do PIX do pedido ${codeLabel} (${order.client})`);
+  }
+
+  persist();
+  renderProductionBoard();
+  toast(`✅ PIX do pedido ${codeLabel} confirmado! Cliente e equipe notificados.`);
+};
+
 window._syncStoreOrdersIntoKanban = function (cloudOrders) {
   if (!Array.isArray(cloudOrders) || cloudOrders.length === 0) return;
   let changed = false;
@@ -2925,7 +3021,8 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
         deliveryTxt,
       ].filter(Boolean).join(' • ');
 
-      const nowIso = new Date().toISOString();
+      const createdMs = _parseOrderTimestampMs(docOrder.createdAt) || Date.now();
+      const createdIso = new Date(createdMs).toISOString();
       const newOrder = {
         id: docOrder.id,
         storeOrderId: docOrder.id,
@@ -2939,17 +3036,18 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
         qty: totalQty,
         unitPrice,
         channelId: docOrder.paymentMethod === 'card' ? 'card' : 'pix',
-        channelName: docOrder.paymentMethod === 'card' ? 'Vitrine (Cartão)' : 'Vitrine (Pix)',
+        channelName: docOrder.paymentMethod === 'card' ? 'Vitrine (Cartão)' : 'Vitrine (PIX)',
+        paymentStatus: docOrder.paymentStatus || (docOrder.status === 'enviado' ? 'pago' : 'aguardando_pagamento'),
         status: docOrder.status || 'afazer',
         notes,
         assigneeId: '',
         assigneeName: '',
         observations: Array.isArray(docOrder.observations) ? docOrder.observations : [],
-        stageEnteredAt: nowIso,
-        stageHistory: [{ stage: docOrder.status || 'afazer', at: nowIso, by: 'Vitrine 3DEMIX' }],
-        date: new Date().toLocaleDateString('pt-BR'),
-        deadline: formatLocalDateISO(new Date(Date.now() + 2 * 86400 * 1000)),
-        createdAt: Date.now(),
+        stageEnteredAt: createdIso,
+        stageHistory: [{ stage: docOrder.status || 'afazer', at: createdIso, by: 'Vitrine 3DEMIX' }],
+        date: formatBrasiliaDateTime(createdMs).split(' ')[0] || new Date(createdMs).toLocaleDateString('pt-BR'),
+        deadline: formatLocalDateISO(new Date(createdMs + 2 * 86400 * 1000)),
+        createdAt: createdMs,
         saleRecorded: docOrder.status === 'enviado',
       };
 
@@ -2969,6 +3067,15 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
     } else {
       if (!existing.storeOrderId) existing.storeOrderId = docOrder.id;
       if (docOrder.code && !existing.orderCode) existing.orderCode = docOrder.code;
+      const cloudCreatedMs = _parseOrderTimestampMs(docOrder.createdAt);
+      if (cloudCreatedMs && (!existing.createdAt || Math.abs(existing.createdAt - cloudCreatedMs) > 60000)) {
+        existing.createdAt = cloudCreatedMs;
+        changed = true;
+      }
+      if (docOrder.paymentStatus && existing.paymentStatus !== docOrder.paymentStatus) {
+        existing.paymentStatus = docOrder.paymentStatus;
+        changed = true;
+      }
       if (Array.isArray(docOrder.observations) && docOrder.observations.length > (existing.observations || []).length) {
         existing.observations = docOrder.observations;
         changed = true;
@@ -3495,6 +3602,8 @@ function renderProductionBoard() {
                 const dm = getOrderDeadlineMeta(o);
                 const staleMeta = window.isOrderStaleMeta ? window.isOrderStaleMeta(o) : { stale: false, hours: 0 };
                 const obsCount = Array.isArray(o.observations) ? o.observations.length : 0;
+                const createdBr = formatBrasiliaDateTime(o.createdAt || o.stageEnteredAt);
+                const isPixPaid = o.paymentStatus === 'pago';
                 return `
                   <div draggable="true"
                        ondragstart="onOrderDragStart(event, '${o.id}')"
@@ -3504,12 +3613,17 @@ function renderProductionBoard() {
                       <div class="min-w-0">
                         <div class="font-bold text-[var(--foreground)] truncate">⋮⋮ ${o.orderCode ? `<span class="font-mono text-[10px] text-[var(--primary)]">#${escapeHtml(o.orderCode)}</span> ` : ''}${escapeHtml(o.client)}</div>
                         <div class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(o.channelName || 'Direto')} • ${o.qty}x${dm.estHours > 0 ? ` • ⏱️ ${formatHoursShort(dm.estHours)}` : ''}</div>
+                        ${createdBr ? `<div class="text-[10px] font-semibold text-[var(--muted-foreground)] tabular-nums mt-0.5">🕒 Pedido em ${createdBr}</div>` : ''}
                       </div>
-                      <button onclick="deleteOrder('${o.id}')" class="text-[var(--error)] hover:opacity-80 cursor-pointer shrink-0" title="Excluir pedido">✕</button>
+                      <button onclick="deleteOrder('${o.id}')" class="text-[var(--error)] hover:opacity-80 cursor-pointer shrink-0" title="Cancelar pedido">✕</button>
                     </div>
                     <div class="font-semibold text-[var(--primary)] leading-snug">${escapeHtml(o.prodName)}</div>
                     <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
                       <button type="button" onclick="openOrderObservationsModal('${o.id}')" class="px-2 py-0.5 rounded-full font-bold cursor-pointer ${o.assigneeName ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">${o.assigneeName ? `👤 ${escapeHtml(o.assigneeName)}` : '⚠️ Sem resp.'}</button>
+                      ${isPixPaid
+                        ? `<span class="px-2 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ PIX confirmado</span>`
+                        : `<button type="button" onclick="confirmOrderPixPayment('${o.id}')" title="Clique após conferir o comprovante PIX recebido" class="px-2 py-0.5 rounded-full font-bold cursor-pointer bg-amber-500/20 text-amber-800 dark:text-amber-200 hover:opacity-85">⏳ Aguardando PIX • Confirmar</button>`
+                      }
                       ${staleMeta.stale ? `<span class="px-2 py-0.5 rounded-full font-extrabold bg-red-500/15 text-red-700 dark:text-red-300">🚨 Parado ${staleMeta.hours}h</span>` : ''}
                     </div>
                     ${o.notes ? `<div class="text-[11px] text-[var(--muted-foreground)] bg-[var(--card)] px-2 py-1 rounded-lg border border-[var(--border)]">🎨 ${escapeHtml(o.notes)}</div>` : ''}
@@ -3522,7 +3636,7 @@ function renderProductionBoard() {
                       ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">✓ Venda lançada</span>`}
                       <button onclick="openOrderObservationsModal('${o.id}')" title="Observações & Responsável do pedido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${obsCount > 0 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)] text-[var(--foreground)]'} hover:opacity-90 cursor-pointer">📝${obsCount > 0 ? ` ${obsCount}` : ''}</button>
                       <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
-                      <button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status no WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
+                      <button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status via Robô WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
                     </div>
                   </div>
                 `;
@@ -3649,6 +3763,10 @@ function renderConfigView() {
   document.getElementById('cfgInstagram').value = state.config.instagram || '@3demix';
   const googleRevEl = document.getElementById('cfgGoogleReviewUrl');
   if (googleRevEl) googleRevEl.value = state.config.googleReviewUrl || '';
+  const pmCfg = state.config.paymentMethods || { pix: true, card: false, cash: false };
+  if (document.getElementById('cfgPayPix')) document.getElementById('cfgPayPix').checked = pmCfg.pix !== false;
+  if (document.getElementById('cfgPayCard')) document.getElementById('cfgPayCard').checked = Boolean(pmCfg.card);
+  if (document.getElementById('cfgPayCash')) document.getElementById('cfgPayCash').checked = Boolean(pmCfg.cash);
   if (document.getElementById('cfgOriginCep')) document.getElementById('cfgOriginCep').value = state.config.originCep || '31525-020';
   if (document.getElementById('cfgPackWeightGrams')) document.getElementById('cfgPackWeightGrams').value = state.config.packWeightGrams ?? 100;
   if (document.getElementById('cfgBoxHeight')) document.getElementById('cfgBoxHeight').value = state.config.boxHeight || 8;
@@ -3697,6 +3815,19 @@ function saveConfig() {
   state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@3demix';
   const googleRevEl = document.getElementById('cfgGoogleReviewUrl');
   if (googleRevEl) state.config.googleReviewUrl = googleRevEl.value.trim();
+  const payPixEl = document.getElementById('cfgPayPix');
+  const payCardEl = document.getElementById('cfgPayCard');
+  const payCashEl = document.getElementById('cfgPayCash');
+  if (payPixEl || payCardEl || payCashEl) {
+    const pixOn = payPixEl ? Boolean(payPixEl.checked) : true;
+    const cardOn = payCardEl ? Boolean(payCardEl.checked) : false;
+    const cashOn = payCashEl ? Boolean(payCashEl.checked) : false;
+    state.config.paymentMethods = {
+      pix: pixOn || (!cardOn && !cashOn), // Garante pelo menos PIX ativo
+      card: cardOn,
+      cash: cashOn,
+    };
+  }
   if (document.getElementById('cfgOriginCep')) state.config.originCep = document.getElementById('cfgOriginCep').value.trim() || '31525-020';
   if (document.getElementById('cfgPackWeightGrams')) state.config.packWeightGrams = Math.max(0, parseInt(document.getElementById('cfgPackWeightGrams').value, 10) || 0);
   if (document.getElementById('cfgBoxHeight')) state.config.boxHeight = Math.max(2, parseInt(document.getElementById('cfgBoxHeight').value, 10) || 8);

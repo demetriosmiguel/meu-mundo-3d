@@ -128,7 +128,7 @@ service cloud.firestore {
                     || isStoreMember(resource.data.storeUid)
                   );
 
-      // Cliente cria pedido apenas com status inicial 'afazer' e vinculado ao seu próprio UID
+      // Cliente cria pedido apenas com status inicial 'afazer', exclusivamente PIX e aguardando pagamento
       allow create: if request.auth != null
                     && request.resource.data.storeUid is string
                     && request.resource.data.storeUid.size() > 0
@@ -137,6 +137,12 @@ service cloud.firestore {
                       || (
                         request.resource.data.customerUid == request.auth.uid
                         && request.resource.data.status == 'afazer'
+                        && request.resource.data.paymentMethod == 'pix'
+                        && request.resource.data.paymentStatus == 'aguardando_pagamento'
+                        && request.resource.data.total is number
+                        && request.resource.data.total >= 0
+                        && request.resource.data.items is list
+                        && request.resource.data.items.size() > 0
                       )
                     );
 

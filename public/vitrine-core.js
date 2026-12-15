@@ -202,7 +202,26 @@ export function normalizarPayload(bruto) {
       freeShipMin: Math.max(0, Math.round(numero(s.freeShipMin) * 100) / 100),
     };
   }
+  if (entrada.paymentMethods && typeof entrada.paymentMethods === 'object') {
+    const pm = entrada.paymentMethods;
+    normalizado.paymentMethods = {
+      pix: pm.pix !== false,
+      card: Boolean(pm.card),
+      cash: Boolean(pm.cash),
+    };
+  }
   return normalizado;
+}
+
+export function meiosPagamentoAtivos(dados) {
+  const pm = dados && typeof dados.paymentMethods === 'object' && dados.paymentMethods !== null
+    ? dados.paymentMethods
+    : null;
+  return {
+    pix: pm ? pm.pix !== false : true,
+    card: pm ? Boolean(pm.card) : false,
+    cash: pm ? Boolean(pm.cash) : false,
+  };
 }
 
 // Ordem das fontes: a primeira que devolver algo vence.

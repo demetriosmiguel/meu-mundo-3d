@@ -407,9 +407,18 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
 
       const rodape = criar('div', 'pedido-card__rodape');
       const entregaTxt = pedido.deliveryMode === 'entrega' ? 'Entrega' : 'Retirada em BH';
-      const pagTxt = pedido.paymentMethod === 'pix' ? 'Pix' : 'Cartão';
+      const pagTxt = pedido.paymentMethod === 'pix' ? 'PIX' : 'Cartão';
       const resumo = criar('span', 'pedido-card__total numeros', `${formatarBrl(pedido.total)} • ${pagTxt} • ${entregaTxt}`);
       rodape.append(resumo);
+
+      const pagStatus = pedido.paymentStatus || (pedido.status === 'enviado' ? 'pago' : 'aguardando_pagamento');
+      if (pagStatus === 'pago') {
+        rodape.append(criar('span', 'pedido-pag pedido-pag--pago', '✅ PIX confirmado'));
+      } else if (pagStatus === 'expirado') {
+        rodape.append(criar('span', 'pedido-pag pedido-pag--expirado', '⌛ PIX expirado'));
+      } else {
+        rodape.append(criar('span', 'pedido-pag pedido-pag--pendente', '⏳ Aguardando comprovante PIX'));
+      }
 
       if (pedido.status === 'enviado') {
         if (pedido.reviewed) {
@@ -513,11 +522,11 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
     if (btn) btn.disabled = true;
 
     try {
-      const pagamento = getPagamento();
+      const pagamento = 'pix';
       const totais = totaisDaSacola(sacola);
       const frete = typeof getFrete === 'function' ? getFrete() : null;
       const shippingPrice = frete && !frete.retirada ? (Number(frete.price) || 0) : 0;
-      const subtotal = pagamento === 'pix' ? totais.pix : totais.cartao;
+      const subtotal = totais.pix;
       const totalFinal = Math.round((subtotal + shippingPrice) * 100) / 100;
       const code = gerarCodigoPedido();
       const orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -527,7 +536,7 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         colorName: it.nomeDaCor,
         colorHex: it.cor,
         qty: it.quantidade,
-        unitPrice: pagamento === 'pix' ? it.precoPix : it.precoCartao,
+        unitPrice: it.precoPix,
         pixPrice: it.precoPix,
         cardPrice: it.precoCartao,
       }));
@@ -552,7 +561,8 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         customerWhatsapp: perfilAtual.whatsapp,
         deliveryMode: perfilAtual.deliveryMode || 'retirada',
         address: perfilAtual.deliveryMode === 'entrega' ? perfilAtual.address : null,
-        paymentMethod: pagamento,
+        paymentMethod: 'pix',
+        paymentStatus: 'aguardando_pagamento',
         items,
         subtotal,
         shippingPrice,
@@ -569,7 +579,7 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
 
       await setDoc(doc(db, 'store_orders', orderId), orderDoc);
 
-      // Enfileira confirmação automática para o robô WhatsApp local
+      // Enfileira confirmação automática para o robô WhatsApp local (com link https://3demix.com.br para gerar card visual)
       const resumoItens = items.map((it) => `• ${it.qty}x ${it.name} (${it.colorName})`).join('\n');
       const freteLinha = !shippingInfo.retirada
         ? `📦 *Frete (${shippingInfo.company} ${shippingInfo.name}):* ${shippingPrice === 0 ? 'Grátis' : formatarBrl(shippingPrice)}${shippingInfo.days ? ` (${shippingInfo.days} dias úteis)` : ''}`
@@ -577,8 +587,8 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
       const entregaLinha = orderDoc.deliveryMode === 'entrega' && orderDoc.address
         ? `🚚 *Entrega:* ${orderDoc.address.street}, ${orderDoc.address.number}${orderDoc.address.complement ? ' - ' + orderDoc.address.complement : ''} — ${orderDoc.address.neighborhood}, ${orderDoc.address.city}/${orderDoc.address.state} (CEP ${orderDoc.address.cep})`
         : '📍 *Retirada:* Belo Horizonte (combinamos o melhor horário)';
-      const pixLinha = pagamento === 'pix' && dados.pixKey
-        ? `\n🔑 *Chave Pix:* ${dados.pixKey}`
+      const pixLinha = dados.pixKey
+        ? `\n🔑 *Chave PIX:* ${dados.pixKey}`
         : '';
 
       const msgRobo = [
@@ -588,10 +598,11 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         resumoItens,
         '',
         freteLinha,
-        `💰 *Total:* ${formatarBrl(totalFinal)} (${pagamento === 'pix' ? 'Pix com desconto' : 'Cartão'})`,
+        `💰 *Total:* ${formatarBrl(totalFinal)} (PIX)`,
         entregaLinha + pixLinha,
         '',
-        '📌 Seu pedido já entrou na fila (*A Fazer*) e vamos te avisar por aqui a cada etapa até ficar pronto!',
+        '⚠️ *IMPORTANTE:* Sua peça só será produzida mediante o encaminhamento do *comprovante de pagamento PIX* por aqui. Assim que recebermos o comprovante, liberamos a produção e te avisamos a cada etapa!',
+        '🔗 Acompanhe seu pedido em tempo real: https://3demix.com.br',
       ].filter((l) => l !== '').join('\n');
 
       const draftId = `wa_${orderId}_afazer`;
@@ -615,7 +626,7 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         total: totalFinal,
         pagamento,
         pixKey: dados.pixKey || '',
-        mensagemWhatsapp: mensagemPedido(sacola, pagamento, perfilAtual.name, frete),
+        mensagemWhatsapp: `Olá! Segue o comprovante de pagamento PIX do meu pedido #${code} (${formatarBrl(totalFinal)}) na 3DEMIX:\n\n${mensagemPedido(sacola, pagamento, perfilAtual.name, frete)}`,
       };
 
       limparSacola();

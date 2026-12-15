@@ -5,7 +5,7 @@
 // página como HTML: todo texto vai por textContent e todo atributo por propriedade do elemento.
 // Não use innerHTML nem onclick montado em texto neste arquivo.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getFirestore, doc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '/firebase-config.js';
 import {
   CATEGORIAS,
@@ -23,6 +23,7 @@ import {
   filtrarProdutos,
   formatarBrl,
   limparCep,
+  meiosPagamentoAtivos,
   mensagemPedido,
   mensagemPedirProduto,
   montarDoEstadoLocal,
@@ -31,9 +32,9 @@ import {
   seloDeDesconto,
   textoQuantidade,
   totaisDaSacola,
-} from '/vitrine-core.js?v=2180';
+} from '/vitrine-core.js?v=2220';
 import { FORMAS, iniciarMesa } from '/vitrine-mesa.js';
-import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2210';
+import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2220';
 
 const FRETE_API_URL = 'https://southamerica-east1-meu-mundo-3d-cef5a.cloudfunctions.net/calcularFreteMelhorEnvio';
 const TEMPO_DO_AVISO_MS = 2400;
@@ -157,10 +158,13 @@ function precosDaPeca(produto) {
   if (de > produto.pixPrice && produto.pixPrice > 0) {
     pix.append(criar('span', 'preco__de', `De ${formatarBrl(de)}`));
   }
-  pix.append(criar('span', 'preco__rotulo', 'No Pix'), criar('span', 'preco__valor', formatarBrl(produto.pixPrice)));
-  const cartao = criar('div', 'preco--cartao');
-  cartao.append(criar('span', 'preco__rotulo', 'No cartão'), criar('span', 'preco__valor', formatarBrl(produto.cardPrice)));
-  precos.append(pix, cartao);
+  pix.append(criar('span', 'preco__rotulo', 'No PIX'), criar('span', 'preco__valor', formatarBrl(produto.pixPrice)));
+  precos.append(pix);
+  if (meiosPagamentoAtivos(dados).card) {
+    const cartao = criar('div', 'preco--cartao');
+    cartao.append(criar('span', 'preco__rotulo', 'No cartão'), criar('span', 'preco__valor', formatarBrl(produto.cardPrice)));
+    precos.append(cartao);
+  }
   return precos;
 }
 
@@ -527,10 +531,14 @@ function desenharSacola() {
     return;
   }
 
+  const pm = meiosPagamentoAtivos(dados);
+  if (!pm.card && pagamento === 'card') pagamento = 'pix';
   const totais = totaisDaSacola(sacola);
   const frete = valorFreteAtual();
   porId('totalPix').textContent = formatarBrl(totais.pix + frete);
   porId('totalCartao').textContent = formatarBrl(totais.cartao + frete);
+  porId('pagarPix').hidden = !pm.pix;
+  porId('pagarCartao').hidden = !pm.card;
   porId('pagarPix').setAttribute('aria-pressed', String(pagamento === 'pix'));
   porId('pagarCartao').setAttribute('aria-pressed', String(pagamento === 'card'));
 
@@ -689,8 +697,9 @@ async function iniciar() {
   }
 
   console.info('[Vitrine] Carregando o catálogo');
+  const uidParam = new URLSearchParams(window.location.search).get('u');
   const { origem, dados: carregados } = await carregarDados({
-    uid: new URLSearchParams(window.location.search).get('u'),
+    uid: uidParam,
     lerNuvem,
     lerHash: () => decodificarPayloadDoHash(window.location.hash),
     lerLocal,
@@ -702,9 +711,36 @@ async function iniciar() {
   desenharCoresDaMesa(coresDisponiveis(dados));
   atualizarResumoDaSacola();
 
-  // Inicializa Área do Cliente (Auth, Perfil, Checkout oficial, Meus Pedidos e Avaliações)
+  // Inicializa Área do Cliente + Sincronização em tempo real do catálogo (zero Ctrl+F5 em PC e celular)
   const fb = garantirFirebase();
   if (fb) {
+    const idVitrineTempoReal = uidParam || 'loja';
+    let primeiroSnapshotVitrine = true;
+    onSnapshot(doc(fb.db, 'public_vitrine', idVitrineTempoReal), (snap) => {
+      if (!snap.exists() || !snap.data().payload) return;
+      try {
+        const parsed = JSON.parse(snap.data().payload);
+        if (!parsed.storeUid && snap.data().storeUid) parsed.storeUid = snap.data().storeUid;
+        const atualizado = normalizarPayload(parsed);
+        dados = atualizado;
+        if (!meiosPagamentoAtivos(dados).card && pagamento === 'card') {
+          pagamento = 'pix';
+        }
+        desenhar();
+        desenharCoresDaMesa(coresDisponiveis(dados));
+        atualizarResumoDaSacola();
+        if (porId('janelaSacola')?.open) desenharSacola();
+        if (!primeiroSnapshotVitrine) {
+          console.info(`[Vitrine] Catálogo atualizado automaticamente em tempo real (${dados.products.length} produto(s))`);
+        }
+        primeiroSnapshotVitrine = false;
+      } catch (e) {
+        console.warn('[Vitrine] Falha ao processar atualização em tempo real:', e);
+      }
+    }, (erro) => {
+      console.warn('[Vitrine] Listener em tempo real indisponível:', erro?.message || erro);
+    });
+
     const areaCliente = iniciarAreaCliente({
       app: fb.app,
       db: fb.db,

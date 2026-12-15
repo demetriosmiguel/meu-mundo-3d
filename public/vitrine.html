@@ -25,10 +25,10 @@
   <link rel="icon" href="/marca/icone-192.png" />
   <link rel="apple-touch-icon" href="/marca/icone-192.png" />
   <link rel="preload" href="/marca/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/vitrine.css?v=2210" />
+  <link rel="stylesheet" href="/vitrine.css?v=2220" />
   <!-- Fotos padrão do catálogo (window.DEFAULT_IMAGES), compartilhadas com o Painel -->
   <script src="/default-images.js" defer></script>
-  <script type="module" src="/vitrine.js?v=2210"></script>
+  <script type="module" src="/vitrine.js?v=2220"></script>
 </head>
 <body>
   <a class="pular" href="#catalogo">Ir para o catálogo</a>
@@ -199,7 +199,7 @@
           </details>
           <details class="duvida">
             <summary>Como funciona o pagamento e a entrega?</summary>
-            <p>Aceitamos <strong>Pix (com desconto)</strong> e <strong>cartão</strong>. Combinamos retirada ou envio direto pelo WhatsApp depois que você finalizar sua sacola.</p>
+            <p>Neste momento aceitamos pagamento exclusivamente via <strong>PIX</strong>. Após finalizar o pedido, faça o PIX e envie o <strong>comprovante no WhatsApp</strong> para liberarmos sua peça para produção. Combinamos retirada em BH ou envio pelos Correios.</p>
           </details>
           <details class="duvida">
             <summary>Como cuidar da minha peça 3D?</summary>
@@ -271,11 +271,12 @@
         </div>
       </div>
       <div class="pagamentos" role="group" aria-label="Forma de pagamento">
-        <button id="pagarPix" type="button" class="pagamento" aria-pressed="true">Pix <strong id="totalPix" class="numeros">R$ 0,00</strong></button>
-        <button id="pagarCartao" type="button" class="pagamento" aria-pressed="false">Cartão <strong id="totalCartao" class="numeros">R$ 0,00</strong></button>
+        <button id="pagarPix" type="button" class="pagamento" aria-pressed="true">PIX <strong id="totalPix" class="numeros">R$ 0,00</strong></button>
+        <button id="pagarCartao" type="button" class="pagamento" aria-pressed="false" hidden>Cartão <strong id="totalCartao" class="numeros">R$ 0,00</strong></button>
       </div>
+      <p id="avisoComprovantePix" class="sacola__aviso-pix">📌 Pagamento via <strong>PIX</strong>. Sua peça entra em produção somente após o envio do <strong>comprovante de pagamento</strong> no WhatsApp.</p>
       <input id="nomeCliente" class="campo" type="text" autocomplete="name" placeholder="Seu nome (opcional, para agilizar o atendimento)" aria-label="Seu nome (opcional)" />
-      <button id="finalizarPedidoOficial" type="button" class="botao botao--acao botao--largo botao--grande">Finalizar pedido e acompanhar</button>
+      <button id="finalizarPedidoOficial" type="button" class="botao botao--acao botao--largo botao--grande">Finalizar pedido via PIX</button>
       <button id="enviarPedido" type="button" class="botao botao--contorno botao--largo">Ou enviar direto pelo WhatsApp</button>
     </div>
   </dialog>
@@ -414,19 +415,19 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
     <div class="modal-simples__corpo">
-      <p class="assinatura">Pedido recebido</p>
-      <h2 id="tituloSucesso">Pedido <span id="sucessoCodigo" class="numeros"></span> confirmado!</h2>
-      <p class="modal-simples__apoio">Total: <strong id="sucessoTotal" class="numeros"></strong>. Vamos te avisar no WhatsApp a cada etapa da produção!</p>
+      <p class="assinatura">Aguardando comprovante PIX</p>
+      <h2 id="tituloSucesso">Pedido <span id="sucessoCodigo" class="numeros"></span> registrado!</h2>
+      <p class="modal-simples__apoio">Total: <strong id="sucessoTotal" class="numeros"></strong>. <strong>Importante:</strong> sua peça só entra em produção mediante o encaminhamento do <strong>comprovante de pagamento PIX</strong> no WhatsApp.</p>
 
       <div id="sucessoBlocoPix" class="pix-caixa" hidden>
-        <span class="pix-caixa__rotulo">Chave Pix (Copia e Cola)</span>
+        <span class="pix-caixa__rotulo">Chave PIX (Copia e Cola)</span>
         <code id="sucessoChavePix" class="pix-caixa__chave"></code>
-        <button id="btnCopiarPixSucesso" type="button" class="botao botao--acao botao--largo">Copiar chave Pix</button>
+        <button id="btnCopiarPixSucesso" type="button" class="botao botao--acao botao--largo">Copiar chave PIX</button>
       </div>
 
       <div class="modal-simples__acoes">
+        <a id="sucessoLinkWhatsapp" class="botao botao--whatsapp botao--largo" href="#" target="_blank" rel="noopener">📤 Enviar comprovante PIX no WhatsApp</a>
         <button id="btnIrMeusPedidos" type="button" class="botao botao--noite botao--largo">Acompanhar em Meus Pedidos</button>
-        <a id="sucessoLinkWhatsapp" class="botao botao--contorno botao--largo" href="#" target="_blank" rel="noopener">Confirmar também no WhatsApp</a>
       </div>
     </div>
   </dialog>

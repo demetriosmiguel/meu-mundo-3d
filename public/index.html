@@ -1201,6 +1201,24 @@
                 <label class="block text-xs text-[var(--muted-foreground)] mb-1">⭐ Link de Avaliação Google (Meu Negócio)</label>
                 <input id="cfgGoogleReviewUrl" type="url" placeholder="https://g.page/r/seu-link-de-avaliacao/review" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
               </div>
+              <div class="sm:col-span-2 min-w-0 p-3 rounded-xl bg-[var(--secondary)]/60 border border-[var(--border)] space-y-2">
+                <div class="text-xs font-extrabold">💳 Meios de Pagamento Habilitados na Vitrine</div>
+                <div class="flex flex-wrap gap-4 text-xs">
+                  <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input id="cfgPayPix" type="checkbox" checked onchange="saveConfig()" class="w-4 h-4 accent-[var(--primary)] rounded" />
+                    <span>PIX (habilitado)</span>
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input id="cfgPayCard" type="checkbox" onchange="saveConfig()" class="w-4 h-4 accent-[var(--primary)] rounded" />
+                    <span>Cartão (Crédito/Débito)</span>
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input id="cfgPayCash" type="checkbox" onchange="saveConfig()" class="w-4 h-4 accent-[var(--primary)] rounded" />
+                    <span>Dinheiro</span>
+                  </label>
+                </div>
+                <p class="text-[11px] text-[var(--muted-foreground)]">Modalidades desmarcadas somem automaticamente da Vitrine e do checkout em tempo real. Recomendado manter somente PIX ativo inicialmente.</p>
+              </div>
               <div class="sm:col-span-2 min-w-0">
                 <label class="block text-xs text-[var(--muted-foreground)] mb-1">Impressora Térmica (Bobina)</label>
                 <select id="cfgThermalWidth" onchange="saveConfig()" class="w-full min-w-0 px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer">
@@ -2946,10 +2964,10 @@
           const codeLabel = order.orderCode ? ` #${order.orderCode}` : '';
           const clientName = order.client || 'Cliente';
           const stageMsgs = {
-            afazer: `Olá, *${clientName}*! 👋 Seu pedido${codeLabel} (*${order.prodName}*) está na nossa fila de produção (*A Fazer*).`,
-            imprimindo: `Boa notícia, *${clientName}*! 🖨️ Sua peça do pedido${codeLabel} (*${order.prodName}*) entrou na impressora 3D (*Imprimindo*)!`,
-            embalando: `Quase lá, *${clientName}*! 📦 Sua peça do pedido${codeLabel} (*${order.prodName}*) ficou pronta e estamos conferindo o acabamento e preparando a embalagem (*Embalando*)!`,
-            enviado: `Tudo pronto, *${clientName}*! 🚀 Seu pedido${codeLabel} (*${order.prodName}*) está marcado como *Enviado / Pronto para retirada*! Quando receber, entre na sua conta em https://3demix.com.br para nos avaliar ⭐`
+            afazer: `Olá, *${clientName}*! 👋 Seu pedido${codeLabel} (*${order.prodName}*) está na nossa fila de produção (*A Fazer*).\n🔗 Acompanhe seu pedido em tempo real: https://3demix.com.br`,
+            imprimindo: `Boa notícia, *${clientName}*! 🖨️ Sua peça do pedido${codeLabel} (*${order.prodName}*) entrou na impressora 3D (*Imprimindo*)!\n🔗 Acompanhe seu pedido em tempo real: https://3demix.com.br`,
+            embalando: `Quase lá, *${clientName}*! 📦 Sua peça do pedido${codeLabel} (*${order.prodName}*) ficou pronta e estamos conferindo o acabamento e preparando a embalagem (*Embalando*)!\n🔗 Acompanhe seu pedido em tempo real: https://3demix.com.br`,
+            enviado: `Tudo pronto, *${clientName}*! 🚀 Seu pedido${codeLabel} (*${order.prodName}*) está marcado como *Enviado / Pronto para retirada*! Quando receber, entre na sua conta para nos avaliar ⭐\n🔗 Acompanhe e avalie em: https://3demix.com.br`
           };
           const stageTitles = {
             afazer: `Pedido${codeLabel} — A Fazer`,
@@ -3054,6 +3072,41 @@
               createdAt: serverTimestamp()
             }).catch((e) => console.warn('whatsapp_queue cancel enqueue warning:', e));
           }
+        }
+      };
+
+      // ---- Confirmação Real de Pagamento PIX pela Equipe → store_orders/{id} + WhatsApp ao Cliente ----
+      window._onOrderPaymentConfirmed = async (order, confirmedBy) => {
+        if (!workspaceUid || !order) return;
+        const nowIso = new Date().toISOString();
+        if (order.storeOrderId) {
+          updateDoc(doc(db, 'store_orders', order.storeOrderId), {
+            paymentStatus: 'pago',
+            paidAt: nowIso,
+            paidConfirmedBy: confirmedBy || 'Equipe 3DEMIX',
+            updatedAt: serverTimestamp()
+          }).catch((e) => console.warn('store_orders payment sync warning:', e));
+        }
+
+        const digits = String(order.whatsapp || '').replace(/\D/g, '');
+        if (digits.length >= 10) {
+          const targetPhone = digits.startsWith('55') ? digits : '55' + digits;
+          const codeLabel = order.orderCode ? ` #${order.orderCode}` : '';
+          const clientName = order.client || 'Cliente';
+          const draftId = `wa_pix_ok_${order.storeOrderId || order.id}`;
+          setDoc(doc(db, 'whatsapp_queue', draftId), {
+            status: 'pending',
+            targetType: 'private',
+            targetPhone,
+            targetName: clientName,
+            title: `PIX confirmado${codeLabel} — 3DEMIX`,
+            message: `Olá, *${clientName}*! ✅\n\nConfirmamos o recebimento do seu pagamento *PIX* referente ao pedido${codeLabel} (*${order.prodName}*).\n\n🚀 Sua peça já está liberada para produção e vamos te avisar por aqui a cada etapa!\n🔗 Acompanhe seu pedido em tempo real: https://3demix.com.br`,
+            storeUid: workspaceUid,
+            orderId: order.storeOrderId || order.id,
+            orderCode: order.orderCode || '',
+            stage: 'pago',
+            createdAt: serverTimestamp()
+          }).catch((e) => console.warn('whatsapp_queue pix confirm enqueue warning:', e));
         }
       };
 
@@ -3337,6 +3390,9 @@
             dataUrl,
             updatedAt: serverTimestamp()
           });
+          if (window._buildVitrinePayload) {
+            await window._saveVitrineToCloud(window._buildVitrinePayload(false));
+          }
         } catch (e) {
           console.error('Image save error:', e);
         }

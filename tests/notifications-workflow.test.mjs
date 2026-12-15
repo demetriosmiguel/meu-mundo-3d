@@ -211,3 +211,28 @@ test('Contratos de Observações e Regras v2.19.0: cliente vê apenas observaç�
   assert.match(indexHtml, /wa_obs_\$\{obsEntry\.id\}/);
   assert.match(rules, /match \/users\/\{storeUid\}\/notifications\/\{notifId\}/);
 });
+
+test('v2.22.0 Homologação: PIX-only, comprovante obrigatório, horário Brasília, sync tempo real e card 3DEMIX nas mensagens', async () => {
+  const { meiosPagamentoAtivos } = await import('../public/vitrine-core.js');
+  // Padrão PIX-only quando paymentMethods não configurado
+  assert.deepEqual(meiosPagamentoAtivos({}), { pix: true, card: false, cash: false });
+  // Respeita parâmetro administrativo quando cartão for habilitado no futuro
+  assert.deepEqual(meiosPagamentoAtivos({ paymentMethods: { pix: true, card: true, cash: false } }), { pix: true, card: true, cash: false });
+
+  const rules = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  assert.match(rules, /paymentMethod == 'pix'/);
+  assert.match(rules, /paymentStatus == 'aguardando_pagamento'/);
+
+  const vitrineJs = fs.readFileSync(new URL('../public/vitrine.js', import.meta.url), 'utf8');
+  assert.match(vitrineJs, /onSnapshot\(doc\(fb\.db,\s*'public_vitrine'/);
+
+  const vitrineClienteJs = fs.readFileSync(new URL('../public/vitrine-cliente.js', import.meta.url), 'utf8');
+  assert.match(vitrineClienteJs, /comprovante de pagamento PIX/i);
+  assert.match(vitrineClienteJs, /https:\/\/3demix\.com\.br/);
+  assert.match(vitrineClienteJs, /paymentStatus:\s*'aguardando_pagamento'/);
+
+  const appJs = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(appJs, /function formatBrasiliaDateTime/);
+  assert.match(appJs, /America\/Sao_Paulo/);
+  assert.match(appJs, /window\.confirmOrderPixPayment/);
+});
