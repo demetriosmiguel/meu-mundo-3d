@@ -1,11 +1,16 @@
-# Hostinger (Apache): equivalente aos rewrites/headers do firebase.json (site vitrine)
+DirectoryIndex index.html
+Options -Indexes
 RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^ /vitrine.html [L]
-
+# Arquivo que falta (imagem, fonte, script) responde 404 em vez da página: assim o erro aparece.
+RewriteCond %{REQUEST_URI} !\.[A-Za-z0-9]+$
+RewriteRule ^ /index.html [L]
 <IfModule mod_headers.c>
-  <FilesMatch "^vitrine.*\.(js|css|html)$">
-    Header set Cache-Control "no-cache"
-  </FilesMatch>
+<FilesMatch "^(index\.html|vitrine.*\.(js|css))$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
 </IfModule>
+# estado do deploy FTP nao deve ser publico
+<Files ".ftp-deploy-sync-state.json">
+Require all denied
+</Files>
