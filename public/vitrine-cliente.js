@@ -7,7 +7,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
-  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
@@ -827,6 +827,10 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
   let loginGoogleEmAndamento = false;
   async function entrarComGoogle() {
     if (!auth || !googleProvider || loginGoogleEmAndamento) return;
+    if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      window.location.replace(`https://${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}`);
+      return;
+    }
     loginGoogleEmAndamento = true;
     const btn = porId('btnEntrarGoogle');
     const textoOriginal = btn ? btn.textContent : 'Entrar com Google';
@@ -836,21 +840,17 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
     }
     mostrarErro('contaAuthErro', '');
     try {
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
       await signInWithPopup(auth, googleProvider);
       avisar('Login realizado com sucesso!');
     } catch (e) {
       const code = e && e.code ? String(e.code) : '';
       if (code === 'auth/popup-blocked') {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (errRedir) {
-          mostrarErro('contaAuthErro', 'Seu navegador bloqueou a janela do Google. Permita pop-ups ou entre com e-mail e senha.');
-        }
+        mostrarErro('contaAuthErro', 'Seu navegador bloqueou a janela do Google. Clique no ícone de pop-up bloqueado na barra de endereço para permitir ou entre com E-mail e Senha abaixo.');
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         mostrarErro('contaAuthErro', 'A janela do Google foi fechada antes de concluir. Clique novamente em "Entrar com Google".');
       } else if (code === 'auth/unauthorized-domain') {
-        mostrarErro('contaAuthErro', 'Domínio não autorizado no Firebase. Acesse por https://3demix.com.br ou use e-mail e senha.');
+        mostrarErro('contaAuthErro', 'Domínio ainda não autorizado no Firebase Auth. Acesse por https://3demix.com.br ou use E-mail e Senha abaixo.');
       } else {
         mostrarErro('contaAuthErro', 'Não foi possível entrar com o Google: ' + (e.message || code || 'erro desconhecido'));
       }
@@ -960,6 +960,9 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
 
   // Escuta estado de login do Firebase Auth
   if (auth) {
+    getRedirectResult(auth).catch((e) => {
+      if (e && e.code) console.warn('[Vitrine Cliente] Redirect auth:', e.code);
+    });
     onAuthStateChanged(auth, async (user) => {
       usuarioAtual = user;
       atualizarBotaoTopo();
