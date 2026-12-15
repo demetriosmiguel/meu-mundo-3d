@@ -313,7 +313,7 @@
         window.logAudit('create', 'Tarefas', `Criou tarefa "${title}"${assigneeName ? ` para ${assigneeName}` : ''} (${category})`);
       }
       if (window.pushSystemNotification) {
-        const teamList = (st.team && Array.isArray(st.team.members)) ? st.team.members : [];
+        const teamList = Array.isArray(st.team) ? st.team : [];
         const waTargets = [];
         const seenPhones = new Set();
         const pushWa = (m) => {
@@ -442,7 +442,7 @@
       window.logAudit('move', 'Tarefas', `Moveu tarefa "${task.title}": ${prevStage ? prevStage.label : ''} → ${targetStage.label}`);
     }
     if (window.pushSystemNotification) {
-      const teamList = (st.team && Array.isArray(st.team.members)) ? st.team.members : [];
+      const teamList = Array.isArray(st.team) ? st.team : [];
       const waTargets = [];
       const seenPhones = new Set();
       const addWaTarget = (m) => {

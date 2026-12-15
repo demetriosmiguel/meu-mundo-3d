@@ -1,12 +1,12 @@
-// 3DEMIX — Core Application Engine (v2.19.2)
+// 3DEMIX — Core Application Engine (v2.19.3)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.19.2';
+const APP_VERSION = 'v2.19.3';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
-    version: 'v2.19.2',
+    version: 'v2.19.3',
     date: '15/12/2026',
     title: 'Observações nos Pedidos + Central de Notificações + Robô Integrado + Visão do Gerente',
     current: true,
@@ -2805,7 +2805,7 @@ function moveOrderToStage(orderId, targetStageId) {
 
   if (window.pushSystemNotification) {
     const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
-    const teamList = (state.team && Array.isArray(state.team.members)) ? state.team.members : [];
+    const teamList = Array.isArray(state.team) ? state.team : [];
     const waTargets = [];
     const seenPhones = new Set();
     const clientDigits = String(order.whatsapp || '').replace(/\D/g, '');
