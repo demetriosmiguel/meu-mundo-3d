@@ -2995,15 +2995,17 @@
         }).catch(() => {});
       };
 
-      window._enqueueInternalWhatsApp = async ({ draftId, targetPhone, targetName, title, message, stage, orderId }) => {
-        if (!workspaceUid || !draftId || !targetPhone || !message) return;
+      window._enqueueInternalWhatsApp = async ({ draftId, targetType, targetPhone, targetName, title, message, stage, orderId }) => {
+        const type = targetType === 'group' ? 'group' : 'private';
+        if (!workspaceUid || !draftId || !message) return;
+        if (type === 'private' && !targetPhone) return;
         try {
           const ref = doc(db, 'whatsapp_queue', draftId);
           await setDoc(ref, {
             status: 'pending',
-            targetType: 'private',
-            targetPhone,
-            targetName: targetName || 'Equipe 3DEMIX',
+            targetType: type,
+            targetPhone: type === 'group' ? '' : targetPhone,
+            targetName: targetName || (type === 'group' ? '3DEMIX EQUIPE' : 'Equipe 3DEMIX'),
             title: title || 'Alerta 3DEMIX',
             message: String(message).slice(0, 1490),
             storeUid: workspaceUid,

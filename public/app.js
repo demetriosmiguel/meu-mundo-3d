@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.19.3)
+// 3DEMIX — Core Application Engine (v2.20.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.19.3';
+const APP_VERSION = 'v2.20.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
-    version: 'v2.19.3',
+    version: 'v2.20.0',
+    date: '15/12/2026',
+    title: 'Grupo da Empresa (3DEMIX EQUIPE) + Privado Focado por Responsável',
+    current: true,
+    changes: [
+      'Todos os eventos de Pedidos, Produção, Observações, Tarefas e Alertas SLA são enviados automaticamente para o grupo interno 3DEMIX EQUIPE no WhatsApp (isolado do TM Vôlei).',
+      'No privado de cada colaborador chegam apenas os pedidos e tarefas atribuídos diretamente a ele (sem spam de itens de outros membros).',
+      'Privado do cliente permanece 100% dedicado a confirmação + Pix, etapas do Kanban e observações visíveis.'
+    ]
+  },
+  {
+    version: 'v2.19.0',
     date: '15/12/2026',
     title: 'Observações nos Pedidos + Central de Notificações + Robô Integrado + Visão do Gerente',
-    current: true,
+    current: false,
     changes: [
       'Observações com histórico completo nos pedidos (data, hora, autor, opção "Visível ao cliente" ou "Nota interna"), sincronizadas ao vivo na Área do Cliente da Vitrine com aviso automático no WhatsApp.',
       'Central de Notificações em tempo real no topo do Painel (sino com contador, lidas/não lidas, severidade Informativa/Importante/Urgente, clique abre direto o pedido ou tarefa) + Monitor da Fila do Robô WhatsApp com botão Reenviar.',
@@ -2395,6 +2406,7 @@ function confirmAddOrder() {
     window.logAudit('create', 'Produção', `Incluiu pedido: ${qty}x "${p.name}" para ${client} (${brl(unitPrice * qty)}${deadline ? `, prazo ${deadline.split('-').reverse().join('/')}` : ''})`);
   }
   if (window.pushSystemNotification) {
+    const newOrderMsg = `🛍️ *Novo Pedido Cadastrado — 3DEMIX*\nCliente: *${client}*\nPeça: ${qty}x ${p.name} (${brl(unitPrice * qty)})${assigneeName ? `\n👤 Responsável: *${assigneeName}*` : '\n👤 Sem responsável'}${deadline ? `\n📅 Prazo: ${deadline.split('-').reverse().join('/')}` : ''}\n✍️ Por: ${op ? op.name : 'Painel'}`;
     window.pushSystemNotification({
       eventKey: `order_new_${newOrder.id}`,
       severity: 'important',
@@ -2405,10 +2417,11 @@ function confirmAddOrder() {
       entityType: 'order',
       entityId: newOrder.id,
       origin: op ? op.name : 'Painel',
+      whatsappGroupMessage: newOrderMsg,
       whatsappTargets: assigneeObj && assigneeObj.whatsapp ? [{
         name: assigneeObj.name,
         phone: assigneeObj.whatsapp,
-        message: `🛍️ *Novo Pedido Atribuído — 3DEMIX*\nCliente: *${client}*\nPeça: ${qty}x ${p.name} (${brl(unitPrice * qty)})${deadline ? `\n📅 Prazo: ${deadline.split('-').reverse().join('/')}` : ''}`
+        message: `🛍️ *Novo Pedido Atribuído a Você — 3DEMIX*\nCliente: *${client}*\nPeça: ${qty}x ${p.name} (${brl(unitPrice * qty)})${deadline ? `\n📅 Prazo: ${deadline.split('-').reverse().join('/')}` : ''}`
       }] : [],
     });
   }
@@ -2807,25 +2820,21 @@ function moveOrderToStage(orderId, targetStageId) {
     const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
     const teamList = Array.isArray(state.team) ? state.team : [];
     const waTargets = [];
-    const seenPhones = new Set();
     const clientDigits = String(order.whatsapp || '').replace(/\D/g, '');
-    if (clientDigits.length >= 10) seenPhones.add(clientDigits.slice(-11));
-    const addTeamWa = (m) => {
-      if (!m || m.active === false || !m.whatsapp) return;
-      const d = String(m.whatsapp).replace(/\D/g, '');
-      if (d.length < 10 || seenPhones.has(d.slice(-11))) return;
-      seenPhones.add(d.slice(-11));
-      waTargets.push({
-        name: m.name || 'Equipe 3DEMIX',
-        phone: m.whatsapp,
-        message: `🖨️ *Produção 3DEMIX — Pedido ${codeLabel}*\nCliente: *${order.client}* (${order.qty}x ${order.prodName})\nEtapa: *${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}*${order.assigneeName ? `\n👤 Resp.: ${order.assigneeName}` : ''}\n✍️ Por: ${op ? op.name : 'Produção'}`,
-      });
-    };
+    const stageMsgText = `🖨️ *Produção 3DEMIX — Pedido ${codeLabel}*\nCliente: *${order.client}* (${order.qty}x ${order.prodName})\nEtapa: *${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}*${order.assigneeName ? `\n👤 Responsável: ${order.assigneeName}` : '\n👤 Sem responsável'}\n✍️ Por: ${op ? op.name : 'Produção'}`;
     if (order.assigneeId) {
-      addTeamWa(teamList.find((m) => m.id === order.assigneeId));
+      const assigneeMember = teamList.find((m) => m.id === order.assigneeId && m.active !== false && m.whatsapp);
+      if (assigneeMember) {
+        const d = String(assigneeMember.whatsapp).replace(/\D/g, '');
+        if (d.length >= 10 && (!clientDigits || d.slice(-11) !== clientDigits.slice(-11))) {
+          waTargets.push({
+            name: assigneeMember.name || 'Equipe 3DEMIX',
+            phone: assigneeMember.whatsapp,
+            message: stageMsgText,
+          });
+        }
+      }
     }
-    // Sempre notifica também os ADMs/Gerentes com WhatsApp cadastrado (sem duplicar telefone do cliente/responsável)
-    teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(addTeamWa);
 
     window.pushSystemNotification({
       eventKey: `order_move_${order.id}_${targetStageId}_${order.stageHistory.length}`,
@@ -2837,6 +2846,7 @@ function moveOrderToStage(orderId, targetStageId) {
       entityType: 'order',
       entityId: order.id,
       origin: op ? op.name : 'Produção',
+      whatsappGroupMessage: stageMsgText,
       whatsappTargets: waTargets,
     });
   }
@@ -2939,10 +2949,9 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
   });
 
   if (newlyIngested.length > 0 && window.pushSystemNotification) {
-    const team = Array.isArray(state.team) ? state.team.filter((m) => m.active !== false) : [];
-    const adminsWithWa = team.filter((m) => m.isAdmin && m.whatsapp).map((m) => ({ name: m.name, phone: m.whatsapp }));
     newlyIngested.forEach((o) => {
       const codeLabel = o.orderCode ? `#${o.orderCode}` : o.client;
+      const vitrineOrderMsg = `🛍️ *Novo Pedido na Vitrine 3DEMIX!*\nPedido: *${codeLabel}*\nCliente: *${o.client}*\nPeça: ${o.qty}x ${o.prodName} (${brl(o.unitPrice * o.qty)})\n📌 Já entrou na coluna *A Fazer* e gerou tarefa na equipe.`;
       window.pushSystemNotification({
         eventKey: `order_new_${o.id}`,
         severity: 'important',
@@ -2953,10 +2962,7 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
         entityType: 'order',
         entityId: o.id,
         origin: 'Vitrine 3DEMIX',
-        whatsappTargets: adminsWithWa.map((a) => ({
-          ...a,
-          message: `🛍️ *Novo Pedido na Vitrine 3DEMIX!*\nPedido: *${codeLabel}*\nCliente: *${o.client}*\nPeça: ${o.qty}x ${o.prodName} (${brl(o.unitPrice * o.qty)})\n📌 Já entrou na coluna *A Fazer* e gerou tarefa na equipe.`
-        })),
+        whatsappGroupMessage: vitrineOrderMsg,
       });
     });
   }
@@ -3147,6 +3153,10 @@ window.confirmAddOrderObservation = function () {
 
   if (window.pushSystemNotification) {
     const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
+    const obsMsg = `📝 *Observação no Pedido ${codeLabel} — 3DEMIX*\nCliente: *${order.client}*\n💬 "${text.slice(0, 300)}"\n👁️ ${obsEntry.visibleToCustomer ? 'Visível ao cliente' : 'Nota interna da equipe'}\n✍️ Por: ${obsEntry.authorName}`;
+    const teamList = Array.isArray(state.team) ? state.team : [];
+    const assigneeMember = order.assigneeId ? teamList.find((m) => m.id === order.assigneeId && m.active !== false && m.whatsapp) : null;
+    const waTargets = assigneeMember ? [{ name: assigneeMember.name, phone: assigneeMember.whatsapp, message: obsMsg }] : [];
     window.pushSystemNotification({
       eventKey: `order_obs_${obsEntry.id}`,
       severity: 'info',
@@ -3157,6 +3167,8 @@ window.confirmAddOrderObservation = function () {
       entityType: 'order',
       entityId: order.id,
       origin: obsEntry.authorName,
+      whatsappGroupMessage: obsMsg,
+      whatsappTargets: waTargets,
     });
   }
 

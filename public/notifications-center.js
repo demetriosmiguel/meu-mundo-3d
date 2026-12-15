@@ -140,7 +140,22 @@
       window._saveNotificationToCloud(notifId, payload);
     }
 
-    // Dispara também no WhatsApp do(s) colaborador(es) / gerente(s) se solicitado
+    // Dispara no Grupo da Empresa (3DEMIX EQUIPE) se solicitado
+    if (opts.whatsappGroupMessage && window._enqueueInternalWhatsApp) {
+      const groupDraftId = `wa_grp_${sanitizeDocId(eventKey || notifId)}`;
+      window._enqueueInternalWhatsApp({
+        draftId: groupDraftId,
+        targetType: 'group',
+        targetPhone: '',
+        targetName: '3DEMIX EQUIPE',
+        title,
+        message: String(opts.whatsappGroupMessage),
+        stage: opts.category || 'equipe',
+        orderId: opts.entityType === 'order' ? (opts.entityId || '') : '',
+      });
+    }
+
+    // Dispara também no WhatsApp privado do(s) colaborador(es) atribuído(s)
     if (Array.isArray(opts.whatsappTargets) && opts.whatsappTargets.length > 0 && window._enqueueInternalWhatsApp) {
       opts.whatsappTargets.forEach((target) => {
         if (!target || !target.phone) return;
@@ -149,6 +164,7 @@
         const draftId = `wa_int_${sanitizeDocId(eventKey || notifId)}_${phoneDigits.slice(-8)}`;
         window._enqueueInternalWhatsApp({
           draftId,
+          targetType: 'private',
           targetPhone: phoneDigits.startsWith('55') ? phoneDigits : '55' + phoneDigits,
           targetName: target.name || 'Equipe 3DEMIX',
           title,
@@ -433,10 +449,8 @@
         if (hoursInStage >= limitHours) {
           const hrsTxt = Math.round(hoursInStage);
           const assignee = o.assigneeId ? team.find((m) => m.id === o.assigneeId) : null;
-          const waTargets = [...adminsWithWa];
-          if (assignee && assignee.whatsapp && !waTargets.some((t) => t.phone === assignee.whatsapp)) {
-            waTargets.push({ name: assignee.name, phone: assignee.whatsapp });
-          }
+          const staleMsg = `🚨 *Alerta 3DEMIX — Pedido Parado*\nPedido *${codeLabel}* (${o.client} • ${o.prodName}) está parado há *${hrsTxt}h* na etapa *${o.status}*${assignee ? `\n👤 Responsável: ${assignee.name}` : '\n👤 Sem responsável'}.\nAcesse o painel para destravar.`;
+          const waTargets = assignee && assignee.whatsapp ? [{ name: assignee.name, phone: assignee.whatsapp, message: staleMsg }] : [];
           window.pushSystemNotification({
             eventKey: `order_stale_${o.id}_${o.status}_${today}`,
             severity: 'urgent',
@@ -447,10 +461,8 @@
             entityType: 'order',
             entityId: o.id,
             origin: 'Alerta SLA',
-            whatsappTargets: waTargets.map((t) => ({
-              ...t,
-              message: `🚨 *Alerta 3DEMIX — Pedido Parado*\nPedido *${codeLabel}* (${o.client} • ${o.prodName}) está parado há *${hrsTxt}h* na etapa *${o.status}*.\nAcesse o painel para destravar.`,
-            })),
+            whatsappGroupMessage: staleMsg,
+            whatsappTargets: waTargets,
           });
         }
       }
@@ -467,10 +479,8 @@
       const assignee = t.assigneeId ? team.find((m) => m.id === t.assigneeId) : null;
 
       if (t.dueDate < today) {
-        const waTargets = [...adminsWithWa];
-        if (assignee && assignee.whatsapp && !waTargets.some((x) => x.phone === assignee.whatsapp)) {
-          waTargets.push({ name: assignee.name, phone: assignee.whatsapp });
-        }
+        const overdueMsg = `⏰ *Tarefa Atrasada — 3DEMIX*\n"${t.title}" venceu em ${t.dueDate.split('-').reverse().join('/')}${assignee ? `\n👤 Responsável: ${assignee.name}` : '\n👤 Sem responsável'}.`;
+        const waTargets = assignee && assignee.whatsapp ? [{ name: assignee.name, phone: assignee.whatsapp, message: overdueMsg }] : [];
         window.pushSystemNotification({
           eventKey: `task_overdue_${t.id}_${today}`,
           severity: 'urgent',
@@ -481,12 +491,12 @@
           entityType: 'task',
           entityId: t.id,
           origin: 'Monitor de Tarefas',
-          whatsappTargets: waTargets.map((x) => ({
-            ...x,
-            message: `⏰ *Tarefa Atrasada — 3DEMIX*\n"${t.title}" venceu em ${t.dueDate.split('-').reverse().join('/')}${assignee ? ` (Resp.: ${assignee.name})` : ''}.`,
-          })),
+          whatsappGroupMessage: overdueMsg,
+          whatsappTargets: waTargets,
         });
       } else if (t.dueDate === today) {
+        const dueTodayMsg = `📅 *Tarefa Vence Hoje — 3DEMIX*\n"${t.title}"${assignee ? `\n👤 Responsável: ${assignee.name}` : '\n👤 Sem responsável'}.`;
+        const waTargets = assignee && assignee.whatsapp ? [{ name: assignee.name, phone: assignee.whatsapp, message: dueTodayMsg }] : [];
         window.pushSystemNotification({
           eventKey: `task_duetoday_${t.id}_${today}`,
           severity: 'important',
@@ -497,6 +507,8 @@
           entityType: 'task',
           entityId: t.id,
           origin: 'Lembrete de Prazo',
+          whatsappGroupMessage: dueTodayMsg,
+          whatsappTargets: waTargets,
         });
       }
     });

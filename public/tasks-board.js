@@ -281,10 +281,11 @@
           entityType: 'task',
           entityId: existing.id,
           origin: op ? op.name : 'Equipe',
-          whatsappTargets: reassigned && targetMember && targetMember.whatsapp ? [{
+          whatsappGroupMessage: `📋 *Tarefa Atualizada — 3DEMIX*\n*${title}* (${category})\n👤 Responsável: *${assigneeName || 'Sem responsável'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
+          whatsappTargets: targetMember && targetMember.whatsapp ? [{
             name: targetMember.name,
             phone: targetMember.whatsapp,
-            message: `📋 *Nova Tarefa Atribuída — 3DEMIX*\n*${title}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}`
+            message: `📋 *${reassigned ? 'Nova Tarefa Atribuída' : 'Sua Tarefa foi Atualizada'} — 3DEMIX*\n*${title}* (${category})${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`
           }] : [],
         });
       }
@@ -313,22 +314,12 @@
         window.logAudit('create', 'Tarefas', `Criou tarefa "${title}"${assigneeName ? ` para ${assigneeName}` : ''} (${category})`);
       }
       if (window.pushSystemNotification) {
-        const teamList = Array.isArray(st.team) ? st.team : [];
-        const waTargets = [];
-        const seenPhones = new Set();
-        const pushWa = (m) => {
-          if (!m || m.active === false || !m.whatsapp) return;
-          const d = String(m.whatsapp).replace(/\D/g, '');
-          if (d.length < 10 || seenPhones.has(d.slice(-11))) return;
-          seenPhones.add(d.slice(-11));
-          waTargets.push({
-            name: m.name || 'Equipe 3DEMIX',
-            phone: m.whatsapp,
-            message: `📋 *Nova Tarefa — 3DEMIX*\n*${title}* (${category})${assigneeName ? `\n👤 Responsável: ${assigneeName}` : '\n👤 Sem responsável definido'}${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}`
-          });
-        };
-        if (assigneeId) pushWa(findMember(assigneeId));
-        teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(pushWa);
+        const targetMember = assigneeId ? findMember(assigneeId) : null;
+        const waTargets = targetMember && targetMember.active !== false && targetMember.whatsapp ? [{
+          name: targetMember.name || 'Equipe 3DEMIX',
+          phone: targetMember.whatsapp,
+          message: `📋 *Nova Tarefa Atribuída a Você — 3DEMIX*\n*${title}* (${category})${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`
+        }] : [];
 
         window.pushSystemNotification({
           eventKey: `task_assign_${newTask.id}_${assigneeId || 'none'}`,
@@ -340,6 +331,7 @@
           entityType: 'task',
           entityId: newTask.id,
           origin: op ? op.name : 'Equipe',
+          whatsappGroupMessage: `📋 *Nova Tarefa — 3DEMIX*\n*${title}* (${category})\n👤 Responsável: *${assigneeName || 'Sem responsável'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
           whatsappTargets: waTargets,
         });
       }
@@ -443,27 +435,20 @@
     }
     if (window.pushSystemNotification) {
       const teamList = Array.isArray(st.team) ? st.team : [];
+      const icon = targetStageId === 'done' ? '✅' : '📋';
+      const header = targetStageId === 'done' ? 'Tarefa Concluída — 3DEMIX' : 'Tarefa Atualizada — 3DEMIX';
+      const moveMsg = `${icon} *${header}*\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${task.assigneeName ? `\n👤 Responsável: ${task.assigneeName}` : '\n👤 Sem responsável'}\n✍️ Por: ${op ? op.name : 'Equipe'}`;
       const waTargets = [];
-      const seenPhones = new Set();
-      const addWaTarget = (m) => {
-        if (!m || m.active === false || !m.whatsapp) return;
-        const digits = String(m.whatsapp).replace(/\D/g, '');
-        if (digits.length < 10 || seenPhones.has(digits)) return;
-        seenPhones.add(digits);
-        const icon = targetStageId === 'done' ? '✅' : '📋';
-        const header = targetStageId === 'done' ? 'Tarefa Concluída — 3DEMIX' : 'Tarefa Atualizada — 3DEMIX';
-        waTargets.push({
-          name: m.name || 'Equipe 3DEMIX',
-          phone: m.whatsapp,
-          message: `${icon} *${header}*\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${task.assigneeName ? `\n👤 Responsável: ${task.assigneeName}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
-        });
-      };
       if (task.assigneeId) {
-        const assigneeMember = teamList.find((m) => m.id === task.assigneeId);
-        addWaTarget(assigneeMember);
+        const assigneeMember = teamList.find((m) => m.id === task.assigneeId && m.active !== false && m.whatsapp);
+        if (assigneeMember && String(assigneeMember.whatsapp).replace(/\D/g, '').length >= 10) {
+          waTargets.push({
+            name: assigneeMember.name || 'Equipe 3DEMIX',
+            phone: assigneeMember.whatsapp,
+            message: moveMsg,
+          });
+        }
       }
-      // Sempre notifica também os ADMs/Gerentes com WhatsApp cadastrado (sem duplicar telefone)
-      teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(addWaTarget);
 
       window.pushSystemNotification({
         eventKey: `task_move_${task.id}_${targetStageId}_m${task.moveCount}`,
@@ -475,6 +460,7 @@
         entityType: 'task',
         entityId: task.id,
         origin: op ? op.name : 'Equipe',
+        whatsappGroupMessage: moveMsg,
         whatsappTargets: waTargets,
       });
     }
