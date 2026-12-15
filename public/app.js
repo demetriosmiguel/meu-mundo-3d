@@ -2805,9 +2805,32 @@ function moveOrderToStage(orderId, targetStageId) {
 
   if (window.pushSystemNotification) {
     const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
+    const teamList = (state.team && Array.isArray(state.team.members)) ? state.team.members : [];
+    const waTargets = [];
+    const seenPhones = new Set();
+    const clientDigits = String(order.whatsapp || '').replace(/\D/g, '');
+    if (clientDigits.length >= 10) seenPhones.add(clientDigits.slice(-11));
+    const addTeamWa = (m) => {
+      if (!m || m.active === false || !m.whatsapp) return;
+      const d = String(m.whatsapp).replace(/\D/g, '');
+      if (d.length < 10 || seenPhones.has(d.slice(-11))) return;
+      seenPhones.add(d.slice(-11));
+      waTargets.push({
+        name: m.name || 'Equipe 3DEMIX',
+        phone: m.whatsapp,
+        message: `🖨️ *Produção 3DEMIX — Pedido ${codeLabel}*\nCliente: *${order.client}* (${order.qty}x ${order.prodName})\nEtapa: *${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}*${order.assigneeName ? `\n👤 Resp.: ${order.assigneeName}` : ''}\n✍️ Por: ${op ? op.name : 'Produção'}`,
+      });
+    };
+    if (order.assigneeId) {
+      addTeamWa(teamList.find((m) => m.id === order.assigneeId));
+    }
+    if (targetStageId === 'enviado' || (!order.assigneeId && clientDigits.length < 10)) {
+      teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(addTeamWa);
+    }
+
     window.pushSystemNotification({
       eventKey: `order_move_${order.id}_${targetStageId}_${order.stageHistory.length}`,
-      severity: targetStageId === 'enviado' ? 'info' : 'info',
+      severity: 'info',
       category: 'producao',
       title: `Pedido ${codeLabel} → ${targetStage.label}`,
       body: `${order.client} (${order.qty}x ${order.prodName})${order.assigneeName ? ` • Resp.: ${order.assigneeName}` : ''}`,
@@ -2815,6 +2838,7 @@ function moveOrderToStage(orderId, targetStageId) {
       entityType: 'order',
       entityId: order.id,
       origin: op ? op.name : 'Produção',
+      whatsappTargets: waTargets,
     });
   }
 

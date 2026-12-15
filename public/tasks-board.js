@@ -425,13 +425,38 @@
       }
     }
 
+    task.moveCount = (Number(task.moveCount) || 0) + 1;
     if (window.logAudit) {
       window.logAudit('move', 'Tarefas', `Moveu tarefa "${task.title}": ${prevStage ? prevStage.label : ''} → ${targetStage.label}`);
     }
     if (window.pushSystemNotification) {
+      const teamList = (st.team && Array.isArray(st.team.members)) ? st.team.members : [];
+      const waTargets = [];
+      const seenPhones = new Set();
+      const addWaTarget = (m) => {
+        if (!m || m.active === false || !m.whatsapp) return;
+        const digits = String(m.whatsapp).replace(/\D/g, '');
+        if (digits.length < 10 || seenPhones.has(digits)) return;
+        seenPhones.add(digits);
+        const icon = targetStageId === 'done' ? '✅' : '📋';
+        const header = targetStageId === 'done' ? 'Tarefa Concluída — 3DEMIX' : 'Tarefa Atualizada — 3DEMIX';
+        waTargets.push({
+          name: m.name || 'Equipe 3DEMIX',
+          phone: m.whatsapp,
+          message: `${icon} *${header}*\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${task.assigneeName ? `\n👤 Responsável: ${task.assigneeName}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
+        });
+      };
+      if (task.assigneeId) {
+        const assigneeMember = teamList.find((m) => m.id === task.assigneeId);
+        addWaTarget(assigneeMember);
+      }
+      if (targetStageId === 'done' || !waTargets.length) {
+        teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(addWaTarget);
+      }
+
       window.pushSystemNotification({
-        eventKey: `task_move_${task.id}_${targetStageId}`,
-        severity: targetStageId === 'done' ? 'info' : 'info',
+        eventKey: `task_move_${task.id}_${targetStageId}_m${task.moveCount}`,
+        severity: 'info',
         category: 'tarefa',
         title: targetStageId === 'done' ? `Tarefa concluída: ${task.title}` : `Tarefa movida: ${task.title}`,
         body: `${prevStage ? prevStage.label : ''} → ${targetStage.label}${task.assigneeName ? ` • Resp.: ${task.assigneeName}` : ''}`,
@@ -439,6 +464,7 @@
         entityType: 'task',
         entityId: task.id,
         origin: op ? op.name : 'Equipe',
+        whatsappTargets: waTargets,
       });
     }
     persistApp();
