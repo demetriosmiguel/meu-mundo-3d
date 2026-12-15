@@ -122,6 +122,8 @@ test('Versões, Service Worker e chaves de armazenamento preservadas', () => {
   const version = verMatch[1];
 
   assert.match(swJs, new RegExp(`const CACHE_NAME = '3demix-${version.replace(/\./g, '\\.')}';`), 'CACHE_NAME em sw.js deve bater com APP_VERSION');
+  const vitrineHtml = read('public/vitrine.html');
+  assert.match(vitrineHtml, new RegExp(`id="vitrineVersao"[^>]*>${version.replace(/\./g, '\\.')}<`), 'Versão no rodapé de vitrine.html deve bater exatamente com APP_VERSION do Painel');
   assert.match(swJs, /'\/workspace-access\.js'/, 'sw.js deve listar /workspace-access.js');
   assert.match(swJs, /'\/vitrine-cliente\.js'/, 'sw.js deve listar /vitrine-cliente.js');
 

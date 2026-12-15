@@ -2335,3 +2335,18 @@ main {
   color: #991b1b;
   background: rgba(239, 68, 68, 0.14);
 }
+
+/* Versão discreta no rodapé da Vitrine sincronizada com o Painel */
+.rodape__base-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rodape__versao {
+  font-size: 0.72rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  opacity: 0.55;
+  letter-spacing: 0.03em;
+}
