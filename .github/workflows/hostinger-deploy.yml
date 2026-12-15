@@ -27,7 +27,7 @@ jobs:
           local-dir: ./public/
           protocol: ftps
           port: 21
-          server-dir: ./public_html/
+          server-dir: ./
           exclude: |
             **/.git*
             **/.git*/**
