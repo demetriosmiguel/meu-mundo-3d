@@ -408,21 +408,208 @@
   // =========================================================================
   // MOVIMENTAÇÃO (DRAG & DROP + BOTÕES) + CHECKLIST NO CARD + EXCLUSÃO
   // =========================================================================
-  window.moveTaskToStage = function (taskId, targetStageId) {
+  function formatTaskBrDateTime(ts) {
+    if (!ts) return '';
+    try {
+      const d = typeof ts === 'number' ? new Date(ts) : new Date(String(ts));
+      if (Number.isNaN(d.getTime())) return '';
+      const parts = new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(d);
+      const get = (t) => (parts.find((p) => p.type === t) || {}).value || '00';
+      return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`;
+    } catch {
+      return '';
+    }
+  }
+
+  let activeTaskObsId = null;
+  let activeTaskCompleteId = null;
+
+  function renderTaskObservationsList(task) {
+    const listEl = document.getElementById('taskObsHistoryList');
+    if (!listEl) return;
+    const obs = Array.isArray(task.observations) ? task.observations : [];
+    if (obs.length === 0) {
+      listEl.innerHTML = `<div class="text-center text-xs text-[var(--muted-foreground)] py-4 rounded-xl bg-[var(--secondary)]/50">Nenhuma observação registrada ainda.</div>`;
+      return;
+    }
+    listEl.innerHTML = obs.slice().reverse().map((item) => {
+      const dt = formatTaskBrDateTime(item.createdAt);
+      const isComp = Boolean(item.isCompletion);
+      return `
+        <div class="p-3 rounded-xl border ${isComp ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-[var(--background)] border-[var(--border)]'} space-y-1 text-xs">
+          <div class="flex items-center justify-between gap-2 text-[10.5px]">
+            <span class="font-extrabold ${isComp ? 'text-emerald-700 dark:text-emerald-300' : 'text-[var(--primary)]'}">${isComp ? '✅ Resumo de Conclusão — ' : '👤 '}${esc(item.authorName || 'Equipe')}</span>
+            <span class="text-[var(--muted-foreground)] tabular-nums">${esc(dt)}</span>
+          </div>
+          <p class="text-[var(--foreground)] whitespace-pre-wrap leading-relaxed">${esc(item.text || '')}</p>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.openTaskObservationsModal = function (taskId) {
+    const st = ensureTasksState();
+    const task = st && st.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    activeTaskObsId = taskId;
+    if (!Array.isArray(task.observations)) task.observations = [];
+    const titleEl = document.getElementById('taskObsTitle');
+    const subEl = document.getElementById('taskObsSubtitle');
+    const textEl = document.getElementById('taskObsNewText');
+    if (titleEl) titleEl.textContent = `📝 ${task.title}`;
+    if (subEl) subEl.textContent = `Responsável: ${task.assigneeName || 'Sem responsável'} • ${task.category || 'Geral'}`;
+    if (textEl) textEl.value = '';
+    renderTaskObservationsList(task);
+    document.getElementById('taskObsModal')?.classList.remove('hidden');
+    setTimeout(() => textEl && textEl.focus(), 40);
+  };
+
+  window.closeTaskObservationsModal = function () {
+    activeTaskObsId = null;
+    document.getElementById('taskObsModal')?.classList.add('hidden');
+  };
+
+  window.confirmAddTaskObservation = function () {
+    if (!activeTaskObsId) return;
+    const st = ensureTasksState();
+    const task = st && st.tasks.find((t) => t.id === activeTaskObsId);
+    if (!task) return;
+    const textEl = document.getElementById('taskObsNewText');
+    const text = (textEl ? textEl.value : '').trim();
+    if (!text) {
+      if (window.toast) window.toast('Escreva uma observação antes de salvar.');
+      if (textEl) textEl.focus();
+      return;
+    }
+    const op = window.getActiveOperator ? window.getActiveOperator() : null;
+    const authorName = op ? op.name : 'Equipe';
+    if (!Array.isArray(task.observations)) task.observations = [];
+    const entry = {
+      id: 'tobs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      text,
+      authorName,
+      createdAt: new Date().toISOString(),
+      isCompletion: false,
+    };
+    task.observations.push(entry);
+
+    if (window.logAudit) {
+      window.logAudit('update', 'Tarefas', `Registrou observação na tarefa "${task.title}": "${text.slice(0, 100)}"`);
+    }
+    if (window.pushSystemNotification) {
+      const teamList = Array.isArray(st.team) ? st.team : [];
+      const obsMsg = `📝 *Observação na Tarefa — 3DEMIX*\n*${task.title}*\n💬 "${text.slice(0, 350)}"${task.assigneeName ? `\n👤 Responsável: ${task.assigneeName}` : ''}\n✍️ Por: ${authorName}`;
+      const assigneeMember = task.assigneeId ? teamList.find((m) => m.id === task.assigneeId && m.active !== false && m.whatsapp) : null;
+      const waTargets = assigneeMember && String(assigneeMember.whatsapp).replace(/\D/g, '').length >= 10
+        ? [{ name: assigneeMember.name || 'Equipe 3DEMIX', phone: assigneeMember.whatsapp, message: obsMsg }]
+        : [];
+      window.pushSystemNotification({
+        eventKey: `task_obs_${entry.id}`,
+        severity: 'info',
+        category: 'tarefa',
+        title: `Observação na tarefa: ${task.title}`,
+        body: `${authorName}: "${text.slice(0, 120)}"`,
+        targetAudience: task.assigneeId ? `member:${task.assigneeId}` : 'all',
+        entityType: 'task',
+        entityId: task.id,
+        origin: authorName,
+        whatsappGroupMessage: obsMsg,
+        whatsappTargets: waTargets,
+      });
+    }
+
+    if (textEl) textEl.value = '';
+    persistApp();
+    renderTaskObservationsList(task);
+    renderTasksBoard();
+    if (window.toast) window.toast('Observação salva no histórico da tarefa!');
+  };
+
+  window.openTaskCompleteModal = function (taskId) {
+    const st = ensureTasksState();
+    const task = st && st.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    activeTaskCompleteId = taskId;
+    const titleEl = document.getElementById('taskCompleteTitle');
+    const subEl = document.getElementById('taskCompleteSubtitle');
+    const sumEl = document.getElementById('taskCompleteSummary');
+    if (titleEl) titleEl.textContent = `✅ Concluir: ${task.title}`;
+    if (subEl) subEl.textContent = `Responsável: ${task.assigneeName || 'Sem responsável'} • ${task.category || 'Geral'}`;
+    if (sumEl) sumEl.value = task.completionSummary || '';
+    document.getElementById('taskCompleteModal')?.classList.remove('hidden');
+    setTimeout(() => sumEl && sumEl.focus(), 40);
+  };
+
+  window.closeTaskCompleteModal = function () {
+    activeTaskCompleteId = null;
+    document.getElementById('taskCompleteModal')?.classList.add('hidden');
+  };
+
+  window.pickTaskCompletePreset = function (text) {
+    const sumEl = document.getElementById('taskCompleteSummary');
+    if (!sumEl) return;
+    sumEl.value = text;
+    sumEl.focus();
+  };
+
+  window.confirmCompleteTask = function () {
+    if (!activeTaskCompleteId) return;
+    const sumEl = document.getElementById('taskCompleteSummary');
+    const summary = (sumEl ? sumEl.value : '').trim();
+    if (!summary) {
+      if (window.toast) window.toast('Obrigatório: escreva o resumo do que foi feito para concluir a tarefa.');
+      if (sumEl) sumEl.focus();
+      return;
+    }
+    const targetId = activeTaskCompleteId;
+    window.closeTaskCompleteModal();
+    window.moveTaskToStage(targetId, 'done', { completionSummary: summary });
+  };
+
+  window.moveTaskToStage = function (taskId, targetStageId, opts) {
     const st = ensureTasksState();
     if (!st) return;
     const task = st.tasks.find((t) => t.id === taskId);
     const targetStage = TASK_STAGES.find((s) => s.id === targetStageId);
     if (!task || !targetStage || task.status === targetStageId) return;
 
+    const options = opts && typeof opts === 'object' ? opts : {};
+    const summaryText = String(options.completionSummary || '').trim();
+
+    // Resumo de conclusão OBRIGATÓRIO ao mover manualmente para CONCLUÍDO
+    if (targetStageId === 'done' && !summaryText && !options.autoFromOrder) {
+      window.openTaskCompleteModal(taskId);
+      return;
+    }
+
     const prevStage = TASK_STAGES.find((s) => s.id === task.status);
     task.status = targetStageId;
     const op = window.getActiveOperator ? window.getActiveOperator() : null;
+    const actorName = op ? op.name : 'Equipe';
 
     let extraMsg = '';
     if (targetStageId === 'done') {
       task.completedAt = Date.now();
-      task.completedBy = task.assigneeName || (op ? op.name : 'Equipe');
+      task.completedBy = actorName || task.assigneeName || 'Equipe';
+      if (summaryText) {
+        task.completionSummary = summaryText;
+        if (!Array.isArray(task.observations)) task.observations = [];
+        task.observations.push({
+          id: 'tcomp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+          text: summaryText,
+          authorName: actorName,
+          createdAt: new Date().toISOString(),
+          isCompletion: true,
+        });
+      }
       const nextDue = spawnRecurrenceIfNeeded(st, task);
       if (nextDue) {
         extraMsg = ` • Próxima rotina criada para ${nextDue.split('-').reverse().join('/')}!`;
@@ -431,13 +618,14 @@
 
     task.moveCount = (Number(task.moveCount) || 0) + 1;
     if (window.logAudit) {
-      window.logAudit('move', 'Tarefas', `Moveu tarefa "${task.title}": ${prevStage ? prevStage.label : ''} → ${targetStage.label}`);
+      window.logAudit('move', 'Tarefas', `Moveu tarefa "${task.title}": ${prevStage ? prevStage.label : ''} → ${targetStage.label}${summaryText ? ` • Resumo: ${summaryText.slice(0, 120)}` : ''}`);
     }
     if (window.pushSystemNotification) {
       const teamList = Array.isArray(st.team) ? st.team : [];
       const icon = targetStageId === 'done' ? '✅' : '📋';
       const header = targetStageId === 'done' ? 'Tarefa Concluída — 3DEMIX' : 'Tarefa Atualizada — 3DEMIX';
-      const moveMsg = `${icon} *${header}*\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${task.assigneeName ? `\n👤 Responsável: ${task.assigneeName}` : '\n👤 Sem responsável'}\n✍️ Por: ${op ? op.name : 'Equipe'}`;
+      const resumoLinha = summaryText ? `\n📝 *Resumo:* ${summaryText.slice(0, 350)}` : '';
+      const moveMsg = `${icon} *${header}*\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${task.assigneeName ? `\n👤 Responsável: ${task.assigneeName}` : '\n👤 Sem responsável'}${resumoLinha}\n✍️ Por: ${actorName}`;
       const waTargets = [];
       if (task.assigneeId) {
         const assigneeMember = teamList.find((m) => m.id === task.assigneeId && m.active !== false && m.whatsapp);
@@ -455,11 +643,11 @@
         severity: 'info',
         category: 'tarefa',
         title: targetStageId === 'done' ? `Tarefa concluída: ${task.title}` : `Tarefa movida: ${task.title}`,
-        body: `${prevStage ? prevStage.label : ''} → ${targetStage.label}${task.assigneeName ? ` • Resp.: ${task.assigneeName}` : ''}`,
+        body: `${prevStage ? prevStage.label : ''} → ${targetStage.label}${summaryText ? ` • "${summaryText.slice(0, 100)}"` : (task.assigneeName ? ` • Resp.: ${task.assigneeName}` : '')}`,
         targetAudience: targetStageId === 'done' ? 'admins' : (task.assigneeId ? `member:${task.assigneeId}` : 'all'),
         entityType: 'task',
         entityId: task.id,
-        origin: op ? op.name : 'Equipe',
+        origin: actorName,
         whatsappGroupMessage: moveMsg,
         whatsappTargets: waTargets,
       });
@@ -880,9 +1068,11 @@
                   `).join('')}
                 </div>
               ` : ''}
+              ${t.completionSummary ? `<div class="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-800 dark:text-emerald-200"><strong>✅ Conclusão:</strong> ${esc(t.completionSummary)}</div>` : ''}
               <div class="flex flex-wrap items-center gap-1.5 pt-1">
                 ${stage.prev ? `<button type="button" onclick="retreatTaskStatus('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] cursor-pointer">◀ Voltar</button>` : ''}
                 ${stage.next ? `<button type="button" onclick="advanceTaskStatus('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">${stage.nextLabel}</button>` : ''}
+                <button type="button" onclick="openTaskObservationsModal('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${(Array.isArray(t.observations) && t.observations.length > 0) ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)]'} cursor-pointer">📝 Obs${(Array.isArray(t.observations) && t.observations.length > 0) ? ` (${t.observations.length})` : ''}</button>
                 <button type="button" onclick="shareTaskWhatsApp('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#25D366] text-white cursor-pointer">💬 Zap</button>
                 <button type="button" onclick="openTaskModal('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] cursor-pointer">✏️ Editar</button>
                 <button type="button" onclick="deleteTask('${esc(t.id)}')" class="px-2 py-1 rounded-lg text-[11px] font-bold text-[var(--error)] cursor-pointer">🗑️</button>
@@ -940,6 +1130,7 @@
                   const dm = getTaskDueMeta(t);
                   const ck = Array.isArray(t.checklist) ? t.checklist : [];
                   const ckDone = ck.filter((c) => c.done).length;
+                  const obsCount = Array.isArray(t.observations) ? t.observations.length : 0;
                   const isOpen = expandedTaskIds.has(t.id);
                   const isDone = t.status === 'done';
                   const hasExtra = Boolean(t.description) || ck.length > 0;
@@ -949,7 +1140,7 @@
                          ondragstart="onTaskDragStart(event, '${esc(t.id)}')"
                          ondragend="onTaskDragEnd(event)"
                          onclick="toggleTaskCardExpand('${esc(t.id)}')"
-                         class="kanban-card p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] border-l-4 ${prioBorder[t.priority] || 'border-l-[var(--primary)]'} space-y-1.5 text-xs shadow-xs ${isDone ? 'opacity-75' : ''}">
+                         class="kanban-card p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] border-l-4 ${prioBorder[t.priority] || 'border-l-[var(--primary)]'} space-y-1.5 text-xs shadow-xs ${isDone ? 'opacity-80' : ''}">
                       <div class="flex items-start justify-between gap-1.5">
                         <div class="font-bold text-[var(--foreground)] leading-snug ${isDone ? 'line-through' : ''}">⋮⋮ ${esc(t.title)}</div>
                         <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
@@ -964,6 +1155,12 @@
                         ${ck.length > 0 ? `<span class="px-1.5 py-0.5 rounded-full font-bold text-[10px] bg-blue-500/15 text-blue-700 dark:text-blue-300">☑️ ${ckDone}/${ck.length} ${isOpen ? '▴' : '▾'}</span>` : ''}
                         ${t.recurrence && t.recurrence !== 'none' ? `<span title="${esc(RECURRENCE_LABELS[t.recurrence])}">🔁</span>` : ''}
                       </div>
+
+                      ${isDone && t.completionSummary ? `
+                        <div class="px-2 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[10.5px] text-emerald-800 dark:text-emerald-200 leading-snug" onclick="event.stopPropagation(); openTaskObservationsModal('${esc(t.id)}')" title="Clique para ver o histórico completo">
+                          <strong>✅ Resumo:</strong> ${esc(t.completionSummary.length > 110 ? t.completionSummary.slice(0, 110) + '…' : t.completionSummary)}
+                        </div>
+                      ` : ''}
 
                       ${isOpen && hasExtra ? `
                         <div class="pt-1.5 border-t border-dashed border-[var(--border)] space-y-1.5" onclick="event.stopPropagation()">
@@ -984,6 +1181,7 @@
                       <div class="flex items-center gap-1 pt-0.5" onclick="event.stopPropagation()">
                         ${stage.prev ? `<button type="button" onclick="retreatTaskStatus('${esc(t.id)}')" title="Voltar etapa" class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[var(--secondary)] hover:opacity-90 cursor-pointer">◀</button>` : ''}
                         ${stage.next ? `<button type="button" onclick="advanceTaskStatus('${esc(t.id)}')" class="flex-1 py-1 px-2 rounded-lg text-[10.5px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${stage.nextLabel}</button>` : `<span class="flex-1 text-center py-0.5 rounded-lg text-[10.5px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✓ Feito</span>`}
+                        <button type="button" onclick="openTaskObservationsModal('${esc(t.id)}')" title="Observações & histórico da tarefa" class="px-2 py-1 rounded-lg text-[10.5px] font-bold ${obsCount > 0 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)] text-[var(--foreground)]'} hover:opacity-90 cursor-pointer">📝${obsCount > 0 ? ` ${obsCount}` : ''}</button>
                         <button type="button" onclick="shareTaskWhatsApp('${esc(t.id)}')" title="Mandar no WhatsApp" class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
                       </div>
                     </div>

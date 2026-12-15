@@ -1,15 +1,25 @@
-// 3DEMIX — Core Application Engine (v2.22.0)
+// 3DEMIX — Core Application Engine (v2.23.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.22.0';
+const APP_VERSION = 'v2.23.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.23.0',
+    date: '15/12/2026',
+    title: 'Observações com Histórico nas Tarefas + Resumo Obrigatório ao Concluir',
+    current: true,
+    changes: [
+      'Botão 📝 de Observações em cada tarefa com histórico permanente (data/hora de Brasília, autor e envio automático no grupo 3DEMIX EQUIPE + privado do responsável).',
+      'Resumo de Conclusão obrigatório ao fechar qualquer tarefa (botão Concluir ou arrastar para Concluído), exibido no card concluído e enviado no WhatsApp.'
+    ]
+  },
+  {
     version: 'v2.22.0',
     date: '15/12/2026',
     title: 'Homologação para Vendas: Horário Brasília nos Pedidos, Vitrine Tempo Real, PIX Exclusivo e Cards WhatsApp',
-    current: true,
+    current: false,
     changes: [
       'Data e horário exatos de criação (DD/MM/AAAA HH:mm, fuso de Brasília) visíveis diretamente em todos os cards da Produção.',
       'Sincronização automática em tempo real (Firestore onSnapshot) entre Painel e Vitrine (produtos, preços, fotos e configs sem Ctrl+F5 em PC e celular).',
@@ -2832,7 +2842,12 @@ function moveOrderToStage(orderId, targetStageId) {
   if (order.linkedTaskId && window.moveTaskToStage) {
     if (targetStageId === 'imprimindo') window.moveTaskToStage(order.linkedTaskId, 'doing');
     else if (targetStageId === 'embalando') window.moveTaskToStage(order.linkedTaskId, 'review');
-    else if (targetStageId === 'enviado') window.moveTaskToStage(order.linkedTaskId, 'done');
+    else if (targetStageId === 'enviado') {
+      window.moveTaskToStage(order.linkedTaskId, 'done', {
+        autoFromOrder: true,
+        completionSummary: `Pedido ${order.orderCode ? `#${order.orderCode} ` : ''}concluído e marcado como Enviado na aba Produção.`,
+      });
+    }
   }
 
   if (window.logAudit) {

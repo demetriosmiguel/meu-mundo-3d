@@ -2510,6 +2510,66 @@
     </div>
   </div>
 
+  <!-- Modal: Observações com Histórico da Tarefa (v2.23.0) -->
+  <div id="taskObsModal" onclick="closeTaskObservationsModal()" class="hidden fixed inset-0 z-[63] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-lg max-h-[90vh] overflow-y-auto friendly-card p-5 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h2 id="taskObsTitle" class="text-sm font-extrabold truncate">📝 Observações da Tarefa</h2>
+          <p id="taskObsSubtitle" class="text-[11px] text-[var(--muted-foreground)] truncate"></p>
+        </div>
+        <button type="button" onclick="closeTaskObservationsModal()" class="w-8 h-8 rounded-xl bg-[var(--secondary)] text-xs font-bold hover:opacity-80 cursor-pointer shrink-0">✕</button>
+      </div>
+
+      <div class="space-y-2">
+        <label for="taskObsNewText" class="block text-xs font-bold">Nova observação / andamento (histórico permanente)</label>
+        <textarea id="taskObsNewText" rows="3" placeholder="Ex: Fornecedor retornou orçamento, aguardando aprovação ou etapa concluída..." class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]"></textarea>
+        <button type="button" onclick="confirmAddTaskObservation()" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">💾 Salvar Observação</button>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+        <div class="text-[11px] font-extrabold uppercase tracking-wide text-[var(--muted-foreground)]">Histórico de Observações</div>
+        <div id="taskObsHistoryList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Concluir Tarefa com Resumo Obrigatório (v2.23.0) -->
+  <div id="taskCompleteModal" onclick="closeTaskCompleteModal()" class="hidden fixed inset-0 z-[64] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-md friendly-card p-5 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h2 id="taskCompleteTitle" class="text-sm font-extrabold text-emerald-700 dark:text-emerald-400 truncate">✅ Concluir Tarefa</h2>
+          <p id="taskCompleteSubtitle" class="text-[11px] text-[var(--muted-foreground)] truncate"></p>
+        </div>
+        <button type="button" onclick="closeTaskCompleteModal()" class="w-8 h-8 rounded-xl bg-[var(--secondary)] text-xs font-bold hover:opacity-80 cursor-pointer shrink-0">✕</button>
+      </div>
+
+      <div class="space-y-2">
+        <div class="text-[11px] font-bold text-[var(--muted-foreground)]">Atalhos rápidos:</div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="pickTaskCompletePreset('Concluído conforme solicitado.')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Concluído conforme solicitado</button>
+          <button type="button" onclick="pickTaskCompletePreset('Entregue e validado com sucesso.')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Entregue e validado</button>
+          <button type="button" onclick="pickTaskCompletePreset('Peça produzida, conferida e liberada.')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Produzida e conferida</button>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="taskCompleteSummary" class="block text-xs font-bold">Resumo do que foi feito *</label>
+        <textarea id="taskCompleteSummary" rows="3" placeholder="Obrigatório: descreva o resultado final ou o que foi executado para fechar esta tarefa..." class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] focus:outline-none focus:border-emerald-600"></textarea>
+      </div>
+
+      <div class="text-[11px] text-[var(--muted-foreground)] bg-[var(--secondary)]/60 rounded-xl p-2.5">
+        Este resumo fica registrado no histórico da tarefa e é enviado automaticamente para o grupo <strong>3DEMIX EQUIPE</strong> e para o responsável.
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onclick="closeTaskCompleteModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Voltar</button>
+        <button type="button" onclick="confirmCompleteTask()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm cursor-pointer">✅ Confirmar Conclusão</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Observações com Histórico & Responsável do Pedido (v2.19.0) -->
   <div id="orderObsModal" onclick="closeOrderObservationsModal()" class="hidden fixed inset-0 z-[60] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div onclick="event.stopPropagation()" class="w-full max-w-lg max-h-[90vh] overflow-y-auto friendly-card p-5 space-y-4">
