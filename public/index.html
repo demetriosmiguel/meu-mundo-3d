@@ -2999,8 +2999,6 @@
         if (!workspaceUid || !draftId || !targetPhone || !message) return;
         try {
           const ref = doc(db, 'whatsapp_queue', draftId);
-          const snap = await getDoc(ref);
-          if (snap.exists()) return; // Deduplicação garantida — nunca dispara 2x o mesmo alerta
           await setDoc(ref, {
             status: 'pending',
             targetType: 'private',
@@ -3014,7 +3012,7 @@
             createdAt: serverTimestamp()
           });
         } catch (e) {
-          console.debug('enqueueInternalWhatsApp skipped:', e?.code || e?.message);
+          console.warn('enqueueInternalWhatsApp falhou:', e?.code || e?.message, draftId);
         }
       };
 

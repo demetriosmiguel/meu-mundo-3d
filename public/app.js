@@ -1,12 +1,12 @@
-// 3DEMIX — Core Application Engine (v2.19.0)
+// 3DEMIX — Core Application Engine (v2.19.2)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.19.0';
+const APP_VERSION = 'v2.19.2';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
-    version: 'v2.19.0',
+    version: 'v2.19.2',
     date: '15/12/2026',
     title: 'Observações nos Pedidos + Central de Notificações + Robô Integrado + Visão do Gerente',
     current: true,
@@ -2824,9 +2824,8 @@ function moveOrderToStage(orderId, targetStageId) {
     if (order.assigneeId) {
       addTeamWa(teamList.find((m) => m.id === order.assigneeId));
     }
-    if (targetStageId === 'enviado' || (!order.assigneeId && clientDigits.length < 10)) {
-      teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(addTeamWa);
-    }
+    // Sempre notifica também os ADMs/Gerentes com WhatsApp cadastrado (sem duplicar telefone do cliente/responsável)
+    teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(addTeamWa);
 
     window.pushSystemNotification({
       eventKey: `order_move_${order.id}_${targetStageId}_${order.stageHistory.length}`,

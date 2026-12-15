@@ -312,23 +312,35 @@
       if (window.logAudit) {
         window.logAudit('create', 'Tarefas', `Criou tarefa "${title}"${assigneeName ? ` para ${assigneeName}` : ''} (${category})`);
       }
-      if (window.pushSystemNotification && assigneeId) {
-        const targetMember = findMember(assigneeId);
+      if (window.pushSystemNotification) {
+        const teamList = (st.team && Array.isArray(st.team.members)) ? st.team.members : [];
+        const waTargets = [];
+        const seenPhones = new Set();
+        const pushWa = (m) => {
+          if (!m || m.active === false || !m.whatsapp) return;
+          const d = String(m.whatsapp).replace(/\D/g, '');
+          if (d.length < 10 || seenPhones.has(d.slice(-11))) return;
+          seenPhones.add(d.slice(-11));
+          waTargets.push({
+            name: m.name || 'Equipe 3DEMIX',
+            phone: m.whatsapp,
+            message: `📋 *Nova Tarefa — 3DEMIX*\n*${title}* (${category})${assigneeName ? `\n👤 Responsável: ${assigneeName}` : '\n👤 Sem responsável definido'}${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}`
+          });
+        };
+        if (assigneeId) pushWa(findMember(assigneeId));
+        teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(pushWa);
+
         window.pushSystemNotification({
-          eventKey: `task_assign_${newTask.id}_${assigneeId}`,
+          eventKey: `task_assign_${newTask.id}_${assigneeId || 'none'}`,
           severity: priority === 'high' ? 'urgent' : 'important',
           category: 'tarefa',
-          title: `Nova tarefa atribuída: ${title}`,
-          body: `Responsável: ${assigneeName || 'Equipe'} • ${category}${dueDate ? ` • Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}`,
-          targetAudience: `member:${assigneeId}`,
+          title: assigneeId ? `Nova tarefa atribuída: ${title}` : `Nova tarefa criada: ${title}`,
+          body: `Responsável: ${assigneeName || 'Sem responsável'} • ${category}${dueDate ? ` • Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}`,
+          targetAudience: assigneeId ? `member:${assigneeId}` : 'admins',
           entityType: 'task',
           entityId: newTask.id,
           origin: op ? op.name : 'Equipe',
-          whatsappTargets: targetMember && targetMember.whatsapp ? [{
-            name: targetMember.name,
-            phone: targetMember.whatsapp,
-            message: `📋 *Nova Tarefa — 3DEMIX*\n*${title}* (${category})${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}`
-          }] : [],
+          whatsappTargets: waTargets,
         });
       }
       if (window.toast) window.toast(`Tarefa "${title}" criada!`);
@@ -450,9 +462,8 @@
         const assigneeMember = teamList.find((m) => m.id === task.assigneeId);
         addWaTarget(assigneeMember);
       }
-      if (targetStageId === 'done' || !waTargets.length) {
-        teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(addWaTarget);
-      }
+      // Sempre notifica também os ADMs/Gerentes com WhatsApp cadastrado (sem duplicar telefone)
+      teamList.filter((m) => m.active !== false && m.isAdmin && m.whatsapp).forEach(addWaTarget);
 
       window.pushSystemNotification({
         eventKey: `task_move_${task.id}_${targetStageId}_m${task.moveCount}`,
