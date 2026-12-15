@@ -871,7 +871,12 @@
             <button type="button" id="prodFilter-unassigned" onclick="setProdKanbanFilter('unassigned')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer whitespace-nowrap">⚠️ Sem Responsável</button>
             <button type="button" id="prodFilter-stale" onclick="setProdKanbanFilter('stale')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer whitespace-nowrap">🚨 Parados (SLA)</button>
           </div>
-          <button type="button" onclick="switchTab('equipe'); switchEquipeSubtab('gerencia');" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">📊 Visão do Gerente</button>
+          <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+            <div class="relative flex-1 sm:flex-initial min-w-[210px]">
+              <input type="search" id="prodSearchInput" oninput="setProdKanbanSearch(this.value)" placeholder="🔍 Buscar nº pedido, cliente ou peça..." class="w-full px-3 py-1.5 rounded-xl text-xs bg-[var(--card)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
+            </div>
+            <button type="button" onclick="switchTab('equipe'); switchEquipeSubtab('gerencia');" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">📊 Visão do Gerente</button>
+          </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="kanbanBoard"></div>
       </div>
@@ -2445,6 +2450,48 @@
     </div>
   </div>
 
+  <!-- Modal: Cancelar Pedido com Motivo & Aviso ao Cliente (v2.21.0) -->
+  <div id="cancelOrderModal" onclick="closeCancelOrderModal()" class="hidden fixed inset-0 z-[62] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-md friendly-card p-5 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h2 id="cancelOrderTitle" class="text-sm font-extrabold text-[var(--destructive)] truncate">❌ Cancelar Pedido</h2>
+          <p id="cancelOrderSubtitle" class="text-[11px] text-[var(--muted-foreground)] truncate"></p>
+        </div>
+        <button type="button" onclick="closeCancelOrderModal()" class="w-8 h-8 rounded-xl bg-[var(--secondary)] text-xs font-bold hover:opacity-80 cursor-pointer shrink-0">✕</button>
+      </div>
+
+      <div class="space-y-2">
+        <div class="text-[11px] font-bold text-[var(--muted-foreground)]">Motivos rápidos:</div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="pickCancelOrderReason('Solicitado pelo cliente')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Solicitado pelo cliente</button>
+          <button type="button" onclick="pickCancelOrderReason('Pagamento não identificado')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Pagamento não identificado</button>
+          <button type="button" onclick="pickCancelOrderReason('Cor ou filamento indisponível no momento')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Cor/filamento indisponível</button>
+          <button type="button" onclick="pickCancelOrderReason('Prazo incompatível com a entrega')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Prazo incompatível</button>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="cancelOrderReason" class="block text-xs font-bold">Motivo do cancelamento *</label>
+        <textarea id="cancelOrderReason" rows="3" placeholder="Explique brevemente o motivo (será informado ao cliente e registrado no histórico)..." class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] focus:outline-none focus:border-[var(--destructive)]"></textarea>
+      </div>
+
+      <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+        <input id="cancelOrderNotifyWa" type="checkbox" checked class="w-4 h-4 accent-[var(--primary)] rounded" />
+        <span>💬 Avisar cliente no WhatsApp automaticamente (via Robô)</span>
+      </label>
+
+      <div class="text-[11px] text-[var(--muted-foreground)] bg-[var(--secondary)]/60 rounded-xl p-2.5">
+        Ao confirmar: o pedido sai da fila ativa da Produção e da lista ativa do cliente na Vitrine (fica recolhido em "Ver pedidos cancelados"), a tarefa vinculada é removida e o grupo <strong>3DEMIX EQUIPE</strong> é avisado.
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onclick="closeCancelOrderModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] hover:opacity-80 cursor-pointer">Voltar</button>
+        <button type="button" onclick="confirmCancelOrder()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--destructive)] text-white hover:opacity-90 cursor-pointer">Confirmar Cancelamento</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Observações com Histórico & Responsável do Pedido (v2.19.0) -->
   <div id="orderObsModal" onclick="closeOrderObservationsModal()" class="hidden fixed inset-0 z-[60] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div onclick="event.stopPropagation()" class="w-full max-w-lg max-h-[90vh] overflow-y-auto friendly-card p-5 space-y-4">
@@ -2968,6 +3015,44 @@
               stage: 'observacao',
               createdAt: serverTimestamp()
             }).catch((e) => console.warn('whatsapp_queue obs warning:', e));
+          }
+        }
+      };
+
+      // ---- Cancelamento de Pedido → store_orders/{id} (status: 'cancelado') + Aviso WhatsApp ao Cliente ----
+      window._onOrderCanceled = async (order, reason, notifyCustomer, canceledBy) => {
+        if (!workspaceUid || !order) return;
+        const nowIso = new Date().toISOString();
+        if (order.storeOrderId) {
+          updateDoc(doc(db, 'store_orders', order.storeOrderId), {
+            status: 'cancelado',
+            cancelReason: String(reason || '').slice(0, 600),
+            canceledAt: nowIso,
+            canceledBy: canceledBy || 'Equipe 3DEMIX',
+            updatedAt: serverTimestamp()
+          }).catch((e) => console.warn('store_orders cancel sync warning:', e));
+        }
+
+        if (notifyCustomer) {
+          const digits = String(order.whatsapp || '').replace(/\D/g, '');
+          if (digits.length >= 10) {
+            const targetPhone = digits.startsWith('55') ? digits : '55' + digits;
+            const codeLabel = order.orderCode ? ` #${order.orderCode}` : '';
+            const clientName = order.client || 'Cliente';
+            const draftId = `wa_cancel_${order.storeOrderId || order.id}`;
+            setDoc(doc(db, 'whatsapp_queue', draftId), {
+              status: 'pending',
+              targetType: 'private',
+              targetPhone,
+              targetName: clientName,
+              title: `Pedido${codeLabel} cancelado — 3DEMIX`,
+              message: `Olá, *${clientName}*! 👋\n\nInformamos que o seu pedido${codeLabel} (*${order.prodName}*) foi *cancelado*.\n\n📌 *Motivo:* ${String(reason || '').slice(0, 500)}\n\nSe tiver qualquer dúvida ou quiser refazer o pedido, é só responder por aqui ou acessar https://3demix.com.br.`,
+              storeUid: workspaceUid,
+              orderId: order.storeOrderId || order.id,
+              orderCode: order.orderCode || '',
+              stage: 'cancelado',
+              createdAt: serverTimestamp()
+            }).catch((e) => console.warn('whatsapp_queue cancel enqueue warning:', e));
           }
         }
       };

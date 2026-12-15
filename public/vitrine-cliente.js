@@ -308,6 +308,37 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
 
   // ---------- Meus Pedidos em tempo real ----------
 
+  function criarCardPedidoCancelado(pedido) {
+    const card = criar('article', 'pedido-card pedido-card--cancelado');
+    const topo = criar('div', 'pedido-card__topo');
+    const codigo = criar('strong', 'pedido-card__codigo', `Pedido #${pedido.code || pedido.id.slice(-6).toUpperCase()}`);
+    const selo = criar('span', 'pedido-cancelado__badge', '❌ Cancelado');
+    topo.append(codigo, selo);
+
+    const itensLista = criar('ul', 'pedido-card__itens');
+    (Array.isArray(pedido.items) ? pedido.items : []).forEach((it) => {
+      const li = criar('li', '', `${it.qty || 1}x ${it.name || 'Peça'} (${it.colorName || 'Cor padrão'})`);
+      itensLista.append(li);
+    });
+
+    const motivoTxt = String(pedido.cancelReason || '').trim() || 'Cancelado pela equipe 3DEMIX.';
+    const blocoMotivo = criar('div', 'pedido-cancelado__motivo');
+    blocoMotivo.append(
+      criar('strong', '', 'Motivo do cancelamento: '),
+      document.createTextNode(motivoTxt),
+    );
+
+    const rodape = criar('div', 'pedido-card__rodape');
+    const dataCancel = formatarDataCurta(pedido.canceledAt || pedido.updatedAt || pedido.createdAt);
+    rodape.append(
+      criar('span', 'pedido-card__total numeros', formatarBrl(pedido.total)),
+      criar('span', 'pedido-card__data', dataCancel ? `Cancelado em ${dataCancel}` : ''),
+    );
+
+    card.append(topo, itensLista, blocoMotivo, rodape);
+    return card;
+  }
+
   function desenharMeusPedidos() {
     const lista = porId('listaMeusPedidos');
     if (!lista) return;
@@ -317,7 +348,15 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
       return;
     }
 
-    const cards = pedidosCliente.map((pedido) => {
+    const ativos = pedidosCliente.filter((p) => p.status !== 'cancelado');
+    const cancelados = pedidosCliente.filter((p) => p.status === 'cancelado');
+
+    const elementos = [];
+    if (ativos.length === 0) {
+      elementos.push(criar('p', 'cliente-vazio', 'Você não tem pedidos ativos no momento.'));
+    }
+
+    ativos.forEach((pedido) => {
       const card = criar('article', 'pedido-card');
 
       const topo = criar('div', 'pedido-card__topo');
@@ -388,10 +427,23 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
       } else {
         card.append(topo, trilha, statusDesc, itensLista, rodape);
       }
-      return card;
+      elementos.push(card);
     });
 
-    lista.replaceChildren(...cards);
+    if (cancelados.length > 0) {
+      const detalhes = criar('details', 'pedidos-cancelados');
+      const resumoBtn = criar(
+        'summary',
+        'pedidos-cancelados__resumo',
+        `Ver pedidos cancelados (${cancelados.length})`,
+      );
+      const corpoCancelados = criar('div', 'pedidos-cancelados__lista');
+      cancelados.forEach((p) => corpoCancelados.append(criarCardPedidoCancelado(p)));
+      detalhes.append(resumoBtn, corpoCancelados);
+      elementos.push(detalhes);
+    }
+
+    lista.replaceChildren(...elementos);
   }
 
   function assinarMeusPedidos() {

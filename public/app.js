@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.20.0)
+// 3DEMIX — Core Application Engine (v2.21.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.20.0';
+const APP_VERSION = 'v2.21.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.21.0',
+    date: '15/12/2026',
+    title: 'Botão WhatsApp via Robô + Busca na Produção + Cancelamento com Motivo',
+    current: true,
+    changes: [
+      'Botão verde de WhatsApp nos cards da Produção agora envia o aviso de status diretamente pela fila do Robô WhatsApp (sem abrir wa.me).',
+      'Nova barra de busca em tempo real na aba Produção por número do pedido (#3DX...), cliente, produto ou responsável.',
+      'Cancelamento estruturado de pedidos com motivo obrigatório, aviso automático ao cliente via Robô, aviso no grupo 3DEMIX EQUIPE, remoção automática da tarefa vinculada e seção recolhida "Ver pedidos cancelados" na Vitrine.'
+    ]
+  },
+  {
     version: 'v2.20.0',
     date: '15/12/2026',
     title: 'Grupo da Empresa (3DEMIX EQUIPE) + Privado Focado por Responsável',
-    current: true,
+    current: false,
     changes: [
       'Todos os eventos de Pedidos, Produção, Observações, Tarefas e Alertas SLA são enviados automaticamente para o grupo interno 3DEMIX EQUIPE no WhatsApp (isolado do TM Vôlei).',
       'No privado de cada colaborador chegam apenas os pedidos e tarefas atribuídos diretamente a ele (sem spam de itens de outros membros).',
@@ -2435,22 +2446,37 @@ function notifyOrderWhatsApp(orderId) {
   const o = state.orders.find((x) => x.id === orderId);
   if (!o) return;
   const firstName = String(o.client || 'Cliente').split(' ')[0];
+  const codeLabel = o.orderCode ? ` #${o.orderCode}` : '';
   let msg = '';
   if (o.status === 'imprimindo') {
-    msg = `Olá ${firstName}! 🖨️ Passando para avisar que sua peça *${o.prodName}* acabou de entrar na impressora 3D aqui na *3DEMIX*!`;
+    msg = `Olá ${firstName}! 🖨️ Passando para avisar que sua peça do pedido${codeLabel} (*${o.prodName}*) está na impressora 3D aqui na *3DEMIX*!`;
   } else if (o.status === 'embalando') {
-    msg = `Olá ${firstName}! 📦 Sua peça *${o.prodName}* ficou pronta e já está sendo embalada com carinho na *3DEMIX*! Em breve combinamos a retirada/envio.`;
+    msg = `Olá ${firstName}! 📦 Sua peça do pedido${codeLabel} (*${o.prodName}*) ficou pronta e já está sendo embalada com carinho na *3DEMIX*! Em breve combinamos a retirada/envio.`;
   } else if (o.status === 'enviado') {
-    msg = `Olá ${firstName}! ✅ Seu pedido (*${o.prodName}*) foi enviado/entregue! Muito obrigado por escolher a *3DEMIX*. Qualquer peça personalizada que precisar, é só chamar! 🚀`;
+    msg = `Olá ${firstName}! ✅ Seu pedido${codeLabel} (*${o.prodName}*) foi enviado/entregue! Muito obrigado por escolher a *3DEMIX*. Avalie seu pedido em https://3demix.com.br ⭐`;
   } else {
-    msg = `Olá ${firstName}! ✨ Recebemos seu pedido (*${o.qty}x ${o.prodName}*) na *3DEMIX* e ele já está na fila de produção!`;
+    msg = `Olá ${firstName}! ✨ Seu pedido${codeLabel} (*${o.qty}x ${o.prodName}*) já está na fila de produção da *3DEMIX* (*A Fazer*)!`;
   }
   const waDigits = String(o.whatsapp || '').replace(/\D/g, '');
-  if (waDigits) {
+  if (waDigits.length >= 10 && window._enqueueInternalWhatsApp) {
+    const targetPhone = waDigits.startsWith('55') ? waDigits : '55' + waDigits;
+    const draftId = `wa_btn_${String(o.id).replace(/[^a-zA-Z0-9_-]/g, '')}_${Date.now()}`;
+    window._enqueueInternalWhatsApp({
+      draftId,
+      targetType: 'private',
+      targetPhone,
+      targetName: o.client || 'Cliente',
+      title: `Aviso manual${codeLabel} — ${o.status}`,
+      message: msg,
+      stage: o.status || 'afazer',
+      orderId: o.storeOrderId || o.id,
+    });
+    toast(`🤖 Aviso enviado para a fila do Robô WhatsApp (${o.client})!`);
+  } else if (waDigits.length < 10) {
+    copyTextToClipboard(msg, 'Pedido sem WhatsApp com DDD cadastrado. Mensagem copiada!');
+  } else {
     const full = waDigits.startsWith('55') ? waDigits : '55' + waDigits;
     window.open(`https://wa.me/${full}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
-  } else {
-    copyTextToClipboard(msg, 'Mensagem de status copiada! Cole no WhatsApp do cliente.');
   }
 }
 
@@ -2866,6 +2892,13 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
   cloudOrders.forEach((docOrder) => {
     if (!docOrder || !docOrder.id) return;
     const existing = state.orders.find((o) => o.storeOrderId === docOrder.id || o.id === docOrder.id);
+    if (docOrder.status === 'cancelado') {
+      if (existing) {
+        state.orders = state.orders.filter((o) => o.id !== existing.id);
+        changed = true;
+      }
+      return;
+    }
     if (!existing) {
       const items = Array.isArray(docOrder.items) ? docOrder.items : [];
       const first = items[0] || {};
@@ -2984,6 +3017,12 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
 // =========================================================================
 let activeObsOrderId = null;
 let prodKanbanFilter = 'all'; // 'all' | 'mine' | 'unassigned' | 'stale'
+let prodKanbanSearch = '';
+
+window.setProdKanbanSearch = function (value) {
+  prodKanbanSearch = String(value || '').trim().toLowerCase();
+  renderProductionBoard();
+};
 
 window.setProdKanbanFilter = function (filter) {
   prodKanbanFilter = filter || 'all';
@@ -3299,15 +3338,106 @@ function toggleProductionFullscreen() {
 
 document.addEventListener('fullscreenchange', syncProductionFullscreenUI);
 
-function deleteOrder(orderId) {
-  const target = state.orders.find((o) => o.id === orderId);
-  state.orders = state.orders.filter((o) => o.id !== orderId);
-  if (window.logAudit && target) {
-    window.logAudit('delete', 'Produção', `Excluiu pedido de ${target.client} (${target.qty}x ${target.prodName})`);
+let activeCancelOrderId = null;
+
+window.openCancelOrderModal = function (orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return;
+  activeCancelOrderId = orderId;
+  const codeLabel = order.orderCode ? `#${order.orderCode} — ` : '';
+  const titleEl = document.getElementById('cancelOrderTitle');
+  const subEl = document.getElementById('cancelOrderSubtitle');
+  const reasonEl = document.getElementById('cancelOrderReason');
+  const notifyEl = document.getElementById('cancelOrderNotifyWa');
+  if (titleEl) titleEl.textContent = `❌ Cancelar Pedido ${codeLabel}${order.client || ''}`;
+  if (subEl) subEl.textContent = `${order.qty || 1}x ${order.prodName || 'Peça'} • ${brl((order.unitPrice || 0) * (order.qty || 1))}`;
+  if (reasonEl) reasonEl.value = '';
+  if (notifyEl) notifyEl.checked = true;
+  document.getElementById('cancelOrderModal')?.classList.remove('hidden');
+  setTimeout(() => reasonEl && reasonEl.focus(), 50);
+};
+
+window.closeCancelOrderModal = function () {
+  activeCancelOrderId = null;
+  document.getElementById('cancelOrderModal')?.classList.add('hidden');
+};
+
+window.pickCancelOrderReason = function (text) {
+  const reasonEl = document.getElementById('cancelOrderReason');
+  if (!reasonEl) return;
+  reasonEl.value = text;
+  reasonEl.focus();
+};
+
+window.confirmCancelOrder = function () {
+  if (!activeCancelOrderId) return;
+  const target = state.orders.find((o) => o.id === activeCancelOrderId);
+  if (!target) {
+    window.closeCancelOrderModal();
+    return;
   }
+  const reasonEl = document.getElementById('cancelOrderReason');
+  const reason = (reasonEl ? reasonEl.value : '').trim();
+  if (!reason) {
+    toast('Informe o motivo do cancelamento antes de confirmar.');
+    if (reasonEl) reasonEl.focus();
+    return;
+  }
+  const notifyCustomer = Boolean(document.getElementById('cancelOrderNotifyWa')?.checked);
+  const op = window.getActiveOperator ? window.getActiveOperator() : null;
+  const canceledBy = op ? op.name : 'Equipe 3DEMIX';
+  const codeLabel = target.orderCode ? `#${target.orderCode}` : target.client;
+
+  // 1. Remove o pedido do Kanban ativo
+  state.orders = state.orders.filter((o) => o.id !== target.id);
+
+  // 2. Remove tarefa vinculada (se existir) para ninguém imprimir a peça por engano
+  if (Array.isArray(state.tasks)) {
+    state.tasks = state.tasks.filter((t) => t.id !== target.linkedTaskId && t.linkedOrderId !== target.id);
+  }
+
+  // 3. Atualiza store_orders/{id} (status: 'cancelado') + avisa cliente via Robô WhatsApp
+  if (window._onOrderCanceled) {
+    window._onOrderCanceled(target, reason, notifyCustomer, canceledBy);
+  }
+
+  // 4. Notifica no Grupo 3DEMIX EQUIPE + privado do responsável (se atribuído)
+  if (window.pushSystemNotification) {
+    const cancelGroupMsg = `❌ *Pedido Cancelado — 3DEMIX*\nPedido: *${codeLabel}* (${target.client})\nPeça: ${target.qty || 1}x ${target.prodName}\n📌 Motivo: *${reason}*\n✍️ Cancelado por: ${canceledBy}`;
+    const teamList = Array.isArray(state.team) ? state.team : [];
+    const assigneeMember = target.assigneeId ? teamList.find((m) => m.id === target.assigneeId && m.active !== false && m.whatsapp) : null;
+    const waTargets = assigneeMember ? [{ name: assigneeMember.name, phone: assigneeMember.whatsapp, message: cancelGroupMsg }] : [];
+    window.pushSystemNotification({
+      eventKey: `order_cancel_${target.id}`,
+      severity: 'important',
+      category: 'pedido',
+      title: `Pedido cancelado: ${codeLabel}`,
+      body: `${target.client} (${target.qty || 1}x ${target.prodName}) • Motivo: ${reason}`,
+      targetAudience: 'all',
+      entityType: 'order',
+      entityId: target.id,
+      origin: canceledBy,
+      whatsappGroupMessage: cancelGroupMsg,
+      whatsappTargets: waTargets,
+    });
+  }
+
+  if (window.logAudit) {
+    window.logAudit('delete', 'Produção', `Cancelou pedido ${codeLabel} (${target.qty}x ${target.prodName}) — Motivo: ${reason}`);
+  }
+
+  window.closeCancelOrderModal();
   persist();
   renderAll();
-  toast('Pedido removido da fila.');
+  if (window.renderTasksBoard) window.renderTasksBoard();
+  if (window.renderManagerDashboard) window.renderManagerDashboard();
+  toast(notifyCustomer && target.whatsapp
+    ? `Pedido ${codeLabel} cancelado! Cliente e grupo avisados via Robô WhatsApp.`
+    : `Pedido ${codeLabel} cancelado e registrado no histórico.`);
+};
+
+function deleteOrder(orderId) {
+  window.openCancelOrderModal(orderId);
 }
 
 function renderProductionBoard() {
@@ -3322,9 +3452,21 @@ function renderProductionBoard() {
     const items = state.orders
       .filter((o) => {
         if (o.status !== st.id) return false;
-        if (prodKanbanFilter === 'mine') return Boolean(activeOp && o.assigneeId === activeOp.id);
-        if (prodKanbanFilter === 'unassigned') return o.status !== 'enviado' && !o.assigneeId;
-        if (prodKanbanFilter === 'stale') return Boolean(window.isOrderStaleMeta && window.isOrderStaleMeta(o).stale);
+        if (prodKanbanFilter === 'mine' && !(activeOp && o.assigneeId === activeOp.id)) return false;
+        if (prodKanbanFilter === 'unassigned' && !(o.status !== 'enviado' && !o.assigneeId)) return false;
+        if (prodKanbanFilter === 'stale' && !(window.isOrderStaleMeta && window.isOrderStaleMeta(o).stale)) return false;
+        if (prodKanbanSearch) {
+          const hay = [
+            o.orderCode ? `#${o.orderCode}` : '',
+            o.orderCode || '',
+            o.client || '',
+            o.prodName || '',
+            o.notes || '',
+            o.assigneeName || '',
+            o.whatsapp || '',
+          ].join(' ').toLowerCase();
+          if (!hay.includes(prodKanbanSearch)) return false;
+        }
         return true;
       })
       .sort((a, b) => {
