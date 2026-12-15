@@ -16,26 +16,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Publica a vitrine. Arquivos do painel interno ficam de fora,
-      # igual ao site "meumundo3d" do firebase.json.
-      - name: Enviar public/ por FTP
+      # Monta a pasta da vitrine: sem os arquivos do painel e com
+      # vitrine.html publicado como index.html (formato do public_html atual).
+      - name: Montar pasta de publicacao
+        run: |
+          mkdir _site
+          rsync -a \
+            --exclude '/index.html' --exclude '/app.js' --exclude '/gcode-parser.js' \
+            --exclude '/care-card.js' --exclude '/sw.js' \
+            public/ _site/
+          mv _site/vitrine.html _site/index.html
+
+      # O login FTP da Hostinger ja cai dentro de public_html: server-dir ./
+      # security loose: o certificado TLS do host nao bate com o IP.
+      - name: Enviar por FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: ./public/
           protocol: ftps
           port: 21
           security: loose
-          log-level: verbose
-          server-dir: ./public_html/
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            index.html
-            app.js
-            gcode-parser.js
-            care-card.js
-            sw.js
+          local-dir: ./_site/
+          server-dir: ./
