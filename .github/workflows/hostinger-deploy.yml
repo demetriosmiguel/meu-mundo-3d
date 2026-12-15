@@ -27,7 +27,9 @@ jobs:
           local-dir: ./public/
           protocol: ftps
           port: 21
-          server-dir: ./
+          security: loose
+          log-level: verbose
+          server-dir: ./public_html/
           exclude: |
             **/.git*
             **/.git*/**
