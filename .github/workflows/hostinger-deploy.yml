@@ -25,6 +25,8 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./public/
+          protocol: ftps
+          port: 21
           server-dir: ./public_html/
           exclude: |
             **/.git*
