@@ -7,6 +7,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
@@ -823,14 +824,42 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
     if (dlg && !dlg.open) dlg.showModal();
   }
 
+  let loginGoogleEmAndamento = false;
   async function entrarComGoogle() {
-    if (!auth || !googleProvider) return;
+    if (!auth || !googleProvider || loginGoogleEmAndamento) return;
+    loginGoogleEmAndamento = true;
+    const btn = porId('btnEntrarGoogle');
+    const textoOriginal = btn ? btn.textContent : 'Entrar com Google';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Abrindo Google...';
+    }
     mostrarErro('contaAuthErro', '');
     try {
       await signInWithPopup(auth, googleProvider);
       avisar('Login realizado com sucesso!');
     } catch (e) {
-      mostrarErro('contaAuthErro', 'Não foi possível entrar com o Google: ' + (e.message || e.code));
+      const code = e && e.code ? String(e.code) : '';
+      if (code === 'auth/popup-blocked') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (errRedir) {
+          mostrarErro('contaAuthErro', 'Seu navegador bloqueou a janela do Google. Permita pop-ups ou entre com e-mail e senha.');
+        }
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        mostrarErro('contaAuthErro', 'A janela do Google foi fechada antes de concluir. Clique novamente em "Entrar com Google".');
+      } else if (code === 'auth/unauthorized-domain') {
+        mostrarErro('contaAuthErro', 'Domínio não autorizado no Firebase. Acesse por https://3demix.com.br ou use e-mail e senha.');
+      } else {
+        mostrarErro('contaAuthErro', 'Não foi possível entrar com o Google: ' + (e.message || code || 'erro desconhecido'));
+      }
+    } finally {
+      loginGoogleEmAndamento = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = textoOriginal;
+      }
     }
   }
 
