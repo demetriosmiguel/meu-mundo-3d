@@ -346,6 +346,26 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         itensLista.append(li);
       });
 
+      const obsVisiveis = (Array.isArray(pedido.observations) ? pedido.observations : [])
+        .filter((o) => o && o.text && o.visibleToCustomer !== false);
+      let blocoObs = null;
+      if (obsVisiveis.length > 0) {
+        blocoObs = criar('div', 'pedido-obs');
+        blocoObs.append(criar('div', 'pedido-obs__titulo', '💬 Atualizações da equipe 3DEMIX'));
+        const listaObs = criar('ul', 'pedido-obs__lista');
+        obsVisiveis.forEach((obs) => {
+          const itemObs = criar('li', 'pedido-obs__item');
+          const cabecaObs = criar('div', 'pedido-obs__meta');
+          cabecaObs.append(
+            criar('strong', '', obs.authorName || 'Equipe 3DEMIX'),
+            criar('span', '', formatarDataCurta(obs.createdAt)),
+          );
+          itemObs.append(cabecaObs, criar('p', 'pedido-obs__texto', obs.text));
+          listaObs.append(itemObs);
+        });
+        blocoObs.append(listaObs);
+      }
+
       const rodape = criar('div', 'pedido-card__rodape');
       const entregaTxt = pedido.deliveryMode === 'entrega' ? 'Entrega' : 'Retirada em BH';
       const pagTxt = pedido.paymentMethod === 'pix' ? 'Pix' : 'Cartão';
@@ -363,7 +383,11 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         }
       }
 
-      card.append(topo, trilha, statusDesc, itensLista, rodape);
+      if (blocoObs) {
+        card.append(topo, trilha, statusDesc, itensLista, blocoObs, rodape);
+      } else {
+        card.append(topo, trilha, statusDesc, itensLista, rodape);
+      }
       return card;
     });
 

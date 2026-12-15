@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.18.0)
+// 3DEMIX — Core Application Engine (v2.19.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.18.0';
+const APP_VERSION = 'v2.19.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.19.0',
+    date: '15/12/2026',
+    title: 'Observações nos Pedidos + Central de Notificações + Robô Integrado + Visão do Gerente',
+    current: true,
+    changes: [
+      'Observações com histórico completo nos pedidos (data, hora, autor, opção "Visível ao cliente" ou "Nota interna"), sincronizadas ao vivo na Área do Cliente da Vitrine com aviso automático no WhatsApp.',
+      'Central de Notificações em tempo real no topo do Painel (sino com contador, lidas/não lidas, severidade Informativa/Importante/Urgente, clique abre direto o pedido ou tarefa) + Monitor da Fila do Robô WhatsApp com botão Reenviar.',
+      'Responsável por pedido no Kanban + criação automática de tarefa na aba Tarefas quando chega pedido novo da Vitrine + filtros rápidos (Meus Pedidos, Sem Responsável, Parados).',
+      'Nova aba "📊 Visão do Gerente" em Equipe & Ponto com carga e produtividade por colaborador, tempo médio de atendimento e alertas automáticos de SLA (pedidos parados > 24h/48h, sem responsável, tarefas atrasadas e sobrecarga).'
+    ]
+  },
+  {
     version: 'v2.18.0',
     date: '14/12/2026',
     title: 'Cotação Real de Frete via Melhor Envio na Vitrine (Peso Automático do Catálogo)',
-    current: true,
+    current: false,
     changes: [
       'Cálculo real de frete (PAC, SEDEX, Jadlog e transportadoras do Melhor Envio) direto na sacola da Vitrine via Cloud Function V2 (southamerica-east1).',
       'Peso automático: usa o peso em gramas do filamento que já existe em cada peça do catálogo + peso padrão da embalagem (configurável no Painel).',
@@ -2311,6 +2323,13 @@ function openOrderModal() {
   if (dl) {
     dl.innerHTML = (state.customers || []).map((c) => `<option value="${escapeHtml(c.name)}"></option>`).join('');
   }
+  const assigneeSel = document.getElementById('oAssignee');
+  if (assigneeSel) {
+    const team = Array.isArray(state.team) ? state.team.filter((m) => m.active !== false) : [];
+    const activeOp = window.getActiveOperator ? window.getActiveOperator() : null;
+    assigneeSel.innerHTML = '<option value="">Sem responsável definido</option>' + team.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml(m.role || 'Equipe')})</option>`).join('');
+    assigneeSel.value = activeOp && activeOp.id ? activeOp.id : '';
+  }
   document.getElementById('oClient').value = '';
   document.getElementById('oWhatsapp').value = '';
   document.getElementById('oQty').value = 1;
@@ -2342,9 +2361,14 @@ function confirmAddOrder() {
   const unitPrice = parseFloat(document.getElementById('oPrice').value) || 0;
   const deadline = document.getElementById('oDeadline').value;
   const notes = document.getElementById('oNotes').value.trim();
+  const assigneeId = document.getElementById('oAssignee')?.value || '';
+  const assigneeObj = assigneeId && Array.isArray(state.team) ? state.team.find((m) => m.id === assigneeId) : null;
+  const assigneeName = assigneeObj ? assigneeObj.name : '';
 
   if (!p || !ch) return;
-  state.orders.unshift({
+  const nowIso = new Date().toISOString();
+  const op = window.getActiveOperator ? window.getActiveOperator() : null;
+  const newOrder = {
     id: 'o_' + Date.now(),
     status: 'afazer',
     client,
@@ -2357,12 +2381,36 @@ function confirmAddOrder() {
     unitPrice,
     deadline,
     notes,
+    assigneeId,
+    assigneeName,
+    observations: [],
+    stageEnteredAt: nowIso,
+    stageHistory: [{ stage: 'afazer', at: nowIso, by: op ? op.name : 'Equipe' }],
     saleRecorded: false,
     createdAt: Date.now()
-  });
+  };
+  state.orders.unshift(newOrder);
   upsertCustomer(client, whatsapp);
   if (window.logAudit) {
     window.logAudit('create', 'Produção', `Incluiu pedido: ${qty}x "${p.name}" para ${client} (${brl(unitPrice * qty)}${deadline ? `, prazo ${deadline.split('-').reverse().join('/')}` : ''})`);
+  }
+  if (window.pushSystemNotification) {
+    window.pushSystemNotification({
+      eventKey: `order_new_${newOrder.id}`,
+      severity: 'important',
+      category: 'pedido',
+      title: `Novo pedido cadastrado: ${client}`,
+      body: `${qty}x ${p.name} (${brl(unitPrice * qty)})${assigneeName ? ` • Resp.: ${assigneeName}` : ' • Sem responsável'}`,
+      targetAudience: assigneeId ? `member:${assigneeId}` : 'all',
+      entityType: 'order',
+      entityId: newOrder.id,
+      origin: op ? op.name : 'Painel',
+      whatsappTargets: assigneeObj && assigneeObj.whatsapp ? [{
+        name: assigneeObj.name,
+        phone: assigneeObj.whatsapp,
+        message: `🛍️ *Novo Pedido Atribuído — 3DEMIX*\nCliente: *${client}*\nPeça: ${qty}x ${p.name} (${brl(unitPrice * qty)})${deadline ? `\n📅 Prazo: ${deadline.split('-').reverse().join('/')}` : ''}`
+      }] : [],
+    });
   }
   persist();
   closeOrderModal();
@@ -2714,7 +2762,22 @@ function moveOrderToStage(orderId, targetStageId) {
 
   const prevStatus = order.status;
   const prevStage = ORDER_STAGES.find((s) => s.id === prevStatus);
+  const nowIso = new Date().toISOString();
+  const op = window.getActiveOperator ? window.getActiveOperator() : null;
   order.status = targetStageId;
+  order.stageEnteredAt = nowIso;
+  if (!Array.isArray(order.stageHistory)) order.stageHistory = [];
+  order.stageHistory.push({ stage: targetStageId, at: nowIso, by: op ? op.name : 'Equipe' });
+  if (targetStageId === 'enviado' && !order.completedAt) {
+    order.completedAt = Date.now();
+  }
+
+  // Sincroniza tarefa vinculada (se existir) ao concluir ou iniciar produção
+  if (order.linkedTaskId && window.moveTaskToStage) {
+    if (targetStageId === 'imprimindo') window.moveTaskToStage(order.linkedTaskId, 'doing');
+    else if (targetStageId === 'embalando') window.moveTaskToStage(order.linkedTaskId, 'review');
+    else if (targetStageId === 'enviado') window.moveTaskToStage(order.linkedTaskId, 'done');
+  }
 
   if (window.logAudit) {
     window.logAudit('move', 'Produção', `Moveu pedido de ${order.client} (${order.qty}x ${order.prodName}): ${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}`);
@@ -2740,8 +2803,24 @@ function moveOrderToStage(orderId, targetStageId) {
     window._onKanbanOrderMoved(order, targetStageId, prevStatus);
   }
 
+  if (window.pushSystemNotification) {
+    const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
+    window.pushSystemNotification({
+      eventKey: `order_move_${order.id}_${targetStageId}_${order.stageHistory.length}`,
+      severity: targetStageId === 'enviado' ? 'info' : 'info',
+      category: 'producao',
+      title: `Pedido ${codeLabel} → ${targetStage.label}`,
+      body: `${order.client} (${order.qty}x ${order.prodName})${order.assigneeName ? ` • Resp.: ${order.assigneeName}` : ''}`,
+      targetAudience: order.assigneeId ? `member:${order.assigneeId}` : 'all',
+      entityType: 'order',
+      entityId: order.id,
+      origin: op ? op.name : 'Produção',
+    });
+  }
+
   persist();
   renderAll();
+  if (window.renderManagerDashboard) window.renderManagerDashboard();
 }
 
 window._syncStoreOrdersIntoKanban = function (cloudOrders) {
@@ -2749,6 +2828,7 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
   let changed = false;
   let newCount = 0;
   let lastNewLabel = '';
+  const newlyIngested = [];
 
   cloudOrders.forEach((docOrder) => {
     if (!docOrder || !docOrder.id) return;
@@ -2765,16 +2845,22 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
 
       const itemsSummary = items.map((it) => `${it.qty || 1}x ${it.name || 'Peça'} (${it.colorName || 'Padrão'})`).join('; ');
       const addr = docOrder.address;
+      const ship = docOrder.shipping;
+      const shipTxt = ship && !ship.retirada
+        ? `Frete: ${ship.company || ''} ${ship.name || ''} (${ship.price === 0 ? 'Grátis' : brl(ship.price)})`.trim()
+        : '';
       const deliveryTxt = docOrder.deliveryMode === 'entrega' && addr
         ? `Entrega: ${addr.street || ''}, ${addr.number || ''}${addr.complement ? ' - ' + addr.complement : ''} - ${addr.neighborhood || ''}, ${addr.city || ''}/${addr.state || ''} (CEP ${addr.cep || ''})`
         : 'Retirada em BH';
       const notes = [
         docOrder.code ? `Vitrine #${docOrder.code}` : 'Vitrine',
         itemsSummary,
+        shipTxt,
         deliveryTxt,
       ].filter(Boolean).join(' • ');
 
-      state.orders.unshift({
+      const nowIso = new Date().toISOString();
+      const newOrder = {
         id: docOrder.id,
         storeOrderId: docOrder.id,
         orderCode: docOrder.code || '',
@@ -2787,12 +2873,26 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
         qty: totalQty,
         unitPrice,
         channelId: docOrder.paymentMethod === 'card' ? 'card' : 'pix',
+        channelName: docOrder.paymentMethod === 'card' ? 'Vitrine (Cartão)' : 'Vitrine (Pix)',
         status: docOrder.status || 'afazer',
         notes,
+        assigneeId: '',
+        assigneeName: '',
+        observations: Array.isArray(docOrder.observations) ? docOrder.observations : [],
+        stageEnteredAt: nowIso,
+        stageHistory: [{ stage: docOrder.status || 'afazer', at: nowIso, by: 'Vitrine 3DEMIX' }],
         date: new Date().toLocaleDateString('pt-BR'),
-        dueDate: '',
+        deadline: formatLocalDateISO(new Date(Date.now() + 2 * 86400 * 1000)),
+        createdAt: Date.now(),
         saleRecorded: docOrder.status === 'enviado',
-      });
+      };
+
+      if (window.createTaskForOrder) {
+        newOrder.linkedTaskId = window.createTaskForOrder(newOrder) || '';
+      }
+
+      state.orders.unshift(newOrder);
+      newlyIngested.push(newOrder);
 
       if (typeof upsertCustomer === 'function') {
         upsertCustomer(docOrder.customerName || 'Cliente Vitrine', docOrder.customerWhatsapp || '');
@@ -2803,22 +2903,245 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
     } else {
       if (!existing.storeOrderId) existing.storeOrderId = docOrder.id;
       if (docOrder.code && !existing.orderCode) existing.orderCode = docOrder.code;
+      if (Array.isArray(docOrder.observations) && docOrder.observations.length > (existing.observations || []).length) {
+        existing.observations = docOrder.observations;
+        changed = true;
+      }
       if (docOrder.status && existing.status !== docOrder.status) {
         existing.status = docOrder.status;
+        existing.stageEnteredAt = new Date().toISOString();
         changed = true;
       }
     }
   });
 
+  if (newlyIngested.length > 0 && window.pushSystemNotification) {
+    const team = Array.isArray(state.team) ? state.team.filter((m) => m.active !== false) : [];
+    const adminsWithWa = team.filter((m) => m.isAdmin && m.whatsapp).map((m) => ({ name: m.name, phone: m.whatsapp }));
+    newlyIngested.forEach((o) => {
+      const codeLabel = o.orderCode ? `#${o.orderCode}` : o.client;
+      window.pushSystemNotification({
+        eventKey: `order_new_${o.id}`,
+        severity: 'important',
+        category: 'pedido',
+        title: `🛍️ Novo pedido da Vitrine: ${codeLabel}`,
+        body: `${o.client} • ${o.qty}x ${o.prodName} (${brl(o.unitPrice * o.qty)}) — tarefa criada automaticamente.`,
+        targetAudience: 'all',
+        entityType: 'order',
+        entityId: o.id,
+        origin: 'Vitrine 3DEMIX',
+        whatsappTargets: adminsWithWa.map((a) => ({
+          ...a,
+          message: `🛍️ *Novo Pedido na Vitrine 3DEMIX!*\nPedido: *${codeLabel}*\nCliente: *${o.client}*\nPeça: ${o.qty}x ${o.prodName} (${brl(o.unitPrice * o.qty)})\n📌 Já entrou na coluna *A Fazer* e gerou tarefa na equipe.`
+        })),
+      });
+    });
+  }
+
   if (changed) {
     persist();
     renderAll();
+    if (window.renderManagerDashboard) window.renderManagerDashboard();
     if (newCount > 0) {
       toast(newCount === 1
         ? `🛍️ Novo pedido da Vitrine na coluna A Fazer: ${lastNewLabel}`
         : `🛍️ ${newCount} novos pedidos da Vitrine recebidos na coluna A Fazer!`);
     }
   }
+};
+
+// =========================================================================
+// OBSERVAÇÕES COM HISTÓRICO & ATRIBUIÇÃO DE RESPONSÁVEL NOS PEDIDOS (v2.19.0)
+// =========================================================================
+let activeObsOrderId = null;
+let prodKanbanFilter = 'all'; // 'all' | 'mine' | 'unassigned' | 'stale'
+
+window.setProdKanbanFilter = function (filter) {
+  prodKanbanFilter = filter || 'all';
+  ['all', 'mine', 'unassigned', 'stale'].forEach((id) => {
+    const btn = document.getElementById('prodFilter-' + id);
+    if (!btn) return;
+    const active = id === prodKanbanFilter;
+    btn.className = active
+      ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer whitespace-nowrap'
+      : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer whitespace-nowrap';
+  });
+  renderProductionBoard();
+};
+
+window.openOrderObservationsModal = function (orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return;
+  activeObsOrderId = orderId;
+  if (!Array.isArray(order.observations)) order.observations = [];
+
+  const titleEl = document.getElementById('obsOrderTitle');
+  const subEl = document.getElementById('obsOrderSubtitle');
+  if (titleEl) {
+    titleEl.textContent = `📝 Pedido ${order.orderCode ? '#' + order.orderCode + ' — ' : ''}${order.client}`;
+  }
+  if (subEl) {
+    subEl.textContent = `${order.qty}x ${order.prodName} • ${brl(order.unitPrice * order.qty)} • Etapa: ${order.status}`;
+  }
+
+  const sel = document.getElementById('obsOrderAssignee');
+  if (sel) {
+    const team = Array.isArray(state.team) ? state.team.filter((m) => m.active !== false) : [];
+    sel.innerHTML = '<option value="">Sem responsável definido</option>' + team.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml(m.role || 'Equipe')})</option>`).join('');
+    sel.value = order.assigneeId || '';
+  }
+
+  const txt = document.getElementById('obsNewText');
+  if (txt) txt.value = '';
+  const vis = document.getElementById('obsVisibleToCustomer');
+  if (vis) vis.checked = true;
+  const not = document.getElementById('obsNotifyCustomer');
+  if (not) not.checked = true;
+
+  renderOrderObservationsList(order);
+  const modal = document.getElementById('orderObsModal');
+  if (modal) modal.classList.remove('hidden');
+};
+
+window.closeOrderObservationsModal = function () {
+  activeObsOrderId = null;
+  const modal = document.getElementById('orderObsModal');
+  if (modal) modal.classList.add('hidden');
+};
+
+function renderOrderObservationsList(order) {
+  const listEl = document.getElementById('obsHistoryList');
+  if (!listEl) return;
+  const obs = Array.isArray(order.observations) ? order.observations : [];
+  if (obs.length === 0) {
+    listEl.innerHTML = '<div class="text-xs text-[var(--muted-foreground)] text-center py-4 bg-[var(--background)] rounded-xl border border-dashed border-[var(--border)]">Nenhuma observação registrada ainda. Adicione abaixo uma atualização para o cliente ou nota interna.</div>';
+    return;
+  }
+  listEl.innerHTML = [...obs].reverse().map((item) => {
+    const dt = item.createdAt ? new Date(item.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const visBadge = item.visibleToCustomer !== false
+      ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">👁️ Visível ao cliente</span>'
+      : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--secondary)] text-[var(--muted-foreground)]">🔒 Nota interna</span>';
+    return `
+      <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1 text-xs">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <strong class="text-[var(--foreground)]">${escapeHtml(item.authorName || 'Equipe 3DEMIX')}</strong>
+            ${visBadge}
+            ${item.notifiedCustomer ? '<span class="text-[10px] text-emerald-600 font-semibold">💬 WhatsApp enfileirado</span>' : ''}
+          </div>
+          <span class="text-[10px] text-[var(--muted-foreground)]">${escapeHtml(dt)}</span>
+        </div>
+        <p class="text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line">${escapeHtml(item.text)}</p>
+      </div>`;
+  }).join('');
+}
+
+window.assignOrderMemberFromModal = function () {
+  if (!activeObsOrderId) return;
+  const order = state.orders.find((o) => o.id === activeObsOrderId);
+  if (!order) return;
+  const memberId = document.getElementById('obsOrderAssignee')?.value || '';
+  const member = memberId && Array.isArray(state.team) ? state.team.find((m) => m.id === memberId) : null;
+  const prevId = order.assigneeId || '';
+  order.assigneeId = member ? member.id : '';
+  order.assigneeName = member ? member.name : '';
+
+  // Sincroniza responsável na tarefa vinculada, se houver
+  if (order.linkedTaskId && Array.isArray(state.tasks)) {
+    const t = state.tasks.find((x) => x.id === order.linkedTaskId);
+    if (t) {
+      t.assigneeId = order.assigneeId;
+      t.assigneeName = order.assigneeName;
+    }
+  }
+
+  if (window.logAudit) {
+    window.logAudit('update', 'Produção', `Atribuiu pedido ${order.orderCode ? '#' + order.orderCode : order.client} para ${order.assigneeName || 'Sem responsável'}`);
+  }
+  if (member && member.id !== prevId && window.pushSystemNotification) {
+    const op = window.getActiveOperator ? window.getActiveOperator() : null;
+    const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
+    window.pushSystemNotification({
+      eventKey: `order_assign_${order.id}_${member.id}`,
+      severity: 'important',
+      category: 'pedido',
+      title: `Pedido atribuído a você: ${codeLabel}`,
+      body: `${order.client} • ${order.qty}x ${order.prodName} (${brl(order.unitPrice * order.qty)})`,
+      targetAudience: `member:${member.id}`,
+      entityType: 'order',
+      entityId: order.id,
+      origin: op ? op.name : 'Gerência',
+      whatsappTargets: member.whatsapp ? [{
+        name: member.name,
+        phone: member.whatsapp,
+        message: `👤 *Pedido Atribuído — 3DEMIX*\nPedido *${codeLabel}* (${order.client} • ${order.qty}x ${order.prodName}) foi atribuído para você na aba Produção.`
+      }] : [],
+    });
+  }
+  persist();
+  renderAll();
+  if (window.renderManagerDashboard) window.renderManagerDashboard();
+  toast(member ? `Responsável definido: ${member.name}` : 'Responsável removido do pedido.');
+};
+
+window.confirmAddOrderObservation = function () {
+  if (!activeObsOrderId) return;
+  const order = state.orders.find((o) => o.id === activeObsOrderId);
+  if (!order) return;
+
+  const text = (document.getElementById('obsNewText')?.value || '').trim();
+  if (!text) {
+    toast('Digite uma observação antes de salvar.');
+    return;
+  }
+  const visibleToCustomer = Boolean(document.getElementById('obsVisibleToCustomer')?.checked);
+  const notifyCustomer = visibleToCustomer && Boolean(document.getElementById('obsNotifyCustomer')?.checked);
+  const op = window.getActiveOperator ? window.getActiveOperator() : null;
+
+  const obsEntry = {
+    id: 'obs_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+    text,
+    authorId: op ? op.id : '',
+    authorName: op ? op.name : 'Equipe 3DEMIX',
+    authorRole: op ? (op.role || (op.isAdmin ? 'Administrador' : 'Operador')) : 'Equipe',
+    visibleToCustomer,
+    notifiedCustomer: notifyCustomer && Boolean(order.whatsapp),
+    createdAt: new Date().toISOString(),
+  };
+
+  if (!Array.isArray(order.observations)) order.observations = [];
+  order.observations.push(obsEntry);
+
+  if (window.logAudit) {
+    window.logAudit('update', 'Produção', `Adicionou observação ${visibleToCustomer ? '(visível ao cliente)' : '(interna)'} no pedido de ${order.client}: "${text.slice(0, 80)}"`);
+  }
+
+  // Sincroniza observações visíveis em store_orders/{id} e enfileira aviso no robô WhatsApp
+  if (window._onOrderObservationAdded) {
+    window._onOrderObservationAdded(order, obsEntry, notifyCustomer);
+  }
+
+  if (window.pushSystemNotification) {
+    const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
+    window.pushSystemNotification({
+      eventKey: `order_obs_${obsEntry.id}`,
+      severity: 'info',
+      category: 'pedido',
+      title: `Nova observação no pedido ${codeLabel}`,
+      body: `${obsEntry.authorName}: "${text.slice(0, 120)}"`,
+      targetAudience: order.assigneeId ? `member:${order.assigneeId}` : 'all',
+      entityType: 'order',
+      entityId: order.id,
+      origin: obsEntry.authorName,
+    });
+  }
+
+  document.getElementById('obsNewText').value = '';
+  persist();
+  renderOrderObservationsList(order);
+  renderProductionBoard();
+  toast(notifyCustomer && order.whatsapp ? 'Observação salva, publicada ao cliente e enviada para a fila do WhatsApp!' : 'Observação salva no histórico do pedido!');
 };
 
 function advanceOrderStatus(orderId) {
@@ -2957,11 +3280,18 @@ function renderProductionBoard() {
 
   const board = document.getElementById('kanbanBoard');
   if (!board) return;
+  const activeOp = window.getActiveOperator ? window.getActiveOperator() : null;
 
   board.innerHTML = ORDER_STAGES.map((st) => {
     // Ordena pedidos ativos por urgência de prazo (mais atrasados primeiro)
     const items = state.orders
-      .filter((o) => o.status === st.id)
+      .filter((o) => {
+        if (o.status !== st.id) return false;
+        if (prodKanbanFilter === 'mine') return Boolean(activeOp && o.assigneeId === activeOp.id);
+        if (prodKanbanFilter === 'unassigned') return o.status !== 'enviado' && !o.assigneeId;
+        if (prodKanbanFilter === 'stale') return Boolean(window.isOrderStaleMeta && window.isOrderStaleMeta(o).stale);
+        return true;
+      })
       .sort((a, b) => {
         if (st.id === 'enviado') return (b.createdAt || 0) - (a.createdAt || 0);
         const da = a.deadline || '9999-12-31';
@@ -2986,19 +3316,25 @@ function renderProductionBoard() {
             ? `<div class="h-full min-h-[120px] flex items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)] text-center px-3 py-6">Arraste um pedido para cá</div>`
             : items.map((o) => {
                 const dm = getOrderDeadlineMeta(o);
+                const staleMeta = window.isOrderStaleMeta ? window.isOrderStaleMeta(o) : { stale: false, hours: 0 };
+                const obsCount = Array.isArray(o.observations) ? o.observations.length : 0;
                 return `
                   <div draggable="true"
                        ondragstart="onOrderDragStart(event, '${o.id}')"
                        ondragend="onOrderDragEnd(event)"
-                       class="kanban-card p-3 rounded-xl bg-[var(--background)] border ${dm.borderClass} space-y-2 text-xs shadow-xs">
+                       class="kanban-card p-3 rounded-xl bg-[var(--background)] border ${staleMeta.stale ? 'border-red-500 ring-1 ring-red-500/30' : dm.borderClass} space-y-2 text-xs shadow-xs">
                     <div class="flex items-start justify-between gap-2">
                       <div class="min-w-0">
-                        <div class="font-bold text-[var(--foreground)] truncate">⋮⋮ ${escapeHtml(o.client)}</div>
-                        <div class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(o.channelName)} • ${o.qty}x${dm.estHours > 0 ? ` • ⏱️ ${formatHoursShort(dm.estHours)}` : ''}</div>
+                        <div class="font-bold text-[var(--foreground)] truncate">⋮⋮ ${o.orderCode ? `<span class="font-mono text-[10px] text-[var(--primary)]">#${escapeHtml(o.orderCode)}</span> ` : ''}${escapeHtml(o.client)}</div>
+                        <div class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(o.channelName || 'Direto')} • ${o.qty}x${dm.estHours > 0 ? ` • ⏱️ ${formatHoursShort(dm.estHours)}` : ''}</div>
                       </div>
                       <button onclick="deleteOrder('${o.id}')" class="text-[var(--error)] hover:opacity-80 cursor-pointer shrink-0" title="Excluir pedido">✕</button>
                     </div>
                     <div class="font-semibold text-[var(--primary)] leading-snug">${escapeHtml(o.prodName)}</div>
+                    <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <button type="button" onclick="openOrderObservationsModal('${o.id}')" class="px-2 py-0.5 rounded-full font-bold cursor-pointer ${o.assigneeName ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">${o.assigneeName ? `👤 ${escapeHtml(o.assigneeName)}` : '⚠️ Sem resp.'}</button>
+                      ${staleMeta.stale ? `<span class="px-2 py-0.5 rounded-full font-extrabold bg-red-500/15 text-red-700 dark:text-red-300">🚨 Parado ${staleMeta.hours}h</span>` : ''}
+                    </div>
                     ${o.notes ? `<div class="text-[11px] text-[var(--muted-foreground)] bg-[var(--card)] px-2 py-1 rounded-lg border border-[var(--border)]">🎨 ${escapeHtml(o.notes)}</div>` : ''}
                     <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] tabular-nums">
                       <span class="text-[var(--muted-foreground)]">Total: <strong class="text-[var(--foreground)]">${brl(o.unitPrice * o.qty)}</strong></span>
@@ -3007,6 +3343,7 @@ function renderProductionBoard() {
                     <div class="flex items-center gap-1 pt-1">
                       ${st.prev ? `<button onclick="retreatOrderStatus('${o.id}')" title="Voltar para etapa anterior" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">◀</button>` : ''}
                       ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">✓ Venda lançada</span>`}
+                      <button onclick="openOrderObservationsModal('${o.id}')" title="Observações & Responsável do pedido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${obsCount > 0 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)] text-[var(--foreground)]'} hover:opacity-90 cursor-pointer">📝${obsCount > 0 ? ` ${obsCount}` : ''}</button>
                       <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
                       <button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status no WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
                     </div>

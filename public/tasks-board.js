@@ -243,11 +243,13 @@
     const status = document.getElementById('tskStatus')?.value || 'todo';
     const checklist = modalChecklistDraft.filter((c) => c.text && c.text.trim());
     const op = window.getActiveOperator ? window.getActiveOperator() : null;
+    const findMember = (id) => (st.team || []).find((m) => m.id === id);
 
     if (editingTaskId) {
       const existing = st.tasks.find((x) => x.id === editingTaskId);
       if (!existing) return;
       const wasDone = existing.status === 'done';
+      const prevAssigneeId = existing.assigneeId || '';
       existing.title = title;
       existing.description = description;
       existing.assigneeId = assigneeId;
@@ -265,6 +267,26 @@
       }
       if (window.logAudit) {
         window.logAudit('update', 'Tarefas', `Atualizou tarefa "${title}"${assigneeName ? ` (resp.: ${assigneeName})` : ''}`);
+      }
+      if (window.pushSystemNotification && assigneeId) {
+        const targetMember = findMember(assigneeId);
+        const reassigned = prevAssigneeId !== assigneeId;
+        window.pushSystemNotification({
+          eventKey: reassigned ? `task_assign_${existing.id}_${assigneeId}` : `task_update_${existing.id}_${Date.now().toString(36)}`,
+          severity: reassigned ? 'important' : 'info',
+          category: 'tarefa',
+          title: reassigned ? `Tarefa atribuída a você: ${title}` : `Tarefa atualizada: ${title}`,
+          body: `${reassigned ? 'Transferida para' : 'Responsável:'} ${assigneeName || 'Equipe'}${dueDate ? ` • Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}`,
+          targetAudience: `member:${assigneeId}`,
+          entityType: 'task',
+          entityId: existing.id,
+          origin: op ? op.name : 'Equipe',
+          whatsappTargets: reassigned && targetMember && targetMember.whatsapp ? [{
+            name: targetMember.name,
+            phone: targetMember.whatsapp,
+            message: `📋 *Nova Tarefa Atribuída — 3DEMIX*\n*${title}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}`
+          }] : [],
+        });
       }
       if (window.toast) window.toast(`Tarefa "${title}" atualizada!`);
     } else {
@@ -290,12 +312,68 @@
       if (window.logAudit) {
         window.logAudit('create', 'Tarefas', `Criou tarefa "${title}"${assigneeName ? ` para ${assigneeName}` : ''} (${category})`);
       }
+      if (window.pushSystemNotification && assigneeId) {
+        const targetMember = findMember(assigneeId);
+        window.pushSystemNotification({
+          eventKey: `task_assign_${newTask.id}_${assigneeId}`,
+          severity: priority === 'high' ? 'urgent' : 'important',
+          category: 'tarefa',
+          title: `Nova tarefa atribuída: ${title}`,
+          body: `Responsável: ${assigneeName || 'Equipe'} • ${category}${dueDate ? ` • Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}`,
+          targetAudience: `member:${assigneeId}`,
+          entityType: 'task',
+          entityId: newTask.id,
+          origin: op ? op.name : 'Equipe',
+          whatsappTargets: targetMember && targetMember.whatsapp ? [{
+            name: targetMember.name,
+            phone: targetMember.whatsapp,
+            message: `📋 *Nova Tarefa — 3DEMIX*\n*${title}* (${category})${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}`
+          }] : [],
+        });
+      }
       if (window.toast) window.toast(`Tarefa "${title}" criada!`);
     }
 
     persistApp();
     window.closeTaskModal();
     renderTasksBoard();
+    if (window.renderManagerDashboard) window.renderManagerDashboard();
+  };
+
+  window.createTaskForOrder = function (order) {
+    const st = ensureTasksState();
+    if (!st || !order || !order.id) return null;
+    const existing = st.tasks.find((t) => t.linkedOrderId === order.id);
+    if (existing) return existing.id;
+
+    const due = order.deadline || formatLocalIso(new Date(Date.now() + 2 * 86400 * 1000));
+    const codeLabel = order.orderCode ? `#${order.orderCode} ` : '';
+    const newTask = {
+      id: 'tsk_ord_' + order.id,
+      linkedOrderId: order.id,
+      title: `Produzir Pedido ${codeLabel}— ${order.client}`,
+      description: `${order.qty || 1}x ${order.prodName}${order.notes ? `\n${order.notes}` : ''}`,
+      status: 'todo',
+      assigneeId: order.assigneeId || '',
+      assigneeName: order.assigneeName || '',
+      priority: 'high',
+      category: 'Produção',
+      dueDate: due,
+      recurrence: 'none',
+      recurrenceSpawned: false,
+      checklist: [
+        { id: 'ck_1', text: 'Conferir cor/filamento e pagamento', done: false },
+        { id: 'ck_2', text: 'Imprimir e conferir acabamento', done: false },
+        { id: 'ck_3', text: 'Embalar e avisar cliente', done: false }
+      ],
+      createdBy: 'Automação Vitrine',
+      createdAt: Date.now(),
+      completedAt: null,
+      completedBy: ''
+    };
+    st.tasks.unshift(newTask);
+    updateNavTasksBadge();
+    return newTask.id;
   };
 
   function spawnRecurrenceIfNeeded(st, task) {
@@ -350,8 +428,22 @@
     if (window.logAudit) {
       window.logAudit('move', 'Tarefas', `Moveu tarefa "${task.title}": ${prevStage ? prevStage.label : ''} → ${targetStage.label}`);
     }
+    if (window.pushSystemNotification) {
+      window.pushSystemNotification({
+        eventKey: `task_move_${task.id}_${targetStageId}`,
+        severity: targetStageId === 'done' ? 'info' : 'info',
+        category: 'tarefa',
+        title: targetStageId === 'done' ? `Tarefa concluída: ${task.title}` : `Tarefa movida: ${task.title}`,
+        body: `${prevStage ? prevStage.label : ''} → ${targetStage.label}${task.assigneeName ? ` • Resp.: ${task.assigneeName}` : ''}`,
+        targetAudience: targetStageId === 'done' ? 'admins' : (task.assigneeId ? `member:${task.assigneeId}` : 'all'),
+        entityType: 'task',
+        entityId: task.id,
+        origin: op ? op.name : 'Equipe',
+      });
+    }
     persistApp();
     renderTasksBoard();
+    if (window.renderManagerDashboard) window.renderManagerDashboard();
     if (window.toast) window.toast(`Tarefa movida para "${targetStage.label}"${extraMsg}`);
   };
 

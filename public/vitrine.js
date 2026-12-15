@@ -33,7 +33,7 @@ import {
   totaisDaSacola,
 } from '/vitrine-core.js?v=2180';
 import { FORMAS, iniciarMesa } from '/vitrine-mesa.js';
-import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2180';
+import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2190';
 
 const FRETE_API_URL = 'https://southamerica-east1-meu-mundo-3d-cef5a.cloudfunctions.net/calcularFreteMelhorEnvio';
 const TEMPO_DO_AVISO_MS = 2400;

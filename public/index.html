@@ -296,6 +296,10 @@
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2">
+          <button id="btnNotificationsCenter" onclick="openNotificationsModal('notifs')" title="Central de Notificações e Fila do Robô WhatsApp" class="relative px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer flex items-center gap-1">
+            <span>🔔</span>
+            <span id="notifBellBadge" class="hidden -top-1 -right-1 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-red-600 text-white leading-none">0</span>
+          </button>
           <button id="workspaceRoleBadge" onclick="openWorkspaceAccessSection()" title="Ver loja conectada, código da equipe e cargos" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:border-emerald-500 cursor-pointer flex items-center gap-1">
             <span id="workspaceRoleLabel">🏠 3DEMIX</span>
           </button>
@@ -860,6 +864,15 @@
         <!-- Termômetro de Prazos + Plano de Ação ("O que fazer para ficar em dia") -->
         <div id="productionThermometerBox" class="friendly-card p-4 sm:p-5 space-y-3"></div>
 
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" id="prodFilter-all" onclick="setProdKanbanFilter('all')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer whitespace-nowrap">Todos</button>
+            <button type="button" id="prodFilter-mine" onclick="setProdKanbanFilter('mine')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer whitespace-nowrap">👤 Meus Pedidos</button>
+            <button type="button" id="prodFilter-unassigned" onclick="setProdKanbanFilter('unassigned')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer whitespace-nowrap">⚠️ Sem Responsável</button>
+            <button type="button" id="prodFilter-stale" onclick="setProdKanbanFilter('stale')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer whitespace-nowrap">🚨 Parados (SLA)</button>
+          </div>
+          <button type="button" onclick="switchTab('equipe'); switchEquipeSubtab('gerencia');" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">📊 Visão do Gerente</button>
+        </div>
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="kanbanBoard"></div>
       </div>
 
@@ -947,10 +960,16 @@
       <div class="friendly-card p-2 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" id="eqSubBtn-ponto" onclick="switchEquipeSubtab('ponto')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap">⏱️ Cartão de Ponto</button>
+          <button type="button" id="eqSubBtn-gerencia" onclick="switchEquipeSubtab('gerencia')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">📊 Visão do Gerente</button>
           <button type="button" id="eqSubBtn-auditoria" onclick="switchEquipeSubtab('auditoria')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">📜 Auditoria (Alterações)</button>
           <button type="button" id="eqSubBtn-equipe" onclick="switchEquipeSubtab('equipe')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">👥 Equipe &amp; Crachás</button>
         </div>
         <button type="button" onclick="openOperatorGate(true)" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">🔒 Bloquear / Trocar Operador</button>
+      </div>
+
+      <!-- SUB-ABA GERÊNCIA: VISÃO DO GERENTE (EQUIPE & PRODUÇÃO) -->
+      <div id="eqSub-gerencia" class="hidden space-y-4">
+        <div id="managerDashboardContent" class="space-y-4"></div>
       </div>
 
       <!-- SUB-ABA 1: CARTÃO DE PONTO -->
@@ -1705,6 +1724,10 @@
             <label class="block text-[var(--muted-foreground)] mb-1">Cor / Observação</label>
             <input id="oNotes" type="text" placeholder="Ex: Preto + detalhe azul" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
           </div>
+          <div>
+            <label class="block text-xs text-[var(--muted-foreground)] mb-1">👤 Responsável pelo pedido</label>
+            <select id="oAssignee" class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] cursor-pointer"></select>
+          </div>
         </div>
       </div>
       <div class="flex justify-end gap-2">
@@ -2197,6 +2220,10 @@
           <label class="block text-[var(--muted-foreground)] mb-1">📧 E-mail Google (para entrar no painel pelo próprio celular/PC)</label>
           <input id="tmEmail" type="email" placeholder="Ex: monica@gmail.com" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
         </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">📱 WhatsApp do colaborador (para alertas automáticos do robô)</label>
+          <input id="tmWhatsapp" type="tel" placeholder="Ex: 31999999999" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-[var(--muted-foreground)] mb-1">Cargo / Função</label>
@@ -2418,6 +2445,79 @@
     </div>
   </div>
 
+  <!-- Modal: Observações com Histórico & Responsável do Pedido (v2.19.0) -->
+  <div id="orderObsModal" onclick="closeOrderObservationsModal()" class="hidden fixed inset-0 z-[60] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-lg max-h-[90vh] overflow-y-auto friendly-card p-5 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h2 id="obsOrderTitle" class="text-sm font-extrabold truncate">📝 Observações do Pedido</h2>
+          <p id="obsOrderSubtitle" class="text-[11px] text-[var(--muted-foreground)] truncate"></p>
+        </div>
+        <button type="button" onclick="closeOrderObservationsModal()" class="w-8 h-8 rounded-xl bg-[var(--secondary)] text-xs font-bold hover:opacity-80 cursor-pointer shrink-0">✕</button>
+      </div>
+
+      <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center gap-2">
+        <label class="text-xs font-bold text-[var(--muted-foreground)] shrink-0">👤 Responsável:</label>
+        <select id="obsOrderAssignee" onchange="assignOrderMemberFromModal()" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl text-xs bg-[var(--card)] border border-[var(--border)] cursor-pointer"></select>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-[var(--foreground)]">Nova observação (histórico permanente)</label>
+        <textarea id="obsNewText" rows="3" placeholder="Ex: Filamento azul chegou, previsão de envio amanhã às 15h..." class="w-full px-3 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]"></textarea>
+        <div class="flex flex-wrap items-center gap-4 text-xs">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="obsVisibleToCustomer" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span class="font-semibold">👁️ Visível ao cliente na Vitrine</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="obsNotifyCustomer" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span class="font-semibold">💬 Avisar cliente no WhatsApp</span>
+          </label>
+        </div>
+        <button type="button" onclick="confirmAddOrderObservation()" class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">💾 Salvar Observação</button>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Histórico de Observações</div>
+        <div id="obsHistoryList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Central de Notificações & Monitor da Fila do Robô WhatsApp (v2.19.0) -->
+  <div id="notificationsModal" onclick="closeNotificationsModal()" class="hidden fixed inset-0 z-[62] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-2xl max-h-[88vh] flex flex-col friendly-card p-5 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-extrabold">🔔 Central de Notificações &amp; Robô</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Acompanhe alertas em tempo real e o status da fila do WhatsApp.</p>
+        </div>
+        <button type="button" onclick="closeNotificationsModal()" class="w-8 h-8 rounded-xl bg-[var(--secondary)] text-xs font-bold hover:opacity-80 cursor-pointer shrink-0">✕</button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="notifTabNotifs" onclick="switchNotificationsTab('notifs')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">🔔 Notificações</button>
+          <button type="button" id="notifTabQueue" onclick="switchNotificationsTab('queue')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">🤖 Fila do Robô</button>
+        </div>
+        <button type="button" onclick="markAllNotificationsRead()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-80 cursor-pointer">✓ Marcar todas como lidas</button>
+      </div>
+
+      <div id="notifPanelList" class="flex-1 overflow-y-auto space-y-3">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="setNotificationsFilter('all')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] cursor-pointer">Todas</button>
+          <button type="button" onclick="setNotificationsFilter('unread')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] cursor-pointer">Não lidas</button>
+          <button type="button" onclick="setNotificationsFilter('urgent')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-500/15 text-red-700 dark:text-red-300 cursor-pointer">🚨 Urgentes</button>
+        </div>
+        <div id="notificationsListBody" class="space-y-2"></div>
+      </div>
+
+      <div id="notifPanelQueue" class="hidden flex-1 overflow-y-auto space-y-2">
+        <div id="whatsappQueueMonitorList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="hidden fixed bottom-4 right-4 z-[70] px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold shadow-lg"></div>
 
@@ -2426,6 +2526,8 @@
   <script src="/sales-tools.js"></script>
   <script src="/team-audit.js"></script>
   <script src="/workspace-access.js"></script>
+  <script src="/notifications-center.js"></script>
+  <script src="/manager-dashboard.js"></script>
   <script src="/tasks-board.js"></script>
   <script src="/app.js"></script>
 
@@ -2486,6 +2588,8 @@
       let unsubMetaSnap = null;
       let unsubStoreOrdersSnap = null;
       let unsubReviewsSnap = null;
+      let unsubNotificationsSnap = null;
+      let unsubWaQueueSnap = null;
       let currentUser = null;
       let currentUid = null;
       let workspaceUid = null;
@@ -2512,6 +2616,8 @@
         if (unsubMetaSnap) { unsubMetaSnap(); unsubMetaSnap = null; }
         if (unsubStoreOrdersSnap) { unsubStoreOrdersSnap(); unsubStoreOrdersSnap = null; }
         if (unsubReviewsSnap) { unsubReviewsSnap(); unsubReviewsSnap = null; }
+        if (unsubNotificationsSnap) { unsubNotificationsSnap(); unsubNotificationsSnap = null; }
+        if (unsubWaQueueSnap) { unsubWaQueueSnap(); unsubWaQueueSnap = null; }
         hasLoadedCloudState = false;
         didInitialVitrineSync = false;
         didPromptWhoAreYou = false;
@@ -2747,9 +2853,34 @@
         }, (err) => {
           console.debug('store_reviews listener warning:', err?.code || err?.message);
         });
+
+        // 9. Escuta Central de Notificações interna em tempo real (users/{storeUid}/notifications)
+        const notifsRef = collection(db, 'users', targetStoreUid, 'notifications');
+        unsubNotificationsSnap = onSnapshot(notifsRef, (nSnaps) => {
+          const list = [];
+          nSnaps.forEach((d) => list.push({ id: d.id, ...d.data() }));
+          if (window._applyCloudNotifications) window._applyCloudNotifications(list);
+        }, (err) => {
+          console.debug('notifications listener warning:', err?.code || err?.message);
+        });
+
+        // 10. Escuta fila do robô WhatsApp em tempo real (Monitor + Reenvio de falhas)
+        const waQueueQ = query(collection(db, 'whatsapp_queue'), where('storeUid', '==', targetStoreUid));
+        unsubWaQueueSnap = onSnapshot(waQueueQ, (qSnaps) => {
+          const list = [];
+          qSnaps.forEach((d) => list.push({ id: d.id, ...d.data() }));
+          if (window._applyCloudWhatsAppQueue) window._applyCloudWhatsAppQueue(list);
+        }, (err) => {
+          console.debug('whatsapp_queue monitor warning:', err?.code || err?.message);
+        });
+
+        // Inicia monitor periódico de SLA (pedidos sem responsável, parados > 24h/48h, tarefas atrasadas)
+        if (window.startOperationalHealthMonitor) {
+          window.startOperationalHealthMonitor();
+        }
       }
 
-      // ---- Integração Kanban → store_orders + Fila do Robô WhatsApp ----
+      // ---- Integração Kanban → store_orders + Fila do Robô WhatsApp (Anti-duplicação) ----
       window._onKanbanOrderMoved = async (order, targetStageId) => {
         if (!workspaceUid || !order) return;
 
@@ -2761,7 +2892,7 @@
           }).catch((e) => console.warn('store_orders status sync warning:', e));
         }
 
-        // 2. Enfileira aviso automático para o robô local whatsapp-bot (se tiver WhatsApp do cliente)
+        // 2. Enfileira aviso automático para o robô local whatsapp-bot com ID determinístico
         const digits = String(order.whatsapp || '').replace(/\D/g, '');
         if (digits.length >= 10) {
           const targetPhone = digits.startsWith('55') ? digits : '55' + digits;
@@ -2779,7 +2910,8 @@
             embalando: `Pedido${codeLabel} — Embalando 📦`,
             enviado: `Pedido${codeLabel} — Enviado 🚀`
           };
-          const draftId = `wa_${order.id}_${targetStageId}_${Date.now().toString(36)}`;
+          const histCount = Array.isArray(order.stageHistory) ? order.stageHistory.length : 1;
+          const draftId = `wa_${order.id}_${targetStageId}_h${histCount}`;
           setDoc(doc(db, 'whatsapp_queue', draftId), {
             status: 'pending',
             targetType: 'private',
@@ -2793,6 +2925,114 @@
             stage: targetStageId,
             createdAt: serverTimestamp()
           }).catch((e) => console.warn('whatsapp_queue enqueue warning:', e));
+        }
+      };
+
+      // ---- Observações no Pedido → store_orders/{id}.observations + Fila WhatsApp ----
+      window._onOrderObservationAdded = async (order, obsEntry, notifyCustomer) => {
+        if (!workspaceUid || !order || !obsEntry) return;
+        const visibleObs = (Array.isArray(order.observations) ? order.observations : [])
+          .filter((item) => item && item.visibleToCustomer !== false)
+          .map((item) => ({
+            id: item.id,
+            text: item.text,
+            authorName: item.authorName || 'Equipe 3DEMIX',
+            authorRole: item.authorRole || 'Equipe',
+            createdAt: item.createdAt || new Date().toISOString(),
+          }));
+
+        if (order.storeOrderId) {
+          updateDoc(doc(db, 'store_orders', order.storeOrderId), {
+            observations: visibleObs,
+            updatedAt: serverTimestamp()
+          }).catch((e) => console.warn('store_orders observations sync warning:', e));
+        }
+
+        if (notifyCustomer && obsEntry.visibleToCustomer !== false) {
+          const digits = String(order.whatsapp || '').replace(/\D/g, '');
+          if (digits.length >= 10) {
+            const targetPhone = digits.startsWith('55') ? digits : '55' + digits;
+            const codeLabel = order.orderCode ? ` #${order.orderCode}` : '';
+            const clientName = order.client || 'Cliente';
+            const draftId = `wa_obs_${obsEntry.id}`;
+            setDoc(doc(db, 'whatsapp_queue', draftId), {
+              status: 'pending',
+              targetType: 'private',
+              targetPhone,
+              targetName: clientName,
+              title: `Atualização do pedido${codeLabel} — 3DEMIX`,
+              message: `Olá, *${clientName}*! 💬\nA equipe da *3DEMIX* adicionou uma atualização no seu pedido${codeLabel} (*${order.prodName}*):\n\n"${obsEntry.text}"\n\n— *${obsEntry.authorName || 'Equipe 3DEMIX'}*\nAcompanhe em tempo real em https://3demix.com.br`,
+              storeUid: workspaceUid,
+              orderId: order.storeOrderId || order.id,
+              orderCode: order.orderCode || '',
+              stage: 'observacao',
+              createdAt: serverTimestamp()
+            }).catch((e) => console.warn('whatsapp_queue obs warning:', e));
+          }
+        }
+      };
+
+      // ---- Pontes da Central de Notificações & Fila Interna WhatsApp ----
+      window._saveNotificationToCloud = async (notifId, payload) => {
+        if (!workspaceUid || !notifId || !payload) return;
+        try {
+          const ref = doc(db, 'users', workspaceUid, 'notifications', notifId);
+          const snap = await getDoc(ref);
+          if (snap.exists()) return; // Deduplicação garantida no Firestore
+          await setDoc(ref, {
+            ...payload,
+            createdAt: serverTimestamp()
+          });
+        } catch (e) {
+          console.debug('saveNotificationToCloud skipped:', e?.code || e?.message);
+        }
+      };
+
+      window._markNotificationReadInCloud = async (notifId, readerKey) => {
+        if (!workspaceUid || !notifId || !readerKey) return;
+        updateDoc(doc(db, 'users', workspaceUid, 'notifications', notifId), {
+          [`readBy.${readerKey}`]: true
+        }).catch(() => {});
+      };
+
+      window._enqueueInternalWhatsApp = async ({ draftId, targetPhone, targetName, title, message, stage, orderId }) => {
+        if (!workspaceUid || !draftId || !targetPhone || !message) return;
+        try {
+          const ref = doc(db, 'whatsapp_queue', draftId);
+          const snap = await getDoc(ref);
+          if (snap.exists()) return; // Deduplicação garantida — nunca dispara 2x o mesmo alerta
+          await setDoc(ref, {
+            status: 'pending',
+            targetType: 'private',
+            targetPhone,
+            targetName: targetName || 'Equipe 3DEMIX',
+            title: title || 'Alerta 3DEMIX',
+            message: String(message).slice(0, 1490),
+            storeUid: workspaceUid,
+            orderId: orderId || '',
+            stage: stage || 'equipe',
+            createdAt: serverTimestamp()
+          });
+        } catch (e) {
+          console.debug('enqueueInternalWhatsApp skipped:', e?.code || e?.message);
+        }
+      };
+
+      window._retryWhatsAppQueueInCloud = async (draftId) => {
+        if (!workspaceUid || !draftId) return false;
+        try {
+          await updateDoc(doc(db, 'whatsapp_queue', draftId), {
+            status: 'pending',
+            botAttempts: 0,
+            lastBotError: '',
+            failedAt: null,
+            updatedAt: new Date().toISOString()
+          });
+          return true;
+        } catch (e) {
+          console.error('Erro ao reenviar item da fila:', e);
+          if (window.toast) window.toast('Não foi possível recolocar na fila.');
+          return false;
         }
       };
 

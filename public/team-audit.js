@@ -516,6 +516,7 @@
     const titleEl = document.getElementById('teamMemberModalTitle');
     const nameEl = document.getElementById('tmName');
     const emailEl = document.getElementById('tmEmail');
+    const waEl = document.getElementById('tmWhatsapp');
     const roleEl = document.getElementById('tmRole');
     const adminEl = document.getElementById('tmIsAdmin');
     const pinEl = document.getElementById('tmPin');
@@ -530,6 +531,7 @@
       if (titleEl) titleEl.textContent = '✏️ Editar Colaborador';
       if (nameEl) nameEl.value = u.name || '';
       if (emailEl) emailEl.value = u.email || '';
+      if (waEl) waEl.value = u.whatsapp || '';
       if (roleEl) roleEl.value = u.role || '';
       if (adminEl) adminEl.value = u.isAdmin ? 'admin' : 'operador';
       if (pinEl) pinEl.value = u.pin || '';
@@ -539,6 +541,7 @@
       if (titleEl) titleEl.textContent = '👤 Novo Colaborador';
       if (nameEl) nameEl.value = '';
       if (emailEl) emailEl.value = '';
+      if (waEl) waEl.value = '';
       if (roleEl) roleEl.value = 'Operador de Impressão 3D';
       if (adminEl) adminEl.value = 'operador';
       if (pinEl) pinEl.value = '';
@@ -571,6 +574,7 @@
 
     const name = (document.getElementById('tmName')?.value || '').trim();
     const email = (document.getElementById('tmEmail')?.value || '').trim().toLowerCase();
+    const whatsapp = (document.getElementById('tmWhatsapp')?.value || '').trim();
     const role = (document.getElementById('tmRole')?.value || '').trim() || 'Operador';
     const isAdmin = (document.getElementById('tmIsAdmin')?.value || 'operador') === 'admin';
     const pin = normalizeCode(document.getElementById('tmPin')?.value || '');
@@ -605,6 +609,7 @@
       prevEmail = (existing.email || '').trim().toLowerCase();
       existing.name = name;
       existing.email = email;
+      existing.whatsapp = whatsapp;
       existing.role = role;
       existing.isAdmin = isAdmin;
       existing.pin = pin;
@@ -617,6 +622,7 @@
         id: 'usr_' + Date.now(),
         name,
         email,
+        whatsapp,
         role,
         isAdmin,
         pin,
@@ -724,7 +730,7 @@
   // =========================================================================
   window.switchEquipeSubtab = function (sub) {
     activeEquipeSubtab = sub || 'ponto';
-    ['ponto', 'auditoria', 'equipe'].forEach((k) => {
+    ['ponto', 'gerencia', 'auditoria', 'equipe'].forEach((k) => {
       const panel = document.getElementById(`eqSub-${k}`);
       const btn = document.getElementById(`eqSubBtn-${k}`);
       const active = k === activeEquipeSubtab;
@@ -974,6 +980,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2 text-[11px]">
           ${u.email ? `<span class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold truncate max-w-full">📧 ${esc(u.email)}</span>` : '<span class="px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">📧 Sem e-mail Google</span>'}
+          ${u.whatsapp ? `<span class="px-2 py-1 rounded-lg bg-green-500/15 text-green-700 dark:text-green-300 font-semibold">📱 ${esc(u.whatsapp)}</span>` : ''}
           <span class="px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)]">🔑 PIN: <strong>••••</strong></span>
           <span class="px-2 py-1 rounded-lg ${u.cardUid ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 font-bold' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">
             ${u.cardUid ? `📡 Crachá: ${esc(u.cardUid.slice(0, 4))}•••${esc(u.cardUid.slice(-3))}` : '📡 Sem crachá'}
@@ -995,6 +1002,7 @@
     renderPontoView();
     renderAuditLogsView();
     renderTeamListView();
+    if (window.renderManagerDashboard) window.renderManagerDashboard();
   }
 
   window.renderEquipeView = renderEquipeView;

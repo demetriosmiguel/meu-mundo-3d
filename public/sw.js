@@ -1,4 +1,4 @@
-const CACHE_NAME = '3demix-v2.18.0';
+const CACHE_NAME = '3demix-v2.19.0';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -11,6 +11,8 @@ const CORE_ASSETS = [
   '/sales-tools.js',
   '/team-audit.js',
   '/workspace-access.js',
+  '/notifications-center.js',
+  '/manager-dashboard.js',
   '/vitrine-cliente.js',
   '/tasks-board.js',
   '/manifest.json',

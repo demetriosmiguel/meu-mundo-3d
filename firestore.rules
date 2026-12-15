@@ -86,6 +86,9 @@ service cloud.firestore {
     match /users/{storeUid}/badges/{docId} {
       allow read, write: if isStoreMember(storeUid);
     }
+    match /users/{storeUid}/notifications/{notifId} {
+      allow read, write: if isStoreMember(storeUid);
+    }
 
     // Vitrine pública da loja (leitura pública; escrita blindada apenas para membros da loja)
     match /public_vitrine/{docId} {
