@@ -1,15 +1,24 @@
-// 3DEMIX — Core Application Engine (v2.25.1)
+// 3DEMIX — Core Application Engine (v2.25.2)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.25.1';
+const APP_VERSION = 'v2.25.2';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.25.2',
+    date: '16/12/2026',
+    title: 'Extração Automática de Vídeo + Fotos de Arquivos .gcode.3mf/.3mf',
+    current: true,
+    changes: [
+      'Se o arquivo .gcode.3mf/.3mf importado na Calculadora contiver vídeo embutido (.mp4, .webm ou .mov até 20 MB), ele agora também é carregado automaticamente junto com as fotos e enviado para o Firebase Storage ao salvar.'
+    ]
+  },
+  {
     version: 'v2.25.1',
     date: '16/12/2026',
     title: 'Multi-fotos Automáticas do .3mf + Enquadramento Sem Corte na Vitrine (PC e Celular)',
-    current: true,
+    current: false,
     changes: [
       'Ao importar um .gcode.3mf/.3mf com várias fotos embutidas, todas são carregadas automaticamente na Calculadora; se passar do limite de 6 fotos, o sistema avisa e deixa você excluir no ✕ quais não quiser antes de salvar.',
       'Corrigido o layout do modal da peça e dos cards na Vitrine (3demix.com.br): fotos agora exibem a peça inteira sem cortes (object-fit: contain), sem barra de rolagem horizontal e totalmente responsivo no PC e celular.'
@@ -1975,23 +1984,44 @@ async function processBambuFile(file) {
         const existingCloud = pendingCalcGallery.filter((g) => g && !g.isDataUrl);
         pendingCalcGallery = [...extractedEntries, ...existingCloud];
         pendingCalcPhotoDataUrl = extractedEntries[0].url;
-        updateCalcPhotoPreviewUI(extractedEntries[0].url);
       }
+    }
+
+    let videoExtracted = false;
+    if (parsed.video && parsed.video.blob) {
+      if (pendingCalcVideo && pendingCalcVideo.path) {
+        pendingRemovedStoragePaths.push(pendingCalcVideo.path);
+      }
+      pendingCalcVideo = {
+        file: parsed.video.blob,
+        name: parsed.video.name || 'video-peca.mp4',
+        size: parsed.video.size || parsed.video.blob.size || 0,
+        url: URL.createObjectURL(parsed.video.blob)
+      };
+      videoExtracted = true;
+    }
+
+    if (extractedCount > 0 || videoExtracted) {
+      updateCalcPhotoPreviewUI(pendingCalcGallery[0] ? pendingCalcGallery[0].url : '');
     }
 
     renderCalcFilamentsUI();
     recalc();
     const changesTxt = parsed.filamentChanges > 0 ? ` • ${parsed.filamentChanges} trocas AMS` : '';
     const photoTxt = extractedCount > 0
-      ? ` • 📷 ${extractedCount} ${extractedCount === 1 ? 'foto extraída' : 'fotos extraídas'}!`
+      ? ` • 📷 ${extractedCount} ${extractedCount === 1 ? 'foto' : 'fotos'}`
       : '';
-    statusEl.textContent = `✓ Importado: ${parsed.totalWeight}g • ${parsed.hours}h${String(parsed.mins).padStart(2, '0')} (${calcFilamentRows.length} ${calcFilamentRows.length === 1 ? 'cor' : 'cores'})${changesTxt}${photoTxt}`;
+    const videoTxt = videoExtracted ? ' • 🎬 Vídeo extraído!' : '';
+    statusEl.textContent = `✓ Importado: ${parsed.totalWeight}g • ${parsed.hours}h${String(parsed.mins).padStart(2, '0')} (${calcFilamentRows.length} ${calcFilamentRows.length === 1 ? 'cor' : 'cores'})${changesTxt}${photoTxt}${videoTxt}`;
     if (pendingCalcGallery.length > MAX_PRODUCT_GALLERY_PHOTOS) {
       toast(`⚠️ ${pendingCalcGallery.length} fotos extraídas (máximo ${MAX_PRODUCT_GALLERY_PHOTOS}). Exclua as que não quiser clicando no ✕ antes de salvar!`);
+    } else if (extractedCount > 0 || videoExtracted) {
+      const midiaParts = [];
+      if (extractedCount > 0) midiaParts.push(`${extractedCount} ${extractedCount === 1 ? 'foto' : 'fotos'}`);
+      if (videoExtracted) midiaParts.push('1 vídeo');
+      toast(`Dados + ${midiaParts.join(' e ')} preenchidos automaticamente!`);
     } else {
-      toast(extractedCount > 0
-        ? `Dados e ${extractedCount} ${extractedCount === 1 ? 'foto' : 'fotos'} preenchidos automaticamente!`
-        : 'Dados do Bambu Studio preenchidos automaticamente!');
+      toast('Dados do Bambu Studio preenchidos automaticamente!');
     }
   } catch (err) {
     statusEl.textContent = `⚠ ${err.message || 'Não foi possível ler o arquivo.'}`;

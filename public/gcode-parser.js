@@ -182,8 +182,13 @@
     );
   }
 
+  function is3mfVideoEntry(entryName) {
+    const e = String(entryName || '').toLowerCase();
+    return /\.(mp4|webm|mov)$/i.test(e);
+  }
+
   function pickAll3mfImageKeys(entries, maxCount = 12) {
-    const imgKeys = Object.keys(entries).filter((k) => entries[k] instanceof Uint8Array && entries[k].length > 500);
+    const imgKeys = Object.keys(entries).filter((k) => is3mfImageEntry(k) && entries[k] instanceof Uint8Array && entries[k].length > 500);
     if (imgKeys.length === 0) return [];
     const score = (k) => {
       const e = k.toLowerCase();
@@ -222,6 +227,31 @@
 
   function pickBest3mfImageKey(entries) {
     return pickAll3mfImageKeys(entries, 1)[0] || null;
+  }
+
+  function pickBest3mfVideoEntry(entries, maxBytes = 20 * 1024 * 1024) {
+    const vidKeys = Object.keys(entries).filter(
+      (k) => is3mfVideoEntry(k) && entries[k] instanceof Uint8Array && entries[k].length > 1024 && entries[k].length <= maxBytes
+    );
+    if (vidKeys.length === 0) return null;
+    // Prioriza .mp4 por compatibilidade universal no iOS/Android/Desktop
+    vidKeys.sort((a, b) => {
+      const aMp4 = a.toLowerCase().endsWith('.mp4') ? 1 : 0;
+      const bMp4 = b.toLowerCase().endsWith('.mp4') ? 1 : 0;
+      if (aMp4 !== bMp4) return bMp4 - aMp4;
+      return (entries[a]?.length || 0) - (entries[b]?.length || 0);
+    });
+    const key = vidKeys[0];
+    const bytes = entries[key];
+    const low = key.toLowerCase();
+    const type = low.endsWith('.webm') ? 'video/webm' : (low.endsWith('.mov') ? 'video/quicktime' : 'video/mp4');
+    const name = key.split('/').pop() || 'video-peca.mp4';
+    return {
+      blob: new Blob([bytes], { type }),
+      name,
+      size: bytes.length,
+      type
+    };
   }
 
   function extractGcodeThumbnailDataUrl(text) {
@@ -309,9 +339,9 @@
         buf,
         (entry) => {
           const e = entry.toLowerCase();
-          return e.endsWith('slice_info.config') || (e.includes('metadata/') && e.endsWith('.gcode')) || is3mfImageEntry(entry);
+          return e.endsWith('slice_info.config') || (e.includes('metadata/') && e.endsWith('.gcode')) || is3mfImageEntry(entry) || is3mfVideoEntry(entry);
         },
-        (entry) => is3mfImageEntry(entry)
+        (entry) => is3mfImageEntry(entry) || is3mfVideoEntry(entry)
       );
 
       // Prefer Metadata/slice_info.config (fast, structured, multi-color)
@@ -347,6 +377,11 @@
       } else if (gcodeThumb) {
         res.thumbnails = [gcodeThumb];
         res.thumbnailDataUrl = gcodeThumb;
+      }
+
+      const bestVideo = pickBest3mfVideoEntry(entries, 20 * 1024 * 1024);
+      if (bestVideo) {
+        res.video = bestVideo;
       }
 
       return res;
