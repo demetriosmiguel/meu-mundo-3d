@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.26.2)
+// 3DEMIX — Core Application Engine (v2.27.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.26.2';
+const APP_VERSION = 'v2.27.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.27.0',
+    date: '16/12/2026',
+    title: 'Editar Pedido na Produção (Trocar Filamento/Cor, Qtd, Preço, Prazo + Ajuste Automático de Estoque)',
+    current: true,
+    changes: [
+      'Novo botão ✏️ em cada card da aba Produção para editar cliente, WhatsApp, quantidade, valor, prazo, observações e os filamentos/cores exatos usados naquele pedido.',
+      'Se o pedido já teve baixa de estoque (Uso Próprio/Oficina ou pedido já concluído), ao trocar o filamento ou gramas o sistema devolve automaticamente os gramas do rolo antigo e desconta do novo rolo.',
+      'Cards da Produção agora exibem os filamentos/cores selecionados com bolinha colorida para facilitar a conferência na impressora.'
+    ]
+  },
+  {
     version: 'v2.26.2',
     date: '16/12/2026',
     title: 'Correção do Aviso WhatsApp para Uso Próprio / Oficina / Presentes',
-    current: true,
+    current: false,
     changes: [
       'Corrigidos os parâmetros de disparo em confirmInternalUse (whatsappGroupMessage + whatsappTargets) para que impressões de Uso Próprio, Oficina e Presente/Amostra avisem imediatamente no grupo 3DEMIX EQUIPE e no privado do responsável atribuído.'
     ]
@@ -2876,15 +2887,18 @@ function deleteProduct(prodId) {
 // =========================================================================
 // SALES REGISTRATION & MULTI-COLOR STOCK DEDUCTION
 // =========================================================================
-function recordSaleFromProduct(p, ch, qty, unitPrice) {
-  const c = computeCosts(p);
+function recordSaleFromProduct(p, ch, qty, unitPrice, overrideFilaments) {
+  const effectiveProd = (Array.isArray(overrideFilaments) && overrideFilaments.length > 0)
+    ? { ...p, filaments: overrideFilaments }
+    : p;
+  const c = computeCosts(effectiveProd);
   const isMlFree = ch.id.startsWith('ml_') && unitPrice >= 79;
   const fixedFee = isMlFree ? (Number(state.config.mlFreeShipCost) || 19.90) : ch.fixed;
   const fees = unitPrice * (ch.comm / 100) + fixedFee;
   const tax = unitPrice * (state.config.taxRate / 100);
   const profit = (unitPrice - fees - tax - c.total) * qty;
 
-  const filsUsed = getProductFilaments(p).map((f) => ({
+  const filsUsed = getProductFilaments(effectiveProd).map((f) => ({
     filId: f.filId,
     grams: f.weight * qty
   }));
@@ -2895,8 +2909,9 @@ function recordSaleFromProduct(p, ch, qty, unitPrice) {
     totalGrams += u.grams;
   }
 
+  const saleId = 's_' + Date.now();
   state.sales.unshift({
-    id: 's_' + Date.now(),
+    id: saleId,
     ts: Date.now(),
     date: new Date().toLocaleDateString('pt-BR'),
     prodName: p.name,
@@ -2914,6 +2929,7 @@ function recordSaleFromProduct(p, ch, qty, unitPrice) {
   if (window.logAudit) {
     window.logAudit('sale', 'Vendas', `Registrou venda: ${qty}x "${p.name}" via ${ch.name} — Total ${brl(unitPrice * qty)} (lucro ${brl(profit)})`);
   }
+  return saleId;
 }
 
 function openSaleModal(prodId) {
@@ -3382,6 +3398,201 @@ function openOrderModal() {
   document.getElementById('orderModal').classList.remove('hidden');
 }
 function closeOrderModal() { document.getElementById('orderModal').classList.add('hidden'); }
+
+// ---- Editar Pedido na Produção (Filamento/Cor, Qtd, Preço, Prazo, Obs) ----
+let editingOrderId = null;
+let editOrderFilamentRows = [];
+
+function getOrderFilaments(o) {
+  if (!o) return [];
+  if (Array.isArray(o.filaments) && o.filaments.length > 0) {
+    return o.filaments.map((f) => ({ filId: f.filId, weight: Math.max(1, Number(f.weight) || 1) }));
+  }
+  const p = state.catalog.find((x) => x.id === o.prodId)
+    || state.catalog.find((x) => x.name && o.prodName && x.name.toLowerCase() === String(o.prodName).toLowerCase());
+  if (p) {
+    return getProductFilaments(p).map((f) => ({ filId: f.filId, weight: Math.max(1, Number(f.weight) || 1) }));
+  }
+  const def = getDefaultFilament();
+  return def ? [{ filId: def.id, weight: 50 }] : [];
+}
+
+function openEditOrderModal(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return;
+  editingOrderId = o.id;
+  editOrderFilamentRows = getOrderFilaments(o).map((f) => ({ ...f }));
+  if (editOrderFilamentRows.length === 0) {
+    const def = getDefaultFilament();
+    if (def) editOrderFilamentRows.push({ filId: def.id, weight: 50 });
+  }
+
+  const codeLabel = o.orderCode ? `#${o.orderCode} • ` : '';
+  document.getElementById('eoSubtitle').textContent = `${codeLabel}${o.prodName || 'Peça 3D'}`;
+  document.getElementById('eoClient').value = o.client || '';
+  document.getElementById('eoWhatsapp').value = o.whatsapp || '';
+  document.getElementById('eoQty').value = Math.max(1, Number(o.qty) || 1);
+  document.getElementById('eoPrice').value = Number(o.unitPrice || 0).toFixed(2);
+  document.getElementById('eoDeadline').value = o.deadline || '';
+  document.getElementById('eoNotes').value = o.notes || '';
+
+  const hintEl = document.getElementById('eoStockHint');
+  if (hintEl) {
+    hintEl.textContent = (o.isInternalUse || o.saleRecorded)
+      ? '♻️ Este pedido já teve baixa de estoque: se você trocar o filamento ou a quantidade, os gramas do rolo antigo serão devolvidos e descontados do novo automaticamente.'
+      : '💡 O filamento escolhido aqui será o descontado do estoque quando o pedido for concluído.';
+  }
+
+  renderEditOrderFilamentsUI();
+  document.getElementById('editOrderModal').classList.remove('hidden');
+}
+
+function closeEditOrderModal() {
+  editingOrderId = null;
+  editOrderFilamentRows = [];
+  document.getElementById('editOrderModal').classList.add('hidden');
+}
+
+function renderEditOrderFilamentsUI() {
+  const wrap = document.getElementById('eoFilamentsList');
+  if (!wrap) return;
+  const opts = state.filaments.map((f) => `<option value="${f.id}">${escapeHtml(f.name)} (${Math.round(f.leftGrams || 0)}g)</option>`).join('');
+  wrap.innerHTML = editOrderFilamentRows.map((row, idx) => {
+    const fil = getFilament(row.filId);
+    return `
+      <div class="flex items-center gap-2">
+        <span class="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0" style="background:${fil.color || '#94a3b8'}"></span>
+        <select onchange="updateEditOrderFilamentRow(${idx}, 'filId', this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs">
+          ${opts.replace(`value="${row.filId}"`, `value="${row.filId}" selected`)}
+        </select>
+        <div class="flex items-center gap-1 shrink-0">
+          <input type="number" min="1" step="1" value="${Math.round(row.weight || 1)}" oninput="updateEditOrderFilamentRow(${idx}, 'weight', this.value)" class="w-16 px-2 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-right tabular-nums" />
+          <span class="text-[11px] text-[var(--muted-foreground)]">g</span>
+        </div>
+        ${editOrderFilamentRows.length > 1
+          ? `<button type="button" onclick="removeEditOrderFilamentRow(${idx})" class="text-[var(--error)] hover:opacity-80 cursor-pointer font-bold px-1">✕</button>`
+          : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+function addEditOrderFilamentRow() {
+  if (editOrderFilamentRows.length >= 4) {
+    toast('Máximo de 4 cores (AMS Lite) por pedido.');
+    return;
+  }
+  const usedIds = new Set(editOrderFilamentRows.map((r) => r.filId));
+  const next = state.filaments.find((f) => !usedIds.has(f.id)) || getDefaultFilament();
+  if (!next) return;
+  editOrderFilamentRows.push({ filId: next.id, weight: 20 });
+  renderEditOrderFilamentsUI();
+}
+
+function removeEditOrderFilamentRow(idx) {
+  if (editOrderFilamentRows.length <= 1) return;
+  editOrderFilamentRows.splice(idx, 1);
+  renderEditOrderFilamentsUI();
+}
+
+function updateEditOrderFilamentRow(idx, field, val) {
+  if (!editOrderFilamentRows[idx]) return;
+  if (field === 'weight') {
+    editOrderFilamentRows[idx].weight = Math.max(1, parseFloat(val) || 1);
+  } else {
+    editOrderFilamentRows[idx][field] = val;
+    renderEditOrderFilamentsUI();
+  }
+}
+
+function saveEditOrder() {
+  const o = state.orders.find((x) => x.id === editingOrderId);
+  if (!o) return;
+
+  const prevQty = Math.max(1, Number(o.qty) || 1);
+  const prevFilaments = getOrderFilaments(o);
+
+  const newClient = (document.getElementById('eoClient').value || '').trim() || o.client;
+  const newWhatsapp = (document.getElementById('eoWhatsapp').value || '').trim();
+  const newQty = Math.max(1, parseInt(document.getElementById('eoQty').value, 10) || 1);
+  const newPrice = Math.max(0, parseFloat(document.getElementById('eoPrice').value) || 0);
+  const newDeadline = document.getElementById('eoDeadline').value || '';
+  const newNotes = (document.getElementById('eoNotes').value || '').trim();
+  const newFilaments = editOrderFilamentRows
+    .filter((r) => r && r.filId)
+    .map((r) => ({ filId: r.filId, weight: Math.max(1, Math.round(Number(r.weight) || 1)) }));
+
+  // Reconcilia estoque se o pedido já teve baixa (Uso Interno ou Venda já registrada)
+  const hadStockDeducted = Boolean(o.isInternalUse || o.saleRecorded);
+  if (hadStockDeducted && newFilaments.length > 0) {
+    // 1. Devolve gramas antigos ao estoque
+    let oldUsed = prevFilaments.map((f) => ({ filId: f.filId, grams: f.weight * prevQty }));
+    let linkedInternal = null;
+    let linkedSale = null;
+
+    if (o.isInternalUse && o.internalUseId && Array.isArray(state.internalUses)) {
+      linkedInternal = state.internalUses.find((u) => u.id === o.internalUseId);
+      if (linkedInternal && Array.isArray(linkedInternal.filamentsUsed) && linkedInternal.filamentsUsed.length > 0) {
+        oldUsed = linkedInternal.filamentsUsed;
+      }
+    } else if (o.saleId && Array.isArray(state.sales)) {
+      linkedSale = state.sales.find((s) => s.id === o.saleId);
+      if (linkedSale && Array.isArray(linkedSale.filamentsUsed) && linkedSale.filamentsUsed.length > 0) {
+        oldUsed = linkedSale.filamentsUsed;
+      }
+    }
+
+    for (const u of oldUsed) {
+      const fil = state.filaments.find((f) => f.id === u.filId);
+      if (fil) fil.leftGrams = Math.min(fil.totalGrams || 1000, (fil.leftGrams || 0) + (Number(u.grams) || 0));
+    }
+
+    // 2. Desconta gramas novos do estoque
+    const newUsed = newFilaments.map((f) => ({ filId: f.filId, grams: f.weight * newQty }));
+    let newTotalGrams = 0;
+    for (const u of newUsed) {
+      const fil = state.filaments.find((f) => f.id === u.filId);
+      if (fil) fil.leftGrams = Math.max(0, (fil.leftGrams || 0) - u.grams);
+      newTotalGrams += u.grams;
+    }
+
+    if (linkedInternal) {
+      linkedInternal.filamentsUsed = newUsed;
+      linkedInternal.gramsUsed = Math.round(newTotalGrams);
+      linkedInternal.qty = newQty;
+      linkedInternal.unitCost = newPrice;
+      linkedInternal.totalCost = Math.round(newPrice * newQty * 100) / 100;
+      linkedInternal.notes = newNotes;
+    }
+    if (linkedSale) {
+      linkedSale.filId = newUsed[0].filId;
+      linkedSale.filamentsUsed = newUsed;
+      linkedSale.gramsUsed = Math.round(newTotalGrams);
+      linkedSale.qty = newQty;
+      linkedSale.totalRev = newPrice * newQty;
+    }
+  }
+
+  o.client = newClient;
+  o.whatsapp = newWhatsapp;
+  o.qty = newQty;
+  o.unitPrice = newPrice;
+  o.deadline = newDeadline;
+  o.notes = newNotes;
+  if (newFilaments.length > 0) o.filaments = newFilaments;
+
+  if (window.logAudit) {
+    const filNames = newFilaments.map((f) => `${getFilament(f.filId).name} (${f.weight}g)`).join(' + ');
+    window.logAudit('update', 'Produção', `Editou pedido de ${o.client} (${o.qty}x ${o.prodName}): ${filNames}`);
+  }
+
+  persist();
+  closeEditOrderModal();
+  renderAll();
+  toast(hadStockDeducted
+    ? '✅ Pedido atualizado e estoque de filamentos ajustado automaticamente!'
+    : '✅ Pedido atualizado na Produção!');
+}
 
 function updateOrderSuggestedPrice() {
   const p = state.catalog.find((x) => x.id === document.getElementById('oProduct').value);
@@ -3853,7 +4064,7 @@ function moveOrderToStage(orderId, targetStageId) {
     const p = state.catalog.find((x) => x.id === order.prodId);
     const ch = state.config.channels.find((c) => c.id === order.channelId) || state.config.channels[0];
     if (p && ch) {
-      recordSaleFromProduct(p, ch, order.qty, order.unitPrice);
+      order.saleId = recordSaleFromProduct(p, ch, order.qty, order.unitPrice, order.filaments);
       order.saleRecorded = true;
       toast('Pedido concluído! Venda lançada e estoque atualizado.');
     } else {
@@ -4617,6 +4828,11 @@ function renderProductionBoard() {
                 const isInternal = Boolean(o.isInternalUse);
                 const internalMeta = isInternal ? (INTERNAL_USE_TYPES[o.internalUseType] || INTERNAL_USE_TYPES.uso_proprio) : null;
                 const prodThumb = getOrderProductImage(o);
+                const orderFils = getOrderFilaments(o);
+                const orderFilChips = orderFils.map((f) => {
+                  const fil = getFilament(f.filId);
+                  return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] text-[10px] font-semibold text-[var(--foreground)]"><span class="w-2 h-2 rounded-full border border-black/15 shrink-0" style="background:${fil.color || '#94a3b8'}"></span><span class="truncate max-w-[110px]">${escapeHtml(fil.name.split('(')[0].trim())}</span><span class="text-[var(--muted-foreground)]">${Math.round(f.weight * (Number(o.qty) || 1))}g</span></span>`;
+                }).join('');
                 return `
                   <div draggable="true"
                        ondragstart="hideCalcGalleryZoom(); onOrderDragStart(event, '${o.id}')"
@@ -4638,6 +4854,7 @@ function renderProductionBoard() {
                       ` : ''}
                       <div class="font-semibold text-[var(--primary)] leading-snug min-w-0">${escapeHtml(o.prodName)}</div>
                     </div>
+                    ${orderFilChips ? `<div class="flex flex-wrap items-center gap-1">${orderFilChips}</div>` : ''}
                     <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
                       <button type="button" onclick="openOrderObservationsModal('${o.id}')" class="px-2 py-0.5 rounded-full font-bold cursor-pointer ${o.assigneeName ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">${o.assigneeName ? `👤 ${escapeHtml(o.assigneeName)}` : '⚠️ Sem resp.'}</button>
                       ${isInternal
@@ -4656,6 +4873,7 @@ function renderProductionBoard() {
                     <div class="flex items-center gap-1 pt-1">
                       ${st.prev ? `<button onclick="retreatOrderStatus('${o.id}')" title="Voltar para etapa anterior" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">◀</button>` : ''}
                       ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">${isInternal ? '✓ Uso interno concluído' : '✓ Venda lançada'}</span>`}
+                      <button onclick="openEditOrderModal('${o.id}')" title="Editar pedido (filamento/cor, qtd, valor, prazo)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">✏️</button>
                       <button onclick="openOrderObservationsModal('${o.id}')" title="Observações & Responsável do pedido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${obsCount > 0 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)] text-[var(--foreground)]'} hover:opacity-90 cursor-pointer">📝${obsCount > 0 ? ` ${obsCount}` : ''}</button>
                       <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
                       ${isInternal ? '' : `<button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status via Robô WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>`}
