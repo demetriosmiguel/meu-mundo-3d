@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.25.6)
+// 3DEMIX — Core Application Engine (v2.25.7)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.25.6';
+const APP_VERSION = 'v2.25.7';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.25.7',
+    date: '16/12/2026',
+    title: 'Escolha da Foto de Capa direto no Catálogo e na Calculadora',
+    current: true,
+    changes: [
+      'No Catálogo, clique na foto da peça (ou no botão "📷 N fotos · ★ Capa" / menu ⋯) para ver toda a galeria, escolher qual foto será a ★ Capa principal da Vitrine ou remover fotos em 1 clique.',
+      'Na Calculadora (cadastro/edição), clicar diretamente na miniatura ou no botão "Capa" já define imediatamente a foto principal da peça.',
+      'Botão "📷 Foto" no card do Catálogo agora também envia para o Firebase Storage e define a nova foto como capa preservando o restante da galeria.'
+    ]
+  },
+  {
     version: 'v2.25.6',
     date: '16/12/2026',
     title: 'Margem de Segurança Centralizada para Energia CEMIG (+30% padrão)',
-    current: true,
+    current: false,
     changes: [
       'Adicionado o campo "Margem Segurança Energia (%)" em Estoque & Config → Loja, A1 & Energia (padrão 30%, cobrindo pico de aquecimento inicial, AMS Lite e bandeiras tarifárias em todas as peças de uma só vez).'
     ]
@@ -1627,7 +1638,7 @@ function updateCalcPhotoPreviewUI(src) {
           : (isOver ? 'border-red-500 ring-1 ring-red-500/60 opacity-85' : 'border-[var(--border)]');
         return `
         <div onmouseenter="showCalcGalleryZoom(${idx}, event)" onmouseleave="hideCalcGalleryZoom()" class="relative group w-16 h-16 rounded-lg overflow-hidden border ${borderCls} bg-white shrink-0">
-          <img src="${g.url}" alt="Foto ${idx + 1}" class="w-full h-full object-contain cursor-zoom-in" />
+          <img src="${g.url}" alt="Foto ${idx + 1}" onclick="setCalcCoverPhoto(${idx})" title="${idx === 0 ? 'Foto atual de capa' : 'Clique para definir como foto de capa'}" class="w-full h-full object-contain cursor-pointer" />
           ${idx === 0
             ? '<span class="absolute bottom-0 inset-x-0 bg-[var(--primary)] text-white text-[9px] font-bold text-center leading-tight py-0.5">★ Capa</span>'
             : `<button type="button" onclick="setCalcCoverPhoto(${idx})" title="Definir como capa" class="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[9px] font-bold text-center leading-tight py-0.5 opacity-90 hover:opacity-100 cursor-pointer">Capa</button>`}
@@ -2521,15 +2532,23 @@ function renderCatalogAndSales() {
         topBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#050B3A] text-[#00E5FF]">Oferta</span>`;
       }
 
+      const galleryCount = Array.isArray(p.gallery) ? p.gallery.length : (imgSrc ? 1 : 0);
+      const hasVideo = Boolean(p.video && p.video.url);
+
       return `
         <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-visible flex flex-col transition-shadow hover:shadow-md ${isHidden ? 'opacity-80' : ''}">
-          <div class="relative aspect-[4/3] bg-[var(--secondary)] rounded-t-2xl overflow-hidden group">
+          <div class="relative aspect-[4/3] bg-[#f4f6fb] dark:bg-[var(--secondary)] rounded-t-2xl overflow-hidden group">
             ${imgSrc
-              ? `<img src="${imgSrc}" alt="${escapeHtml(p.name)}" onclick="openPhotoModal('${p.id}')" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-105" />`
+              ? `<img src="${imgSrc}" alt="${escapeHtml(p.name)}" onclick="openPhotoModal('${p.id}')" class="w-full h-full object-contain p-1.5 cursor-pointer transition-transform duration-300 group-hover:scale-105" />`
               : `<div class="w-full h-full flex flex-col items-center justify-center text-xs text-[var(--muted-foreground)] gap-1"><span>📷 Sem foto</span></div>`
             }
             ${topBadge ? `<div class="absolute top-2.5 left-2.5">${topBadge}</div>` : ''}
-            <label title="Trocar ou enviar foto do produto" class="absolute top-2.5 right-2.5 px-2 py-1 rounded-lg text-[11px] font-semibold bg-black/60 text-white hover:bg-black/80 cursor-pointer">
+            ${galleryCount > 1 || hasVideo ? `
+              <button type="button" onclick="openPhotoModal('${p.id}')" title="Ver galeria e escolher qual foto será a capa" class="absolute bottom-2 left-2 px-2 py-1 rounded-lg text-[10px] font-bold bg-black/70 text-white hover:bg-[var(--primary)] transition cursor-pointer">
+                ${galleryCount > 1 ? `📷 ${galleryCount} fotos · ★ Capa` : ''}${galleryCount > 1 && hasVideo ? ' · ' : ''}${hasVideo ? '🎬 Vídeo' : ''}
+              </button>
+            ` : ''}
+            <label title="Enviar nova foto (define como capa)" class="absolute top-2.5 right-2.5 px-2 py-1 rounded-lg text-[11px] font-semibold bg-black/60 text-white hover:bg-black/80 cursor-pointer">
               📷 Foto
               <input type="file" accept="image/*" onchange="uploadProductPhoto('${p.id}', event)" class="hidden" />
             </label>
@@ -2571,6 +2590,7 @@ function renderCatalogAndSales() {
                 <button type="button" onclick="toggleCatalogMenu('catCardMenu-${p.id}', event)" title="Mais opções do produto" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer">⋯</button>
                 <div id="catCardMenu-${p.id}" class="cat-dropdown hidden absolute right-0 bottom-full mb-1.5 w-48 bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-xl p-1.5 z-30 text-xs space-y-0.5">
                   <button type="button" onclick="closeCatalogMenus(); loadToCalc('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">✏️ Editar na Calculadora</button>
+                  ${galleryCount > 1 ? `<button type="button" onclick="closeCatalogMenus(); openPhotoModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">🖼️ Escolher Foto de Capa</button>` : ''}
                   <button type="button" onclick="closeCatalogMenus(); openAdGeneratorModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">📝 Gerar Anúncio</button>
                   <button type="button" onclick="closeCatalogMenus(); openQuotePdfModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">📄 Orçamento PDF / Zap</button>
                   <button type="button" onclick="closeCatalogMenus(); toggleProductVitrine('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">${isHidden ? '👁️ Mostrar na Vitrine' : '🙈 Ocultar da Vitrine'}</button>
@@ -2654,37 +2674,130 @@ function openPhotoModal(prodId) {
   document.getElementById('pmImg').src = src;
   document.getElementById('pmTitle').textContent = p.name;
   document.getElementById('pmSub').textContent = `${fils} • ${p.hours}h${String(p.mins).padStart(2, '0')}`;
+
+  const wrap = document.getElementById('pmGalleryWrap');
+  const strip = document.getElementById('pmGalleryStrip');
+  const countEl = document.getElementById('pmGalleryCount');
+  const gallery = Array.isArray(p.gallery) ? p.gallery.filter((g) => g && g.url) : [];
+
+  if (wrap && strip) {
+    if (gallery.length > 1) {
+      wrap.classList.remove('hidden');
+      if (countEl) countEl.textContent = `${gallery.length} fotos`;
+      strip.innerHTML = gallery.map((g, idx) => {
+        const safeUrl = String(g.url).replace(/'/g, "\\'");
+        return `
+          <div class="relative w-16 h-16 rounded-lg overflow-hidden border ${idx === 0 ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/40' : 'border-[var(--border)]'} bg-white shrink-0">
+            <img src="${g.url}" alt="Foto ${idx + 1}" onclick="previewCatalogModalPhoto('${safeUrl}')" title="Clique para ampliar" class="w-full h-full object-contain cursor-pointer" />
+            ${idx === 0
+              ? '<span class="absolute bottom-0 inset-x-0 bg-[var(--primary)] text-white text-[9px] font-bold text-center leading-tight py-0.5">★ Capa</span>'
+              : `<button type="button" onclick="setCatalogProductCover('${p.id}', ${idx})" title="Definir como capa principal" class="absolute bottom-0 inset-x-0 bg-black/75 hover:bg-[var(--primary)] text-white text-[9px] font-bold text-center leading-tight py-0.5 cursor-pointer">★ Capa</button>`}
+            <button type="button" onclick="removeCatalogProductPhoto('${p.id}', ${idx})" title="Remover foto da galeria" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center leading-none cursor-pointer">✕</button>
+          </div>
+        `;
+      }).join('');
+    } else {
+      wrap.classList.add('hidden');
+      strip.innerHTML = '';
+    }
+  }
+
   document.getElementById('photoModal').classList.remove('hidden');
 }
+
+function previewCatalogModalPhoto(url) {
+  const img = document.getElementById('pmImg');
+  if (img && url) img.src = url;
+}
+
+function setCatalogProductCover(prodId, idx) {
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p || !Array.isArray(p.gallery) || idx <= 0 || idx >= p.gallery.length) return;
+  const [chosen] = p.gallery.splice(idx, 1);
+  p.gallery.unshift(chosen);
+  persist();
+  renderCatalogAndSales();
+  if (window._isSignedIn && window._saveVitrineToCloud && window._buildVitrinePayload) {
+    window._saveVitrineToCloud(window._buildVitrinePayload(false));
+  }
+  if (window.logAudit) window.logAudit('update', 'Catálogo', `Alterou a foto de capa de "${p.name}"`);
+  openPhotoModal(prodId);
+  toast(`★ Foto de capa de "${p.name}" atualizada no Catálogo e na Vitrine!`);
+}
+
+function removeCatalogProductPhoto(prodId, idx) {
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p || !Array.isArray(p.gallery) || idx < 0 || idx >= p.gallery.length) return;
+  if (!confirm('Remover esta foto da galeria do produto?')) return;
+  const [removed] = p.gallery.splice(idx, 1);
+  if (removed && removed.path && window._deleteProductMediaFromStorage) {
+    window._deleteProductMediaFromStorage(removed.path);
+  }
+  persist();
+  renderCatalogAndSales();
+  if (window._isSignedIn && window._saveVitrineToCloud && window._buildVitrinePayload) {
+    window._saveVitrineToCloud(window._buildVitrinePayload(false));
+  }
+  if (p.gallery.length > 0) {
+    openPhotoModal(prodId);
+  } else {
+    closePhotoModal();
+  }
+  toast('Foto removida da galeria!');
+}
+
 function closePhotoModal() { document.getElementById('photoModal').classList.add('hidden'); }
 
-function uploadProductPhoto(prodId, ev) {
-  const file = ev.target.files[0];
+async function uploadProductPhoto(prodId, ev) {
+  const file = ev.target && ev.target.files && ev.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const maxDim = 360;
-      let w = img.width, h = img.height;
-      if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
-      else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
-      customImages[prodId] = dataUrl;
+  try {
+    const rawDataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Falha ao ler imagem'));
+      reader.readAsDataURL(file);
+    });
+    const pPhoto = state.catalog.find((x) => x.id === prodId);
+    if (!pPhoto) return;
+
+    const compressed = await compressImageDataUrlToJpeg(rawDataUrl, 960);
+    let uploadedToStorage = false;
+    if (window._isSignedIn && window._uploadProductMediaToStorage) {
+      toast('⏳ Enviando nova foto de capa...');
+      const up = await window._uploadProductMediaToStorage(prodId, compressed, 'image');
+      if (up && up.ok) {
+        if (!Array.isArray(pPhoto.gallery)) pPhoto.gallery = [];
+        pPhoto.gallery.unshift({ url: up.url, path: up.path, size: up.size });
+        if (pPhoto.gallery.length > MAX_PRODUCT_GALLERY_PHOTOS) {
+          const removed = pPhoto.gallery.pop();
+          if (removed && removed.path && window._deleteProductMediaFromStorage) {
+            window._deleteProductMediaFromStorage(removed.path);
+          }
+        }
+        uploadedToStorage = true;
+      }
+    }
+
+    if (!uploadedToStorage) {
+      const small = await compressImageDataUrlToJpeg(rawDataUrl, 380);
+      customImages[prodId] = small;
       saveCustomImages();
-      if (window._saveProductImageToCloud) window._saveProductImageToCloud(prodId, dataUrl);
-      if (window._saveVitrineToCloud) window._saveVitrineToCloud(window._buildVitrinePayload(false));
-      const pPhoto = state.catalog.find((x) => x.id === prodId);
-      if (window.logAudit) window.logAudit('update', 'Catálogo', `Atualizou a foto do produto "${pPhoto ? pPhoto.name : prodId}"`);
-      renderCatalogAndSales();
-      toast('Foto atualizada no catálogo e na Vitrine!');
-    };
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
+      if (window._saveProductImageToCloud) window._saveProductImageToCloud(prodId, small);
+    }
+
+    persist();
+    if (window._saveVitrineToCloud && window._buildVitrinePayload) {
+      window._saveVitrineToCloud(window._buildVitrinePayload(false));
+    }
+    if (window.logAudit) window.logAudit('update', 'Catálogo', `Atualizou a foto de capa do produto "${pPhoto.name}"`);
+    renderCatalogAndSales();
+    toast('★ Nova foto de capa atualizada no Catálogo e na Vitrine!');
+  } catch (err) {
+    toast('Erro ao enviar foto: ' + (err.message || 'tente novamente'));
+  } finally {
+    if (ev.target) ev.target.value = '';
+  }
 }
 
 function deleteProduct(prodId) {
