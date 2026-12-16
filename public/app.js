@@ -1,15 +1,24 @@
-// 3DEMIX — Core Application Engine (v2.25.4)
+// 3DEMIX — Core Application Engine (v2.25.5)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.25.4';
+const APP_VERSION = 'v2.25.5';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.25.5',
+    date: '16/12/2026',
+    title: 'Prévia Ampliada ao Passar o Mouse nas Fotos da Calculadora',
+    current: true,
+    changes: [
+      'Ao passar o mouse sobre qualquer miniatura na galeria da Calculadora, uma prévia ampliada (280×280px) aparece ao lado mostrando a peça inteira, o número da foto e o tamanho — facilitando identificar fotos repetidas ou escolher a melhor capa.'
+    ]
+  },
+  {
     version: 'v2.25.4',
     date: '16/12/2026',
     title: 'Carrossel da Vitrine Mais Fluido (Zero Seleção Azul, Setas Vidro, Swipe e Teclado)',
-    current: true,
+    current: false,
     changes: [
       'Botões de navegação da galeria de fotos da Vitrine redesenhados em efeito vidro com SVG nítido, fixos no DOM e com user-select: none (fim da seleção azul ao clicar rápido).',
       'Adicionado contador discreto (ex: 2 / 4), suporte a deslizar o dedo (swipe) no celular e setas ← / → no teclado.'
@@ -1604,8 +1613,8 @@ function updateCalcPhotoPreviewUI(src) {
           ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]'
           : (isOver ? 'border-red-500 ring-1 ring-red-500/60 opacity-85' : 'border-[var(--border)]');
         return `
-        <div class="relative group w-16 h-16 rounded-lg overflow-hidden border ${borderCls} bg-white shrink-0">
-          <img src="${g.url}" alt="Foto ${idx + 1}" class="w-full h-full object-contain" />
+        <div onmouseenter="showCalcGalleryZoom(${idx}, event)" onmouseleave="hideCalcGalleryZoom()" class="relative group w-16 h-16 rounded-lg overflow-hidden border ${borderCls} bg-white shrink-0">
+          <img src="${g.url}" alt="Foto ${idx + 1}" class="w-full h-full object-contain cursor-zoom-in" />
           ${idx === 0
             ? '<span class="absolute bottom-0 inset-x-0 bg-[var(--primary)] text-white text-[9px] font-bold text-center leading-tight py-0.5">★ Capa</span>'
             : `<button type="button" onclick="setCalcCoverPhoto(${idx})" title="Definir como capa" class="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[9px] font-bold text-center leading-tight py-0.5 opacity-90 hover:opacity-100 cursor-pointer">Capa</button>`}
@@ -1630,7 +1639,47 @@ function updateCalcPhotoPreviewUI(src) {
   }
 }
 
+function showCalcGalleryZoom(idx, ev) {
+  const item = pendingCalcGallery[idx];
+  const box = document.getElementById('calcGalleryZoomPreview');
+  const img = document.getElementById('calcGalleryZoomImg');
+  const cap = document.getElementById('calcGalleryZoomCaption');
+  if (!item || !item.url || !box || !img) return;
+
+  img.src = item.url;
+  if (cap) {
+    const sizeTxt = item.size ? ` • ${formatBytesBr(item.size)}` : '';
+    const capaTxt = idx === 0 ? ' (★ Capa)' : '';
+    cap.textContent = `Foto ${idx + 1} de ${pendingCalcGallery.length}${capaTxt}${sizeTxt}`;
+  }
+
+  const rect = ev && ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : null;
+  const boxW = 288;
+  const boxH = 304;
+  const margin = 12;
+  let left = rect ? rect.right + margin : 24;
+  let top = rect ? rect.top - 40 : 24;
+
+  if (left + boxW > window.innerWidth - margin) {
+    left = rect ? Math.max(margin, rect.left - boxW - margin) : margin;
+  }
+  if (top + boxH > window.innerHeight - margin) {
+    top = Math.max(margin, window.innerHeight - boxH - margin);
+  }
+  if (top < margin) top = margin;
+
+  box.style.left = `${Math.round(left)}px`;
+  box.style.top = `${Math.round(top)}px`;
+  box.classList.remove('hidden');
+}
+
+function hideCalcGalleryZoom() {
+  const box = document.getElementById('calcGalleryZoomPreview');
+  if (box) box.classList.add('hidden');
+}
+
 function setCalcCoverPhoto(idx) {
+  hideCalcGalleryZoom();
   if (idx <= 0 || idx >= pendingCalcGallery.length) return;
   const [chosen] = pendingCalcGallery.splice(idx, 1);
   pendingCalcGallery.unshift(chosen);
@@ -1639,6 +1688,7 @@ function setCalcCoverPhoto(idx) {
 }
 
 function removeCalcGalleryPhoto(idx) {
+  hideCalcGalleryZoom();
   if (idx < 0 || idx >= pendingCalcGallery.length) return;
   const [removed] = pendingCalcGallery.splice(idx, 1);
   if (removed && removed.path) pendingRemovedStoragePaths.push(removed.path);
