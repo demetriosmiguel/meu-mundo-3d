@@ -104,6 +104,7 @@
     const bytes = new Uint8Array(arrayBuffer);
     const decoder = new TextDecoder('utf-8');
     const results = {};
+    const allNames = [];
 
     // Locate End of Central Directory (EOCD) signature 0x06054b50
     let eocdOffset = -1;
@@ -128,6 +129,7 @@
       const commentLen = view.getUint16(cdOffset + 32, true);
       const localHeaderOffset = view.getUint32(cdOffset + 42, true);
       const entryName = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+      allNames.push(entryName);
 
       cdOffset += 46 + nameLen + extraLen + commentLen;
 
@@ -150,6 +152,7 @@
         results[entryName] = isBinary ? new Uint8Array(decompressed) : decoder.decode(decompressed);
       }
     }
+    results.__allNames = allNames;
     return results;
   }
 
@@ -329,6 +332,39 @@
     return result;
   }
 
+  function detectHardwareAccessories(metaTexts, gcodeSample, entryNames) {
+    const found = [];
+    const add = (label) => { if (!found.includes(label)) found.push(label); };
+
+    const names = Array.isArray(entryNames) ? entryNames : [];
+    const hasGuideOrBom = names.some((n) => {
+      const l = String(n || '').toLowerCase();
+      return l.includes('assembly guide') || l.includes('bom') || (l.includes('auxiliaries/') && l.endsWith('.pdf'));
+    });
+    if (hasGuideOrBom) add('Guia de montagem / BOM embutido no arquivo');
+
+    const gcodeStr = String(gcodeSample || '');
+    if (/\bM400\s+U1\b/i.test(gcodeStr) || /;\s*PAUSE\b/i.test(gcodeStr) || /;\s*pause_print\b/i.test(gcodeStr)) {
+      add('Pausa programada no G-code (possível inserção de ímã/porca)');
+    }
+
+    const corpus = (Array.isArray(metaTexts) ? metaTexts.join('\n') : String(metaTexts || '')).slice(0, 120000);
+    if (corpus) {
+      const checks = [
+        { re: /\b(m2(?:\.5)?|m3|m4|m5)\s*(?:x\s*\d+|screw|bolt|nut|parafuso|porca|insert|bhcs|shcs|fhcs)|\b(parafuso|porca|inserto roscado|heat-?set insert|screw|hex nut)\b/i, label: 'Parafusos / Porcas / Insertos' },
+        { re: /\b(ímã|ima\s+\d|magnet|neodymium|d\d+x\d+\s*mm|(?:\d+x\d+)\s*mm\s*magnet)\b/i, label: 'Ímãs' },
+        { re: /\b(rolamento|bearing|608zz|608rs|608-2rs|mr\d+zz)\b/i, label: 'Rolamentos' },
+        { re: /\b(mola\s+metálica|compression spring|torsion spring|dowel pin|pino metálico|dobradiça metálica)\b/i, label: 'Molas / Pinos / Dobradiças' },
+        { re: /\b(fita led|led strip|led lamp kit|bateria|battery|usb-?c|interruptor|micro\s*switch)\b/i, label: 'Componentes Elétricos / LED' },
+        { re: /\b(superglue|supercola|cola instantânea|argola de chaveiro|keychain ring|o-?ring)\b/i, label: 'Cola / Argola / O-ring' }
+      ];
+      for (const c of checks) {
+        if (c.re.test(corpus)) add(c.label);
+      }
+    }
+    return found;
+  }
+
   window.parseBambuFile = async function (file) {
     const name = file.name || '';
     const lower = name.toLowerCase();
@@ -339,7 +375,12 @@
         buf,
         (entry) => {
           const e = entry.toLowerCase();
-          return e.endsWith('slice_info.config') || (e.includes('metadata/') && e.endsWith('.gcode')) || is3mfImageEntry(entry) || is3mfVideoEntry(entry);
+          return e.endsWith('slice_info.config')
+            || (e.includes('metadata/') && e.endsWith('.gcode'))
+            || (e.includes('metadata/') && e.endsWith('.json'))
+            || (e.includes('auxiliaries/') && /\.(txt|md|json)$/i.test(e))
+            || is3mfImageEntry(entry)
+            || is3mfVideoEntry(entry);
         },
         (entry) => is3mfImageEntry(entry) || is3mfVideoEntry(entry)
       );
@@ -351,13 +392,14 @@
       // Fallback or enrich from embedded gcode
       const gcodeKey = Object.keys(entries).find((k) => k.toLowerCase().endsWith('.gcode'));
       let gcodeThumb = '';
+      let gcodeSample = '';
       if (gcodeKey) {
         const gText = entries[gcodeKey];
-        const sample = gText.length > 220000
+        gcodeSample = gText.length > 220000
           ? gText.slice(0, 110000) + '\n' + gText.slice(-110000)
           : gText;
-        const gRes = parseGcodeText(sample, name);
-        gcodeThumb = extractGcodeThumbnailDataUrl(sample);
+        const gRes = parseGcodeText(gcodeSample, name);
+        gcodeThumb = extractGcodeThumbnailDataUrl(gcodeSample);
         if (!res || (res.totalWeight <= 0 && res.hours === 0 && res.mins === 0)) {
           res = gRes;
           res.source = '3mf-gcode';
@@ -384,6 +426,13 @@
         res.video = bestVideo;
       }
 
+      const metaTexts = [name];
+      for (const k of Object.keys(entries)) {
+        if (k === '__allNames' || k === gcodeKey) continue;
+        if (typeof entries[k] === 'string') metaTexts.push(entries[k]);
+      }
+      res.detectedAccessories = detectHardwareAccessories(metaTexts, gcodeSample, entries.__allNames);
+
       return res;
     }
 
@@ -401,6 +450,7 @@
       const res = parseGcodeText(text, name);
       const thumb = extractGcodeThumbnailDataUrl(text);
       if (thumb) res.thumbnailDataUrl = thumb;
+      res.detectedAccessories = detectHardwareAccessories([name], text, []);
       if (res.totalWeight <= 0 && res.hours === 0 && res.mins === 0) {
         throw new Error('Não encontrei peso ou tempo neste .gcode. Verifique se foi fatiado no Bambu Studio / OrcaSlicer.');
       }

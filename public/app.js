@@ -1,15 +1,25 @@
-// 3DEMIX — Core Application Engine (v2.25.2)
+// 3DEMIX — Core Application Engine (v2.25.3)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.25.2';
+const APP_VERSION = 'v2.25.3';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.25.3',
+    date: '16/12/2026',
+    title: 'Importação Limpa (Sem Herdar Dados) + Detector Real de Acessórios Extras',
+    current: true,
+    changes: [
+      'Ao importar um novo .gcode.3mf/.3mf/.gcode, a Calculadora agora limpa 100% os dados da peça anterior (Acessórios Extras volta para R$ 0,00, Embalagem para R$ 3,50, fotos, vídeo, oferta e modo de edição).',
+      'Novo detector automático que analisa o arquivo (guias/BOM embutidos, pausas M400 U1 no G-code, parafusos M2–M5, ímãs, rolamentos, molas, LED) e informa com clareza se há indício de acessório extra ou se está zerado em R$ 0,00.'
+    ]
+  },
+  {
     version: 'v2.25.2',
     date: '16/12/2026',
     title: 'Extração Automática de Vídeo + Fotos de Arquivos .gcode.3mf/.3mf',
-    current: true,
+    current: false,
     changes: [
       'Se o arquivo .gcode.3mf/.3mf importado na Calculadora contiver vídeo embutido (.mp4, .webm ou .mov até 20 MB), ele agora também é carregado automaticamente junto com as fotos e enviado para o Firebase Storage ao salvar.'
     ]
@@ -1942,11 +1952,61 @@ function compressImageDataUrlToJpeg(dataUrl, maxDim = 420) {
   });
 }
 
+function resetCalcFormForNewImport() {
+  editingProductId = null;
+  pendingRemovedStoragePaths = [];
+  pendingCalcPhotoDataUrl = null;
+  pendingCalcGallery = [];
+  if (pendingCalcVideo && pendingCalcVideo.file && pendingCalcVideo.url && pendingCalcVideo.url.startsWith('blob:')) {
+    try { URL.revokeObjectURL(pendingCalcVideo.url); } catch (_) {}
+  }
+  pendingCalcVideo = null;
+
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+  setVal('cName', '');
+  setVal('cHours', 0);
+  setVal('cMins', 0);
+  setVal('cLabor', 5);
+  setVal('cExtras', 0);
+  setVal('cPack', 3.5);
+  setVal('cMargin', 35);
+  setVal('cComparePrice', '');
+  setVal('cPhotoInput', '');
+  setVal('cVideoInput', '');
+
+  const showVitEl = document.getElementById('cShowVitrine');
+  const featEl = document.getElementById('cFeatured');
+  if (showVitEl) showVitEl.checked = true;
+  if (featEl) featEl.checked = false;
+
+  setCalcMediaStatus('');
+  updateCalcPhotoPreviewUI('');
+  updateEditModeUI();
+}
+
+function renderGcodeAccessoriesAlert(detected) {
+  const el = document.getElementById('gcodeAccessoriesAlert');
+  if (!el) return;
+  if (Array.isArray(detected) && detected.length > 0) {
+    el.className = 'p-3 rounded-xl text-xs border bg-amber-500/10 border-amber-500/35 text-amber-900 dark:text-amber-200';
+    el.innerHTML = `<strong>🔩 Possíveis acessórios extras encontrados no arquivo:</strong> ${detected.map(escapeHtml).join(' • ')}.<br><span class="opacity-85">O campo <strong>Acessórios Extras (R$)</strong> foi zerado em <strong>R$ 0,00</strong> — se você for usar esses itens na montagem, informe o custo real deles antes de salvar.</span>`;
+    el.classList.remove('hidden');
+  } else {
+    el.className = 'p-3 rounded-xl text-xs border bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200';
+    el.innerHTML = `<strong>✅ Nenhum acessório extra (parafuso, ímã, rolamento ou pausa) detectado neste arquivo.</strong> Formulário limpo da peça anterior — <strong>Acessórios Extras: R$ 0,00</strong> e <strong>Embalagem: R$ 3,50</strong>.`;
+    el.classList.remove('hidden');
+  }
+}
+
 async function processBambuFile(file) {
   const statusEl = document.getElementById('gcodeStatusMsg');
   statusEl.textContent = `Lendo "${file.name}"...`;
   try {
     const parsed = await window.parseBambuFile(file);
+
+    // Limpa 100% os campos e mídias da peça anterior antes de preencher o novo arquivo
+    resetCalcFormForNewImport();
+
     if (parsed.name) document.getElementById('cName').value = parsed.name;
     document.getElementById('cHours').value = parsed.hours;
     document.getElementById('cMins').value = parsed.mins;
@@ -1980,18 +2040,13 @@ async function processBambuFile(file) {
       }
       if (extractedEntries.length > 0) {
         extractedCount = extractedEntries.length;
-        // Mantém fotos já existentes na nuvem (se editando) e adiciona as extraídas do arquivo
-        const existingCloud = pendingCalcGallery.filter((g) => g && !g.isDataUrl);
-        pendingCalcGallery = [...extractedEntries, ...existingCloud];
+        pendingCalcGallery = extractedEntries;
         pendingCalcPhotoDataUrl = extractedEntries[0].url;
       }
     }
 
     let videoExtracted = false;
     if (parsed.video && parsed.video.blob) {
-      if (pendingCalcVideo && pendingCalcVideo.path) {
-        pendingRemovedStoragePaths.push(pendingCalcVideo.path);
-      }
       pendingCalcVideo = {
         file: parsed.video.blob,
         name: parsed.video.name || 'video-peca.mp4',
@@ -2001,12 +2056,11 @@ async function processBambuFile(file) {
       videoExtracted = true;
     }
 
-    if (extractedCount > 0 || videoExtracted) {
-      updateCalcPhotoPreviewUI(pendingCalcGallery[0] ? pendingCalcGallery[0].url : '');
-    }
-
+    updateCalcPhotoPreviewUI(pendingCalcGallery[0] ? pendingCalcGallery[0].url : '');
+    renderGcodeAccessoriesAlert(parsed.detectedAccessories || []);
     renderCalcFilamentsUI();
     recalc();
+
     const changesTxt = parsed.filamentChanges > 0 ? ` • ${parsed.filamentChanges} trocas AMS` : '';
     const photoTxt = extractedCount > 0
       ? ` • 📷 ${extractedCount} ${extractedCount === 1 ? 'foto' : 'fotos'}`
