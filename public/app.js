@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.25.7)
+// 3DEMIX — Core Application Engine (v2.26.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.25.7';
+const APP_VERSION = 'v2.26.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.26.0',
+    date: '16/12/2026',
+    title: 'Uso Próprio, Oficina & Presentes/Amostras a Preço de Custo + Fila da Produção',
+    current: true,
+    changes: [
+      'Novo botão 🏠 Uso Próprio na Calculadora e no menu ⋯ do Catálogo para imprimir peças para Uso Próprio, Oficina ou Presente/Amostra pagando apenas o Custo Real (filamento + energia + máquina A1, com opção de incluir embalagem ou mão de obra).',
+      'Desconta automaticamente os gramas do estoque, soma as horas no horímetro da A1, envia direto para a coluna "A Fazer" da Produção com selo dedicado (sem exigir PIX e sem WhatsApp para cliente) e avisa o grupo 3DEMIX EQUIPE.',
+      'Histórico separado em "🏠 Uso Próprio, Oficina & Presentes/Amostras" abaixo de Vendas (com opção de Estornar) — sem misturar nem distorcer Faturamento ou Meta de Lucro.'
+    ]
+  },
+  {
     version: 'v2.25.7',
     date: '16/12/2026',
     title: 'Escolha da Foto de Capa direto no Catálogo e na Calculadora',
-    current: true,
+    current: false,
     changes: [
       'No Catálogo, clique na foto da peça (ou no botão "📷 N fotos · ★ Capa" / menu ⋯) para ver toda a galeria, escolher qual foto será a ★ Capa principal da Vitrine ou remover fotos em 1 clique.',
       'Na Calculadora (cadastro/edição), clicar diretamente na miniatura ou no botão "Capa" já define imediatamente a foto principal da peça.',
@@ -579,6 +590,7 @@ const DEFAULT_STATE = {
     { id: 'c12', name: 'Régua Molde 4 Lados Brochurão 1º Ano (Lombada 2cm / Bordas 1,2cm)', filId: 'pla_branco', weight: 55, hours: 1, mins: 20, labor: 8, extras: 0, pack: 3.50, margin: 35 }
   ],
   sales: [],
+  internalUses: [],
   orders: [],
   expenses: [],
   consumptionLog: [],
@@ -999,8 +1011,9 @@ function computeChannelPrice(costTotal, channel, marginPct, opts = {}) {
 function computeTotalPrinterHours() {
   const base = Number(state.config.basePrinterHours) || 0;
   const fromSales = state.sales.reduce((sum, s) => sum + (Number(s.printHours) || 0), 0);
+  const fromInternal = (Array.isArray(state.internalUses) ? state.internalUses : []).reduce((sum, u) => sum + (Number(u.printHours) || 0), 0);
   const fromBridge = Number(state.printerAutoHours) || 0;
-  return base + fromSales + fromBridge;
+  return base + fromSales + fromInternal + fromBridge;
 }
 
 // =========================================================================
@@ -2590,6 +2603,7 @@ function renderCatalogAndSales() {
                 <button type="button" onclick="toggleCatalogMenu('catCardMenu-${p.id}', event)" title="Mais opções do produto" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer">⋯</button>
                 <div id="catCardMenu-${p.id}" class="cat-dropdown hidden absolute right-0 bottom-full mb-1.5 w-48 bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-xl p-1.5 z-30 text-xs space-y-0.5">
                   <button type="button" onclick="closeCatalogMenus(); loadToCalc('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">✏️ Editar na Calculadora</button>
+                  <button type="button" onclick="closeCatalogMenus(); openInternalUseModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold text-violet-700 dark:text-violet-300">🏠 Uso Próprio / Custo</button>
                   ${galleryCount > 1 ? `<button type="button" onclick="closeCatalogMenus(); openPhotoModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">🖼️ Escolher Foto de Capa</button>` : ''}
                   <button type="button" onclick="closeCatalogMenus(); openAdGeneratorModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">📝 Gerar Anúncio</button>
                   <button type="button" onclick="closeCatalogMenus(); openQuotePdfModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">📄 Orçamento PDF / Zap</button>
@@ -2637,6 +2651,8 @@ function renderCatalogAndSales() {
       </tr>
     `).join('');
   }
+
+  renderInternalUsesTable();
 }
 
 function exportSalesCSV() {
@@ -2918,6 +2934,281 @@ function confirmSale() {
   closeSaleModal();
   renderAll();
   toast('Venda registrada, estoque e horímetro atualizados!');
+}
+
+// =========================================================================
+// USO PRÓPRIO, OFICINA & PRESENTES/AMOSTRAS (PREÇO DE CUSTO)
+// =========================================================================
+const INTERNAL_USE_TYPES = {
+  uso_proprio: {
+    label: '🏠 Uso Próprio',
+    fullLabel: '🏠 Uso Próprio / Pessoal',
+    badgeCls: 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+  },
+  oficina: {
+    label: '🔧 Oficina',
+    fullLabel: '🔧 Oficina / Equipamento',
+    badgeCls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+  },
+  presente: {
+    label: '🎁 Presente / Amostra',
+    fullLabel: '🎁 Presente / Amostra / Marketing',
+    badgeCls: 'bg-pink-500/15 text-pink-700 dark:text-pink-300'
+  }
+};
+
+let activeInternalUseItem = null;
+
+function openInternalUseModal(prodId) {
+  let item = null;
+  if (prodId) {
+    const p = state.catalog.find((x) => x.id === prodId);
+    if (!p) return;
+    item = { ...p, _fromCatalog: true };
+  } else {
+    const calcItem = getCalcItem();
+    item = { id: editingProductId || ('calc_' + Date.now()), ...calcItem, _fromCatalog: false };
+  }
+  activeInternalUseItem = item;
+
+  document.getElementById('iuProdName').textContent = item.name || 'Peça 3D';
+  document.getElementById('iuType').value = 'uso_proprio';
+  document.getElementById('iuQty').value = 1;
+  document.getElementById('iuNotes').value = '';
+  document.getElementById('iuIncludePack').checked = false;
+  document.getElementById('iuIncludeLabor').checked = false;
+  document.getElementById('iuSendToProd').checked = true;
+
+  const assigneeEl = document.getElementById('iuAssignee');
+  if (assigneeEl) {
+    const team = (Array.isArray(state.team) ? state.team : []).filter((m) => m && m.active !== false);
+    assigneeEl.innerHTML = '<option value="">Sem responsável</option>' + team.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');
+  }
+
+  updateInternalUsePreview();
+  document.getElementById('internalUseModal').classList.remove('hidden');
+}
+
+function closeInternalUseModal() {
+  activeInternalUseItem = null;
+  document.getElementById('internalUseModal').classList.add('hidden');
+}
+
+function computeInternalUseCost(item, qty, includePack, includeLabor) {
+  const c = computeCosts(item);
+  const extras = Number(item.extras) || 0;
+  const pack = includePack ? (Number(item.pack) || 0) : 0;
+  const labor = includeLabor ? c.laborCost : 0;
+  const unitCost = c.filCost + c.energyCost + c.machineCost + extras + pack + labor;
+  return {
+    c,
+    unitCost,
+    totalCost: unitCost * qty,
+    extras,
+    pack,
+    labor
+  };
+}
+
+function updateInternalUsePreview() {
+  if (!activeInternalUseItem) return;
+  const qty = Math.max(1, parseInt(document.getElementById('iuQty').value, 10) || 1);
+  const incPack = Boolean(document.getElementById('iuIncludePack').checked);
+  const incLabor = Boolean(document.getElementById('iuIncludeLabor').checked);
+  const res = computeInternalUseCost(activeInternalUseItem, qty, incPack, incLabor);
+
+  const lines = [
+    `• Filamento (+falha): <strong>${brl(res.c.filCost * qty)}</strong> (${Math.round(res.c.totalWeight * qty)}g)`,
+    `• Energia CEMIG: <strong>${brl(res.c.energyCost * qty)}</strong>`,
+    `• Máquina A1 (depr. + manut.): <strong>${brl(res.c.machineCost * qty)}</strong> (${formatHoursShort(res.c.totalHours * qty)})`
+  ];
+  if (res.extras > 0) lines.push(`• Acessórios Extras: <strong>${brl(res.extras * qty)}</strong>`);
+  if (res.pack > 0) lines.push(`• Embalagem: <strong>${brl(res.pack * qty)}</strong>`);
+  if (res.labor > 0) lines.push(`• Mão de Obra: <strong>${brl(res.labor * qty)}</strong>`);
+
+  document.getElementById('iuCostBreakdown').innerHTML = lines.join('<br>');
+  document.getElementById('iuTotalCost').textContent = brl(res.totalCost);
+}
+
+function confirmInternalUse() {
+  if (!activeInternalUseItem) return;
+  const item = activeInternalUseItem;
+  const typeKey = document.getElementById('iuType').value || 'uso_proprio';
+  const typeMeta = INTERNAL_USE_TYPES[typeKey] || INTERNAL_USE_TYPES.uso_proprio;
+  const qty = Math.max(1, parseInt(document.getElementById('iuQty').value, 10) || 1);
+  const notes = (document.getElementById('iuNotes').value || '').trim();
+  const incPack = Boolean(document.getElementById('iuIncludePack').checked);
+  const incLabor = Boolean(document.getElementById('iuIncludeLabor').checked);
+  const sendToProd = Boolean(document.getElementById('iuSendToProd').checked);
+  const assigneeId = document.getElementById('iuAssignee')?.value || '';
+  const team = Array.isArray(state.team) ? state.team : [];
+  const assignee = assigneeId ? team.find((m) => m.id === assigneeId) : null;
+
+  const res = computeInternalUseCost(item, qty, incPack, incLabor);
+  const filsUsed = getProductFilaments(item).map((f) => ({
+    filId: f.filId,
+    grams: f.weight * qty
+  }));
+
+  let totalGrams = 0;
+  for (const u of filsUsed) {
+    const fil = state.filaments.find((f) => f.id === u.filId);
+    if (fil) fil.leftGrams = Math.max(0, fil.leftGrams - u.grams);
+    totalGrams += u.grams;
+  }
+
+  if (!Array.isArray(state.internalUses)) state.internalUses = [];
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const useId = 'iu_' + now;
+
+  state.internalUses.unshift({
+    id: useId,
+    ts: now,
+    date: new Date(now).toLocaleDateString('pt-BR'),
+    type: typeKey,
+    typeLabel: typeMeta.label,
+    prodId: item.id,
+    prodName: item.name,
+    filamentsUsed: filsUsed,
+    gramsUsed: Math.round(totalGrams),
+    printHours: res.c.totalHours * qty,
+    qty,
+    unitCost: Math.round(res.unitCost * 100) / 100,
+    totalCost: Math.round(res.totalCost * 100) / 100,
+    notes,
+    assigneeName: assignee ? assignee.name : ''
+  });
+
+  if (sendToProd) {
+    const orderId = 'o_' + now;
+    const orderCode = 'INT-' + String(now).slice(-4);
+    state.orders.unshift({
+      id: orderId,
+      orderCode,
+      createdAt: nowIso,
+      stageEnteredAt: now,
+      status: 'afazer',
+      isInternalUse: true,
+      internalUseType: typeKey,
+      internalUseId: useId,
+      saleRecorded: true,
+      paymentStatus: 'interno',
+      client: typeMeta.label,
+      whatsapp: '',
+      prodId: item.id,
+      prodName: item.name,
+      channelId: 'interno',
+      channelName: typeMeta.label,
+      qty,
+      unitPrice: Math.round(res.unitCost * 100) / 100,
+      deadline: '',
+      notes: notes || `${typeMeta.fullLabel} — Preço de custo`,
+      assigneeId: assignee ? assignee.id : '',
+      assigneeName: assignee ? assignee.name : '',
+      observations: []
+    });
+
+    // Avisa apenas o grupo interno 3DEMIX EQUIPE (nunca envia WhatsApp para cliente)
+    if (window.pushSystemNotification) {
+      const msg = `${typeMeta.label} *— Nova Impressão Interna (#${orderCode})*\nPeça: *${qty}x ${item.name}*\n💰 Custo real: ${brl(res.totalCost)} (${Math.round(totalGrams)}g • ${formatHoursShort(res.c.totalHours * qty)})${assignee ? `\n👤 Responsável: ${assignee.name}` : ''}${notes ? `\n📝 Obs.: ${notes}` : ''}`;
+      window.pushSystemNotification({
+        title: `${typeMeta.label}: ${qty}x ${item.name}`,
+        message: `Custo real ${brl(res.totalCost)} • Enviado para "A Fazer" na Produção.`,
+        origin: 'producao',
+        priority: 'info',
+        targetTab: 'producao',
+        dedupeKey: `internal_use_${useId}`,
+        whatsapp: {
+          groupOnly: true,
+          stage: 'internal_use',
+          orderId,
+          orderCode,
+          title: `${typeMeta.label} — ${item.name}`,
+          message: msg
+        }
+      });
+    }
+  }
+
+  if (window.logAudit) {
+    window.logAudit('create', 'Uso Interno', `Registrou ${typeMeta.label}: ${qty}x "${item.name}" — Custo real ${brl(res.totalCost)}${sendToProd ? ' (enviado p/ Produção)' : ''}`);
+  }
+
+  persist();
+  closeInternalUseModal();
+  renderAll();
+  toast(sendToProd
+    ? `${typeMeta.label}: "${item.name}" enviada para a Produção (A Fazer) a preço de custo!`
+    : `${typeMeta.label}: "${item.name}" registrada a preço de custo e estoque atualizado!`);
+}
+
+function deleteInternalUse(useId) {
+  if (window.requireAdmin && !window.requireAdmin('estornar registros de uso interno')) return;
+  if (!Array.isArray(state.internalUses)) return;
+  const rec = state.internalUses.find((u) => u.id === useId);
+  if (!rec) return;
+  if (!confirm(`Estornar ${rec.typeLabel} de "${rec.prodName}" e devolver ${rec.gramsUsed}g ao estoque?`)) return;
+
+  if (Array.isArray(rec.filamentsUsed)) {
+    for (const u of rec.filamentsUsed) {
+      const fil = state.filaments.find((f) => f.id === u.filId);
+      if (fil) fil.leftGrams = Math.min(fil.totalGrams || 1000, fil.leftGrams + u.grams);
+    }
+  }
+  state.internalUses = state.internalUses.filter((u) => u.id !== useId);
+  if (window.logAudit) window.logAudit('delete', 'Uso Interno', `Estornou ${rec.typeLabel}: ${rec.qty}x "${rec.prodName}"`);
+  persist();
+  renderAll();
+  toast('Registro de uso interno estornado e filamento devolvido ao estoque!');
+}
+
+function renderInternalUsesTable() {
+  const body = document.getElementById('internalUsesBody');
+  const countEl = document.getElementById('internalUsesCountBadge');
+  const totalsEl = document.getElementById('internalUsesTotalsBadge');
+  if (!body) return;
+
+  const list = Array.isArray(state.internalUses) ? state.internalUses : [];
+  if (countEl) countEl.textContent = `(${list.length})`;
+
+  if (totalsEl) {
+    const sums = { uso_proprio: 0, oficina: 0, presente: 0 };
+    list.forEach((u) => {
+      const k = INTERNAL_USE_TYPES[u.type] ? u.type : 'uso_proprio';
+      sums[k] += Number(u.totalCost) || 0;
+    });
+    const badges = [];
+    if (sums.uso_proprio > 0) badges.push(`<span class="px-2 py-1 rounded-lg bg-violet-500/15 text-violet-700 dark:text-violet-300">🏠 ${brl(sums.uso_proprio)}</span>`);
+    if (sums.oficina > 0) badges.push(`<span class="px-2 py-1 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300">🔧 ${brl(sums.oficina)}</span>`);
+    if (sums.presente > 0) badges.push(`<span class="px-2 py-1 rounded-lg bg-pink-500/15 text-pink-700 dark:text-pink-300">🎁 ${brl(sums.presente)}</span>`);
+    totalsEl.innerHTML = badges.join('');
+  }
+
+  if (list.length === 0) {
+    body.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-[var(--muted-foreground)]">Nenhum registro de Uso Próprio, Oficina ou Presente/Amostra ainda.</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = list.map((u) => {
+    const meta = INTERNAL_USE_TYPES[u.type] || INTERNAL_USE_TYPES.uso_proprio;
+    return `
+      <tr>
+        <td class="py-2 pr-3 text-[var(--muted-foreground)]">${escapeHtml(u.date || '')}</td>
+        <td class="py-2 px-2 font-semibold">
+          ${escapeHtml(u.prodName)}
+          ${u.notes ? `<div class="text-[10px] font-normal text-[var(--muted-foreground)]">${escapeHtml(u.notes)}</div>` : ''}
+        </td>
+        <td class="py-2 px-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.badgeCls}">${meta.label}</span></td>
+        <td class="py-2 px-2 text-right">${u.qty}</td>
+        <td class="py-2 px-2 text-right text-[var(--muted-foreground)]">${Math.round(u.gramsUsed || 0)}g</td>
+        <td class="py-2 px-2 text-right font-bold text-[var(--foreground)]">${brl(u.totalCost)}</td>
+        <td class="py-2 pl-2 text-right whitespace-nowrap">
+          <button type="button" onclick="deleteInternalUse('${u.id}')" class="text-xs text-[var(--error)] hover:underline cursor-pointer">Estornar</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
 function deleteSale(saleId) {
@@ -3521,7 +3812,9 @@ function moveOrderToStage(orderId, targetStageId) {
     window.logAudit('move', 'Produção', `Moveu pedido de ${order.client} (${order.qty}x ${order.prodName}): ${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}`);
   }
 
-  if (targetStageId === 'enviado' && !order.saleRecorded) {
+  if (targetStageId === 'enviado' && order.isInternalUse) {
+    toast(`✓ ${order.client || 'Uso interno'} concluído! Estoque e horímetro já contabilizados.`);
+  } else if (targetStageId === 'enviado' && !order.saleRecorded) {
     const p = state.catalog.find((x) => x.id === order.prodId);
     const ch = state.config.channels.find((c) => c.id === order.channelId) || state.config.channels[0];
     if (p && ch) {
@@ -3531,7 +3824,7 @@ function moveOrderToStage(orderId, targetStageId) {
     } else {
       toast(`Pedido movido para "${targetStage.label}".`);
     }
-  } else if (prevStatus === 'enviado' && order.saleRecorded) {
+  } else if (prevStatus === 'enviado' && order.saleRecorded && !order.isInternalUse) {
     toast(`Pedido voltou para "${targetStage.label}" (a venda já registrada não será duplicada).`);
   } else {
     toast(`Pedido movido para "${targetStage.label}".`);
@@ -4286,6 +4579,8 @@ function renderProductionBoard() {
                 const obsCount = Array.isArray(o.observations) ? o.observations.length : 0;
                 const createdBr = formatBrasiliaDateTime(o.createdAt || o.stageEnteredAt);
                 const isPixPaid = o.paymentStatus === 'pago';
+                const isInternal = Boolean(o.isInternalUse);
+                const internalMeta = isInternal ? (INTERNAL_USE_TYPES[o.internalUseType] || INTERNAL_USE_TYPES.uso_proprio) : null;
                 return `
                   <div draggable="true"
                        ondragstart="onOrderDragStart(event, '${o.id}')"
@@ -4302,23 +4597,25 @@ function renderProductionBoard() {
                     <div class="font-semibold text-[var(--primary)] leading-snug">${escapeHtml(o.prodName)}</div>
                     <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
                       <button type="button" onclick="openOrderObservationsModal('${o.id}')" class="px-2 py-0.5 rounded-full font-bold cursor-pointer ${o.assigneeName ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">${o.assigneeName ? `👤 ${escapeHtml(o.assigneeName)}` : '⚠️ Sem resp.'}</button>
-                      ${isPixPaid
-                        ? `<span class="px-2 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ PIX confirmado</span>`
-                        : `<button type="button" onclick="confirmOrderPixPayment('${o.id}')" title="Clique após conferir o comprovante PIX recebido" class="px-2 py-0.5 rounded-full font-bold cursor-pointer bg-amber-500/20 text-amber-800 dark:text-amber-200 hover:opacity-85">⏳ Aguardando PIX • Confirmar</button>`
+                      ${isInternal
+                        ? `<span class="px-2 py-0.5 rounded-full font-bold ${internalMeta.badgeCls}">${internalMeta.label} • Preço de custo</span>`
+                        : (isPixPaid
+                          ? `<span class="px-2 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ PIX confirmado</span>`
+                          : `<button type="button" onclick="confirmOrderPixPayment('${o.id}')" title="Clique após conferir o comprovante PIX recebido" class="px-2 py-0.5 rounded-full font-bold cursor-pointer bg-amber-500/20 text-amber-800 dark:text-amber-200 hover:opacity-85">⏳ Aguardando PIX • Confirmar</button>`)
                       }
                       ${staleMeta.stale ? `<span class="px-2 py-0.5 rounded-full font-extrabold bg-red-500/15 text-red-700 dark:text-red-300">🚨 Parado ${staleMeta.hours}h</span>` : ''}
                     </div>
                     ${o.notes ? `<div class="text-[11px] text-[var(--muted-foreground)] bg-[var(--card)] px-2 py-1 rounded-lg border border-[var(--border)]">🎨 ${escapeHtml(o.notes)}</div>` : ''}
                     <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] tabular-nums">
-                      <span class="text-[var(--muted-foreground)]">Total: <strong class="text-[var(--foreground)]">${brl(o.unitPrice * o.qty)}</strong></span>
+                      <span class="text-[var(--muted-foreground)]">${isInternal ? 'Custo:' : 'Total:'} <strong class="text-[var(--foreground)]">${brl(o.unitPrice * o.qty)}</strong></span>
                       <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${dm.badgeClass}">${dm.label}${o.deadline ? ` (${o.deadline.split('-').reverse().slice(0, 2).join('/')})` : ''}</span>
                     </div>
                     <div class="flex items-center gap-1 pt-1">
                       ${st.prev ? `<button onclick="retreatOrderStatus('${o.id}')" title="Voltar para etapa anterior" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">◀</button>` : ''}
-                      ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">✓ Venda lançada</span>`}
+                      ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">${isInternal ? '✓ Uso interno concluído' : '✓ Venda lançada'}</span>`}
                       <button onclick="openOrderObservationsModal('${o.id}')" title="Observações & Responsável do pedido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${obsCount > 0 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)] text-[var(--foreground)]'} hover:opacity-90 cursor-pointer">📝${obsCount > 0 ? ` ${obsCount}` : ''}</button>
                       <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
-                      <button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status via Robô WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>
+                      ${isInternal ? '' : `<button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status via Robô WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>`}
                     </div>
                   </div>
                 `;

@@ -516,6 +516,7 @@
               <button onclick="copyCalcWhatsAppQuote()" title="Copiar orçamento pronto para WhatsApp" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition cursor-pointer">💬 WhatsApp</button>
               <button onclick="openQuotePdfModal('__CALC__')" title="Gerar Orçamento Profissional em PDF" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 transition cursor-pointer">📄 PDF</button>
               <button onclick="printCalcThermalQuote()" title="Imprimir orçamento na Epson TM-T20 (80mm)" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 transition cursor-pointer">🖨️ 80mm</button>
+              <button onclick="openInternalUseModal(null)" title="Imprimir para Uso Próprio, Oficina ou Presente/Amostra a preço de custo" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-violet-600/15 text-violet-700 dark:text-violet-300 hover:opacity-90 transition cursor-pointer">🏠 Uso Próprio</button>
               <button id="btnSaveCatalog" onclick="saveCalcToCatalog(false)" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition shrink-0 cursor-pointer">+ Salvar</button>
             </div>
           </div>
@@ -850,6 +851,33 @@
               </tr>
             </thead>
             <tbody id="salesBody" class="divide-y divide-[var(--border)] tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Uso Próprio, Oficina & Presentes/Amostras (separado do Faturamento/Lucro) -->
+      <div id="internalUsesCard" class="friendly-card p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold">🏠 Uso Próprio, Oficina &amp; Presentes/Amostras <span id="internalUsesCountBadge" class="text-xs font-semibold text-[var(--muted-foreground)]">(0)</span></h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Impressões a preço de custo — descontam filamento e somam horas na A1, mas <strong>não entram</strong> no Faturamento nem na Meta de Lucro.</p>
+          </div>
+          <div id="internalUsesTotalsBadge" class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold tabular-nums"></div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+                <th class="py-2 pr-3 font-semibold whitespace-nowrap">Data</th>
+                <th class="py-2 px-2 font-semibold">Peça</th>
+                <th class="py-2 px-2 font-semibold whitespace-nowrap">Destino</th>
+                <th class="py-2 px-2 font-semibold text-right whitespace-nowrap">Qtd</th>
+                <th class="py-2 px-2 font-semibold text-right whitespace-nowrap">Filamento</th>
+                <th class="py-2 px-2 font-semibold text-right whitespace-nowrap">Custo Real</th>
+                <th class="py-2 pl-2 font-semibold text-right whitespace-nowrap">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="internalUsesBody" class="divide-y divide-[var(--border)] tabular-nums"></tbody>
           </table>
         </div>
       </div>
@@ -1922,6 +1950,75 @@
       <div class="flex justify-end gap-2">
         <button onclick="closeCareCardModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] cursor-pointer">Cancelar</button>
         <button onclick="generateCareCardPdf()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">🖨️ Gerar Folha / PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Uso Próprio / Oficina / Presente & Amostra (Preço de Custo) -->
+  <div id="internalUseModal" onclick="closeInternalUseModal()" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="friendly-card max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-extrabold">🏠 Imprimir a Preço de Custo (Uso Interno)</h3>
+          <p id="iuProdName" class="text-xs font-semibold text-[var(--primary)] mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeInternalUseModal()" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer text-sm font-bold">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">Destino da Impressão</label>
+          <select id="iuType" onchange="updateInternalUsePreview()" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-semibold">
+            <option value="uso_proprio">🏠 Uso Próprio / Pessoal</option>
+            <option value="oficina">🔧 Oficina / Equipamento</option>
+            <option value="presente">🎁 Presente / Amostra / Marketing</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">Quantidade</label>
+            <input id="iuQty" type="number" min="1" step="1" value="1" oninput="updateInternalUsePreview()" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">Responsável (opcional)</label>
+            <select id="iuAssignee" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]"></select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">Observação / Motivo (opcional)</label>
+          <input id="iuNotes" type="text" placeholder="Ex: Para minha A1, brinde cliente, teste de cor..." class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+        </div>
+
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+          <div class="text-[11px] font-bold text-[var(--foreground)]">Composição do Custo Real (Lucro R$ 0,00 • Sem taxas)</div>
+          <div id="iuCostBreakdown" class="text-[11px] text-[var(--muted-foreground)] space-y-0.5 tabular-nums"></div>
+          <div class="flex flex-wrap items-center gap-3 pt-1 border-t border-[var(--border)]">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px]">
+              <input id="iuIncludePack" type="checkbox" onchange="updateInternalUsePreview()" class="accent-[var(--primary)]" />
+              <span>Incluir Embalagem</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px]">
+              <input id="iuIncludeLabor" type="checkbox" onchange="updateInternalUsePreview()" class="accent-[var(--primary)]" />
+              <span>Incluir Mão de Obra</span>
+            </label>
+          </div>
+          <div class="flex items-center justify-between pt-1.5 border-t border-[var(--border)]">
+            <span class="font-bold text-[var(--foreground)]">Custo Real Total:</span>
+            <strong id="iuTotalCost" class="text-base font-extrabold text-[var(--primary)] tabular-nums">R$ 0,00</strong>
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-violet-500/10 border border-violet-500/25 cursor-pointer">
+          <input id="iuSendToProd" type="checkbox" checked class="accent-[var(--primary)]" />
+          <span class="text-[11px] font-bold text-violet-800 dark:text-violet-200">Enviar direto para a fila da Produção (coluna "A Fazer")</span>
+        </label>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onclick="closeInternalUseModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] cursor-pointer">Cancelar</button>
+        <button type="button" onclick="confirmInternalUse()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Confirmar</button>
       </div>
     </div>
   </div>
