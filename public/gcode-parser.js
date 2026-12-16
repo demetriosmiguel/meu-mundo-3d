@@ -99,7 +99,7 @@
   }
 
   // Minimal ZIP entry extractor for .3mf using native DecompressionStream('deflate-raw')
-  async function extractZipEntries(arrayBuffer, targetPredicate) {
+  async function extractZipEntries(arrayBuffer, targetPredicate, binaryPredicate) {
     const view = new DataView(arrayBuffer);
     const bytes = new Uint8Array(arrayBuffer);
     const decoder = new TextDecoder('utf-8');
@@ -137,19 +137,87 @@
       const lhExtraLen = view.getUint16(localHeaderOffset + 28, true);
       const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
       const compData = bytes.subarray(dataStart, dataStart + compSize);
+      const isBinary = typeof binaryPredicate === 'function' && binaryPredicate(entryName);
 
       if (method === 0) {
-        results[entryName] = decoder.decode(compData);
+        results[entryName] = isBinary ? compData.slice() : decoder.decode(compData);
       } else if (method === 8 && typeof DecompressionStream !== 'undefined') {
         const ds = new DecompressionStream('deflate-raw');
         const writer = ds.writable.getWriter();
         writer.write(compData);
         writer.close();
         const decompressed = await new Response(ds.readable).arrayBuffer();
-        results[entryName] = decoder.decode(decompressed);
+        results[entryName] = isBinary ? new Uint8Array(decompressed) : decoder.decode(decompressed);
       }
     }
     return results;
+  }
+
+  function bytesToDataUrl(uint8, entryName) {
+    if (!uint8 || !uint8.length) return '';
+    const lower = String(entryName || '').toLowerCase();
+    const mime = lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+      ? 'image/jpeg'
+      : lower.endsWith('.webp')
+        ? 'image/webp'
+        : 'image/png';
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < uint8.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, uint8.subarray(i, i + chunk));
+    }
+    return `data:${mime};base64,${btoa(binary)}`;
+  }
+
+  function is3mfImageEntry(entryName) {
+    const e = String(entryName || '').toLowerCase();
+    if (!/\.(png|jpe?g|webp)$/i.test(e)) return false;
+    if (e.includes('pick_') || e.includes('top_') || e.includes('no_light')) return false;
+    return (
+      e.includes('model pictures/')
+      || e.includes('auxiliaries/.thumbnails/')
+      || e.includes('metadata/plate_')
+      || e.includes('thumbnail')
+      || e.includes('cover')
+    );
+  }
+
+  function pickBest3mfImageKey(entries) {
+    const imgKeys = Object.keys(entries).filter((k) => entries[k] instanceof Uint8Array && entries[k].length > 500);
+    if (imgKeys.length === 0) return null;
+    const score = (k) => {
+      const e = k.toLowerCase();
+      if (e.includes('model pictures/')) return 100; // Foto real da peça pronta (MakerWorld / Bambu Studio)
+      if (/metadata\/plate_1\.(png|jpe?g|webp)$/.test(e)) return 85;
+      if (/metadata\/plate_\d+\.(png|jpe?g|webp)$/.test(e)) return 80;
+      if (e.includes('thumbnail_300x300') || e.includes('thumbnail_middle')) return 70;
+      if (e.includes('cover')) return 65;
+      if (e.includes('thumbnail')) return 60;
+      return 40;
+    };
+    imgKeys.sort((a, b) => {
+      const diff = score(b) - score(a);
+      if (diff !== 0) return diff;
+      return (entries[b]?.length || 0) - (entries[a]?.length || 0);
+    });
+    return imgKeys[0];
+  }
+
+  function extractGcodeThumbnailDataUrl(text) {
+    if (!text) return '';
+    const regex = /;\s*thumbnail(?:_JPG|_QOI)?\s+begin\s+\d+x\d+\s+\d+[\r\n]+([\s\S]*?);\s*thumbnail(?:_JPG|_QOI)?\s+end/gi;
+    let bestB64 = '';
+    let bestMime = 'image/png';
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      const isJpg = /thumbnail_JPG/i.test(match[0]);
+      const cleaned = match[1].replace(/^;\s*/gm, '').replace(/[\r\n\s]+/g, '');
+      if (cleaned.length > bestB64.length) {
+        bestB64 = cleaned;
+        bestMime = isJpg ? 'image/jpeg' : 'image/png';
+      }
+    }
+    return bestB64.length > 200 ? `data:${bestMime};base64,${bestB64}` : '';
   }
 
   function parseSliceInfoXml(xmlText, fileName) {
@@ -216,10 +284,14 @@
 
     if (lower.endsWith('.3mf')) {
       const buf = await file.arrayBuffer();
-      const entries = await extractZipEntries(buf, (entry) => {
-        const e = entry.toLowerCase();
-        return e.endsWith('slice_info.config') || (e.includes('metadata/') && e.endsWith('.gcode'));
-      });
+      const entries = await extractZipEntries(
+        buf,
+        (entry) => {
+          const e = entry.toLowerCase();
+          return e.endsWith('slice_info.config') || (e.includes('metadata/') && e.endsWith('.gcode')) || is3mfImageEntry(entry);
+        },
+        (entry) => is3mfImageEntry(entry)
+      );
 
       // Prefer Metadata/slice_info.config (fast, structured, multi-color)
       const sliceKey = Object.keys(entries).find((k) => k.toLowerCase().endsWith('slice_info.config'));
@@ -227,12 +299,14 @@
 
       // Fallback or enrich from embedded gcode
       const gcodeKey = Object.keys(entries).find((k) => k.toLowerCase().endsWith('.gcode'));
+      let gcodeThumb = '';
       if (gcodeKey) {
         const gText = entries[gcodeKey];
         const sample = gText.length > 220000
           ? gText.slice(0, 110000) + '\n' + gText.slice(-110000)
           : gText;
         const gRes = parseGcodeText(sample, name);
+        gcodeThumb = extractGcodeThumbnailDataUrl(sample);
         if (!res || (res.totalWeight <= 0 && res.hours === 0 && res.mins === 0)) {
           res = gRes;
           res.source = '3mf-gcode';
@@ -244,6 +318,14 @@
       if (!res || (res.totalWeight <= 0 && res.hours === 0 && res.mins === 0)) {
         throw new Error('Este .3mf parece não estar fatiado. No Bambu Studio, clique em "Fatiar placa" e exporte como .gcode.3mf ou .gcode.');
       }
+
+      const bestImgKey = pickBest3mfImageKey(entries);
+      if (bestImgKey) {
+        res.thumbnailDataUrl = bytesToDataUrl(entries[bestImgKey], bestImgKey);
+      } else if (gcodeThumb) {
+        res.thumbnailDataUrl = gcodeThumb;
+      }
+
       return res;
     }
 
@@ -259,6 +341,8 @@
         text = head + '\n' + tail;
       }
       const res = parseGcodeText(text, name);
+      const thumb = extractGcodeThumbnailDataUrl(text);
+      if (thumb) res.thumbnailDataUrl = thumb;
       if (res.totalWeight <= 0 && res.hours === 0 && res.mins === 0) {
         throw new Error('Não encontrei peso ou tempo neste .gcode. Verifique se foi fatiado no Bambu Studio / OrcaSlicer.');
       }

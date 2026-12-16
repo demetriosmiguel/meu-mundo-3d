@@ -1,15 +1,25 @@
-// 3DEMIX — Core Application Engine (v2.23.1)
+// 3DEMIX — Core Application Engine (v2.24.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.23.1';
+const APP_VERSION = 'v2.24.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.24.0',
+    date: '16/12/2026',
+    title: 'Importação Automática da Foto de Capa de Arquivos .gcode.3mf e .gcode',
+    current: true,
+    changes: [
+      'Ao importar arquivos fatiados (.gcode.3mf, .3mf ou .gcode) na Calculadora, a imagem da peça embutida (Model Pictures / plate_1 / thumbnail) é extraída e carregada automaticamente como foto do produto.',
+      'Compressão automática com fundo branco para PNGs transparentes do Bambu Studio/OrcaSlicer, pronta para salvar no catálogo e publicar na Vitrine sem precisar subir foto manualmente.'
+    ]
+  },
+  {
     version: 'v2.23.1',
     date: '15/12/2026',
     title: 'Observações com Histórico nas Tarefas + Resumo Obrigatório ao Concluir',
-    current: true,
+    current: false,
     changes: [
       'Botão 📝 de Observações em cada tarefa com histórico permanente (data/hora de Brasília, autor e envio automático no grupo 3DEMIX EQUIPE + privado do responsável).',
       'Resumo de Conclusão obrigatório ao fechar qualquer tarefa (botão Concluir ou arrastar para Concluído), exibido no card concluído e enviado no WhatsApp.'
@@ -1612,6 +1622,32 @@ function matchFilamentFromSlicer(typeStr, colorHex, fallbackIdx) {
   return (pool[fallbackIdx % pool.length] || getDefaultFilament()).id;
 }
 
+function compressImageDataUrlToJpeg(dataUrl, maxDim = 420) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        let w = img.width || maxDim;
+        let h = img.height || maxDim;
+        if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+        else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error('Falha ao decodificar miniatura do arquivo.'));
+    img.src = dataUrl;
+  });
+}
+
 async function processBambuFile(file) {
   const statusEl = document.getElementById('gcodeStatusMsg');
   statusEl.textContent = `Lendo "${file.name}"...`;
@@ -1630,11 +1666,28 @@ async function processBambuFile(file) {
       calcFilamentRows = [{ filId: getDefaultFilament().id, weight: Math.round(parsed.totalWeight) }];
     }
 
+    let photoExtracted = false;
+    if (parsed.thumbnailDataUrl) {
+      try {
+        pendingCalcPhotoDataUrl = await compressImageDataUrlToJpeg(parsed.thumbnailDataUrl, 420);
+        updateCalcPhotoPreviewUI(pendingCalcPhotoDataUrl);
+        photoExtracted = true;
+      } catch (_) {
+        // Fallback: usa a miniatura original se a compressão em canvas falhar
+        if (parsed.thumbnailDataUrl.length < 350000) {
+          pendingCalcPhotoDataUrl = parsed.thumbnailDataUrl;
+          updateCalcPhotoPreviewUI(pendingCalcPhotoDataUrl);
+          photoExtracted = true;
+        }
+      }
+    }
+
     renderCalcFilamentsUI();
     recalc();
     const changesTxt = parsed.filamentChanges > 0 ? ` • ${parsed.filamentChanges} trocas AMS` : '';
-    statusEl.textContent = `✓ Importado: ${parsed.totalWeight}g • ${parsed.hours}h${String(parsed.mins).padStart(2, '0')} (${calcFilamentRows.length} ${calcFilamentRows.length === 1 ? 'cor' : 'cores'})${changesTxt}`;
-    toast('Dados do Bambu Studio preenchidos automaticamente!');
+    const photoTxt = photoExtracted ? ' • 📷 Foto extraída!' : '';
+    statusEl.textContent = `✓ Importado: ${parsed.totalWeight}g • ${parsed.hours}h${String(parsed.mins).padStart(2, '0')} (${calcFilamentRows.length} ${calcFilamentRows.length === 1 ? 'cor' : 'cores'})${changesTxt}${photoTxt}`;
+    toast(photoExtracted ? 'Dados e foto do arquivo fatiado preenchidos automaticamente!' : 'Dados do Bambu Studio preenchidos automaticamente!');
   } catch (err) {
     statusEl.textContent = `⚠ ${err.message || 'Não foi possível ler o arquivo.'}`;
     toast(err.message || 'Erro ao importar arquivo.');
