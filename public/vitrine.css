@@ -2398,6 +2398,16 @@ main {
   gap: 0.75rem;
   padding: clamp(0.75rem, 2.5vw, 1.25rem);
   background: #f8fafc;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.detalhe__midia-slot {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
 }
 
 .detalhe__video {
@@ -2413,34 +2423,66 @@ main {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  z-index: 3;
-  width: 2.2rem;
-  height: 2.2rem;
+  z-index: 4;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 999px;
-  border: 0;
-  background: rgba(15, 23, 42, 0.65);
-  color: #fff;
-  font-size: 1.4rem;
-  line-height: 1;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.88);
+  color: #0f172a;
+  box-shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.22);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 0.15s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+.detalhe__nav svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  pointer-events: none;
 }
 .detalhe__nav:hover {
-  background: rgba(15, 23, 42, 0.9);
+  background: #ffffff;
+  box-shadow: 0 6px 18px -2px rgba(15, 23, 42, 0.28);
+}
+.detalhe__nav:active {
+  transform: translateY(-50%) scale(0.92);
 }
 .detalhe__nav--ant {
-  left: 0.5rem;
+  left: 0.6rem;
 }
 .detalhe__nav--prox {
-  right: 0.5rem;
+  right: 0.6rem;
+}
+
+.detalhe__contador {
+  position: absolute;
+  right: 0.65rem;
+  bottom: 0.6rem;
+  z-index: 3;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.68);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
 }
 
 .detalhe__thumbs {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .detalhe__thumb {
@@ -2452,6 +2494,8 @@ main {
   border: 2px solid transparent;
   background: var(--fundo, #f1f5f9);
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: border-color 0.15s ease, transform 0.15s ease;
   display: grid;
   place-items: center;
@@ -2461,6 +2505,7 @@ main {
   height: 100%;
   object-fit: cover;
   display: block;
+  pointer-events: none;
 }
 .detalhe__thumb[aria-pressed="true"] {
   border-color: var(--acao, #0284c7);

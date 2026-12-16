@@ -1,15 +1,25 @@
-// 3DEMIX — Core Application Engine (v2.25.3)
+// 3DEMIX — Core Application Engine (v2.25.4)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.25.3';
+const APP_VERSION = 'v2.25.4';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.25.4',
+    date: '16/12/2026',
+    title: 'Carrossel da Vitrine Mais Fluido (Zero Seleção Azul, Setas Vidro, Swipe e Teclado)',
+    current: true,
+    changes: [
+      'Botões de navegação da galeria de fotos da Vitrine redesenhados em efeito vidro com SVG nítido, fixos no DOM e com user-select: none (fim da seleção azul ao clicar rápido).',
+      'Adicionado contador discreto (ex: 2 / 4), suporte a deslizar o dedo (swipe) no celular e setas ← / → no teclado.'
+    ]
+  },
+  {
     version: 'v2.25.3',
     date: '16/12/2026',
     title: 'Importação Limpa (Sem Herdar Dados) + Detector Real de Acessórios Extras',
-    current: true,
+    current: false,
     changes: [
       'Ao importar um novo .gcode.3mf/.3mf/.gcode, a Calculadora agora limpa 100% os dados da peça anterior (Acessórios Extras volta para R$ 0,00, Embalagem para R$ 3,50, fotos, vídeo, oferta e modo de edição).',
       'Novo detector automático que analisa o arquivo (guias/BOM embutidos, pausas M400 U1 no G-code, parafusos M2–M5, ímãs, rolamentos, molas, LED) e informa com clareza se há indício de acessório extra ou se está zerado em R$ 0,00.'

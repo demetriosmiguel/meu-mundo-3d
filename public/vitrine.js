@@ -354,7 +354,29 @@ function desenharPeca(produto, cores, indice) {
   return cartao;
 }
 
+function criarSetaSvg(direcao) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', direcao === 'ant' ? 'M15 18l-6-6 6-6' : 'M9 6l6 6-6 6');
+  svg.append(path);
+  return svg;
+}
+
+let tecladoDetalheListener = null;
+
 function desenharDetalhe() {
+  if (tecladoDetalheListener) {
+    window.removeEventListener('keydown', tecladoDetalheListener);
+    tecladoDetalheListener = null;
+  }
   if (!pecaAberta) return;
   const produto = pecaAberta;
   const midias = midiasDaPeca(produto);
@@ -362,12 +384,21 @@ function desenharDetalhe() {
 
   const fotoCol = criar('div', 'detalhe__galeria');
   const palco = criar('div', 'detalhe__foto');
+  const slotMidia = criar('div', 'detalhe__midia-slot');
+  const contador = midias.length > 1 ? criar('span', 'detalhe__contador numeros') : null;
   const thumbs = criar('div', 'detalhe__thumbs');
 
-  const renderPalco = () => {
-    palco.replaceChildren();
+  const atualizarThumbs = () => {
+    for (let i = 0; i < thumbs.children.length; i++) {
+      thumbs.children[i].setAttribute('aria-pressed', String(i === indiceAtivo));
+    }
+    if (contador) contador.textContent = `${indiceAtivo + 1} / ${midias.length}`;
+  };
+
+  const renderSlot = () => {
+    slotMidia.replaceChildren();
     if (midias.length === 0) {
-      palco.append(fotoDaPeca(produto), seloDaPeca(produto));
+      slotMidia.append(fotoDaPeca(produto), seloDaPeca(produto));
       return;
     }
     const atual = midias[indiceAtivo] || midias[0];
@@ -379,43 +410,76 @@ function desenharDetalhe() {
       vid.controls = true;
       vid.playsInline = true;
       vid.preload = 'metadata';
-      palco.append(vid);
+      slotMidia.append(vid);
     } else {
       const img = document.createElement('img');
       img.src = atual.src;
       img.alt = produto.name;
       img.decoding = 'async';
-      palco.append(img, seloDaPeca(produto));
+      img.draggable = false;
+      slotMidia.append(img, seloDaPeca(produto));
     }
-
-    if (midias.length > 1) {
-      const prev = criar('button', 'detalhe__nav detalhe__nav--ant', '‹');
-      prev.type = 'button';
-      prev.setAttribute('aria-label', 'Mídia anterior');
-      prev.addEventListener('click', () => {
-        indiceAtivo = (indiceAtivo - 1 + midias.length) % midias.length;
-        renderPalco();
-        atualizarThumbs();
-      });
-      const next = criar('button', 'detalhe__nav detalhe__nav--prox', '›');
-      next.type = 'button';
-      next.setAttribute('aria-label', 'Próxima mídia');
-      next.addEventListener('click', () => {
-        indiceAtivo = (indiceAtivo + 1) % midias.length;
-        renderPalco();
-        atualizarThumbs();
-      });
-      palco.append(prev, next);
-    }
+    atualizarThumbs();
   };
 
-  const atualizarThumbs = () => {
-    for (let i = 0; i < thumbs.children.length; i++) {
-      thumbs.children[i].setAttribute('aria-pressed', String(i === indiceAtivo));
-    }
+  const irPara = (novoIndice) => {
+    if (midias.length <= 1) return;
+    indiceAtivo = (novoIndice + midias.length) % midias.length;
+    renderSlot();
   };
+
+  palco.append(slotMidia);
 
   if (midias.length > 1) {
+    const prev = criar('button', 'detalhe__nav detalhe__nav--ant');
+    prev.type = 'button';
+    prev.setAttribute('aria-label', 'Foto anterior');
+    prev.append(criarSetaSvg('ant'));
+    prev.addEventListener('mousedown', (e) => e.preventDefault());
+    prev.addEventListener('click', (e) => {
+      e.stopPropagation();
+      irPara(indiceAtivo - 1);
+    });
+
+    const next = criar('button', 'detalhe__nav detalhe__nav--prox');
+    next.type = 'button';
+    next.setAttribute('aria-label', 'Próxima foto');
+    next.append(criarSetaSvg('prox'));
+    next.addEventListener('mousedown', (e) => e.preventDefault());
+    next.addEventListener('click', (e) => {
+      e.stopPropagation();
+      irPara(indiceAtivo + 1);
+    });
+
+    palco.append(prev, next);
+    if (contador) palco.append(contador);
+
+    // Suporte a deslizar o dedo (swipe) no celular
+    let toqueInicioX = 0;
+    let toqueInicioY = 0;
+    palco.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      toqueInicioX = e.touches[0].clientX;
+      toqueInicioY = e.touches[0].clientY;
+    }, { passive: true });
+    palco.addEventListener('touchend', (e) => {
+      if (e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - toqueInicioX;
+      const dy = e.changedTouches[0].clientY - toqueInicioY;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        irPara(dx < 0 ? indiceAtivo + 1 : indiceAtivo - 1);
+      }
+    }, { passive: true });
+
+    // Setas do teclado (← / →) enquanto o modal da peça estiver aberto
+    tecladoDetalheListener = (e) => {
+      const dialog = porId('janelaPeca');
+      if (!dialog || !dialog.open) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); irPara(indiceAtivo - 1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); irPara(indiceAtivo + 1); }
+    };
+    window.addEventListener('keydown', tecladoDetalheListener);
+
     midias.forEach((m, i) => {
       const btn = criar('button', m.tipo === 'video' ? 'detalhe__thumb detalhe__thumb--video' : 'detalhe__thumb');
       btn.type = 'button';
@@ -428,18 +492,16 @@ function desenharDetalhe() {
         ti.src = m.src;
         ti.alt = '';
         ti.loading = 'lazy';
+        ti.draggable = false;
         btn.append(ti);
       }
-      btn.addEventListener('click', () => {
-        indiceAtivo = i;
-        renderPalco();
-        atualizarThumbs();
-      });
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => irPara(i));
       thumbs.append(btn);
     });
   }
 
-  renderPalco();
+  renderSlot();
   fotoCol.append(palco);
   if (midias.length > 1) fotoCol.append(thumbs);
 
