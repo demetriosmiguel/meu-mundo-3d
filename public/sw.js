@@ -1,4 +1,4 @@
-const CACHE_NAME = '3demix-v2.26.1';
+const CACHE_NAME = '3demix-v2.26.2';
 const CORE_ASSETS = [
   '/',
   '/index.html',

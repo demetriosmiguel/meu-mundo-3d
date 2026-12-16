@@ -1,15 +1,24 @@
-// 3DEMIX — Core Application Engine (v2.26.1)
+// 3DEMIX — Core Application Engine (v2.26.2)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.26.1';
+const APP_VERSION = 'v2.26.2';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.26.2',
+    date: '16/12/2026',
+    title: 'Correção do Aviso WhatsApp para Uso Próprio / Oficina / Presentes',
+    current: true,
+    changes: [
+      'Corrigidos os parâmetros de disparo em confirmInternalUse (whatsappGroupMessage + whatsappTargets) para que impressões de Uso Próprio, Oficina e Presente/Amostra avisem imediatamente no grupo 3DEMIX EQUIPE e no privado do responsável atribuído.'
+    ]
+  },
+  {
     version: 'v2.26.1',
     date: '16/12/2026',
     title: 'Miniatura da Peça com Zoom ao Passar o Mouse nos Cards da Produção',
-    current: true,
+    current: false,
     changes: [
       'Cada card na aba Produção agora exibe uma miniatura discreta da peça ao lado do nome; ao passar o mouse por cima, a foto amplia automaticamente (280×280px) para conferir rapidamente qual peça imprimir.'
     ]
@@ -3137,24 +3146,22 @@ function confirmInternalUse() {
       observations: []
     });
 
-    // Avisa apenas o grupo interno 3DEMIX EQUIPE (nunca envia WhatsApp para cliente)
+    // Avisa o grupo interno 3DEMIX EQUIPE e, se houver responsável atribuído, também no privado dele
     if (window.pushSystemNotification) {
       const msg = `${typeMeta.label} *— Nova Impressão Interna (#${orderCode})*\nPeça: *${qty}x ${item.name}*\n💰 Custo real: ${brl(res.totalCost)} (${Math.round(totalGrams)}g • ${formatHoursShort(res.c.totalHours * qty)})${assignee ? `\n👤 Responsável: ${assignee.name}` : ''}${notes ? `\n📝 Obs.: ${notes}` : ''}`;
+      const waTargets = assignee && assignee.whatsapp
+        ? [{ name: assignee.name, phone: assignee.whatsapp, message: msg }]
+        : [];
       window.pushSystemNotification({
+        eventKey: `internal_use_${useId}`,
         title: `${typeMeta.label}: ${qty}x ${item.name}`,
-        message: `Custo real ${brl(res.totalCost)} • Enviado para "A Fazer" na Produção.`,
-        origin: 'producao',
+        body: `Custo real ${brl(res.totalCost)} • Enviado para "A Fazer" na Produção.`,
+        category: 'producao',
         priority: 'info',
-        targetTab: 'producao',
-        dedupeKey: `internal_use_${useId}`,
-        whatsapp: {
-          groupOnly: true,
-          stage: 'internal_use',
-          orderId,
-          orderCode,
-          title: `${typeMeta.label} — ${item.name}`,
-          message: msg
-        }
+        entityType: 'order',
+        entityId: orderId,
+        whatsappGroupMessage: msg,
+        whatsappTargets: waTargets
       });
     }
   }
