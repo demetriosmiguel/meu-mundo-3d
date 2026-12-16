@@ -29,7 +29,31 @@ jobs:
 
       # O login FTP da Hostinger ja cai dentro de public_html: server-dir ./
       # security loose: o certificado TLS do host nao bate com o IP.
+      # Em 15/12/2026 o deploy falhou com "Timeout (control socket)": o
+      # servidor nao respondeu a conexao FTPS. Por isso a primeira tentativa
+      # nao derruba o job e, se ela falhar, tentamos de novo apos uma pausa.
       - name: Enviar por FTP
+        id: ftp_primeira_tentativa
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          security: loose
+          local-dir: ./_site/
+          server-dir: ./
+
+      - name: Aguardar antes de tentar de novo
+        if: steps.ftp_primeira_tentativa.outcome == 'failure'
+        run: |
+          echo "Primeira tentativa de FTP falhou; aguardando 60s para tentar de novo."
+          sleep 60
+
+      - name: Enviar por FTP (segunda tentativa)
+        if: steps.ftp_primeira_tentativa.outcome == 'failure'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
