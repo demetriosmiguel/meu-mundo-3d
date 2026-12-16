@@ -1,0 +1,31 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Verifica se o usuário autenticado é dono ou membro ativo da loja storeUid
+    function isStoreMember(storeUid) {
+      return request.auth != null
+        && (
+          request.auth.uid == storeUid
+          || firestore.exists(/databases/(default)/documents/users/$(storeUid)/members/$(request.auth.uid))
+        );
+    }
+
+    // Galeria de fotos e vídeos dos produtos da vitrine 3DEMIX
+    match /stores/{storeUid}/products/{productId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isStoreMember(storeUid)
+        && request.resource != null
+        && request.resource.size <= 25 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('video/.*')
+        );
+      allow delete: if isStoreMember(storeUid);
+    }
+
+    // Bloqueia qualquer outro caminho por padrão
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

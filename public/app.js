@@ -1,15 +1,26 @@
-// 3DEMIX — Core Application Engine (v2.24.0)
+// 3DEMIX — Core Application Engine (v2.25.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.24.0';
+const APP_VERSION = 'v2.25.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.25.0',
+    date: '16/12/2026',
+    title: 'Galeria com até 6 Fotos + Vídeo Curto por Peça + Monitor de Uso (5 GB)',
+    current: true,
+    changes: [
+      'Agora é possível enviar até 6 fotos por produto (com escolha de foto de capa) e 1 vídeo curto (MP4/WebM/MOV até 20 MB) direto na Calculadora.',
+      'Vitrine 3demix.com.br ganhou carrossel interativo de fotos + player de vídeo embutido no detalhe da peça e selos discretos nos cards.',
+      'Nova sub-aba ☁️ Armazenamento em Estoque & Config mostrando barra de uso do limite grátis de 5 GB do Firebase Storage, arquivos mais pesados e limpeza em 1 clique de arquivos órfãos.'
+    ]
+  },
+  {
     version: 'v2.24.0',
     date: '16/12/2026',
     title: 'Importação Automática da Foto de Capa de Arquivos .gcode.3mf e .gcode',
-    current: true,
+    current: false,
     changes: [
       'Ao importar arquivos fatiados (.gcode.3mf, .3mf ou .gcode) na Calculadora, a imagem da peça embutida (Model Pictures / plate_1 / thumbnail) é extraída e carregada automaticamente como foto do produto.',
       'Compressão automática com fundo branco para PNGs transparentes do Bambu Studio/OrcaSlicer, pronta para salvar no catálogo e publicar na Vitrine sem precisar subir foto manualmente.'
@@ -841,6 +852,9 @@ function getProductTotalWeight(item) {
 }
 
 function getProductImage(p) {
+  if (p && Array.isArray(p.gallery) && p.gallery.length > 0 && p.gallery[0] && p.gallery[0].url) {
+    return p.gallery[0].url;
+  }
   return customImages[p.id] || p.image || (window.DEFAULT_IMAGES && window.DEFAULT_IMAGES[p.id]) || '';
 }
 
@@ -1475,14 +1489,60 @@ function updateEditModeUI() {
 }
 
 let pendingCalcPhotoDataUrl = null;
+let pendingCalcGallery = []; // [{ url, path?, size?, isDataUrl? }] — máx 6 fotos
+let pendingCalcVideo = null; // { url, path?, size?, name?, file? }
+let pendingRemovedStoragePaths = [];
+const MAX_PRODUCT_GALLERY_PHOTOS = 6;
+const MAX_PRODUCT_VIDEO_BYTES = 20 * 1024 * 1024; // 20 MB
+
+function formatBytesBr(bytes) {
+  const n = Math.max(0, Number(bytes) || 0);
+  if (n >= 1024 * 1024 * 1024) return (n / (1024 * 1024 * 1024)).toFixed(2).replace('.', ',') + ' GB';
+  if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB';
+  if (n >= 1024) return Math.round(n / 1024) + ' KB';
+  return n + ' B';
+}
+
+function setCalcMediaStatus(msg) {
+  const el = document.getElementById('cMediaUploadStatus');
+  if (!el) return;
+  if (msg) {
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  } else {
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
+}
 
 function updateCalcPhotoPreviewUI(src) {
   const wrap = document.getElementById('cPhotoPreviewWrap');
   const img = document.getElementById('cPhotoPreview');
+  const txt = document.getElementById('cPhotoPreviewText');
   const btn = document.getElementById('btnCalcClearPhoto');
+  const galleryList = document.getElementById('cMediaGalleryList');
+  const videoWrap = document.getElementById('cVideoPreviewWrap');
+  const videoLabel = document.getElementById('cVideoPreviewLabel');
   if (!wrap || !img) return;
-  if (src) {
-    img.src = src;
+
+  const coverUrl = src || (pendingCalcGallery[0] && pendingCalcGallery[0].url) || '';
+  const hasAnyMedia = Boolean(coverUrl || pendingCalcGallery.length > 0 || pendingCalcVideo);
+
+  if (hasAnyMedia) {
+    if (coverUrl) {
+      img.src = coverUrl;
+      img.classList.remove('hidden');
+    } else {
+      img.src = '';
+      img.classList.add('hidden');
+    }
+    if (txt) {
+      const pCount = pendingCalcGallery.length || (coverUrl ? 1 : 0);
+      const parts = [];
+      if (pCount > 0) parts.push(`${pCount} ${pCount === 1 ? 'foto' : 'fotos'}`);
+      if (pendingCalcVideo) parts.push('1 vídeo');
+      txt.innerHTML = `${parts.join(' + ')} pronta(s)! Clique em <strong>+ Salvar</strong> para gravar no catálogo e na Vitrine.`;
+    }
     wrap.classList.remove('hidden');
     if (btn) btn.classList.remove('hidden');
   } else {
@@ -1490,40 +1550,145 @@ function updateCalcPhotoPreviewUI(src) {
     wrap.classList.add('hidden');
     if (btn) btn.classList.add('hidden');
   }
+
+  if (galleryList) {
+    if (pendingCalcGallery.length > 0) {
+      galleryList.classList.remove('hidden');
+      galleryList.innerHTML = pendingCalcGallery.map((g, idx) => `
+        <div class="relative group w-14 h-14 rounded-lg overflow-hidden border ${idx === 0 ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)]'} bg-[var(--background)] shrink-0">
+          <img src="${g.url}" alt="Foto ${idx + 1}" class="w-full h-full object-cover" />
+          ${idx === 0
+            ? '<span class="absolute bottom-0 inset-x-0 bg-[var(--primary)] text-white text-[9px] font-bold text-center leading-tight py-0.5">★ Capa</span>'
+            : `<button type="button" onclick="setCalcCoverPhoto(${idx})" title="Definir como capa" class="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[9px] font-bold text-center leading-tight py-0.5 opacity-90 hover:opacity-100 cursor-pointer">Capa</button>`}
+          <button type="button" onclick="removeCalcGalleryPhoto(${idx})" title="Remover foto" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center leading-none cursor-pointer">✕</button>
+        </div>
+      `).join('');
+    } else {
+      galleryList.innerHTML = '';
+      galleryList.classList.add('hidden');
+    }
+  }
+
+  if (videoWrap && videoLabel) {
+    if (pendingCalcVideo) {
+      const sizeTxt = pendingCalcVideo.size ? ` (${formatBytesBr(pendingCalcVideo.size)})` : '';
+      videoLabel.textContent = `${pendingCalcVideo.name || 'Vídeo da peça'}${sizeTxt}`;
+      videoWrap.classList.remove('hidden');
+    } else {
+      videoWrap.classList.add('hidden');
+    }
+  }
 }
 
-function handleCalcPhotoUpload(ev) {
+function setCalcCoverPhoto(idx) {
+  if (idx <= 0 || idx >= pendingCalcGallery.length) return;
+  const [chosen] = pendingCalcGallery.splice(idx, 1);
+  pendingCalcGallery.unshift(chosen);
+  pendingCalcPhotoDataUrl = chosen.isDataUrl ? chosen.url : null;
+  updateCalcPhotoPreviewUI(chosen.url);
+}
+
+function removeCalcGalleryPhoto(idx) {
+  if (idx < 0 || idx >= pendingCalcGallery.length) return;
+  const [removed] = pendingCalcGallery.splice(idx, 1);
+  if (removed && removed.path) pendingRemovedStoragePaths.push(removed.path);
+  const nextCover = pendingCalcGallery[0] ? pendingCalcGallery[0].url : '';
+  pendingCalcPhotoDataUrl = (pendingCalcGallery[0] && pendingCalcGallery[0].isDataUrl) ? pendingCalcGallery[0].url : null;
+  updateCalcPhotoPreviewUI(nextCover);
+}
+
+function removeCalcVideo() {
+  if (pendingCalcVideo && pendingCalcVideo.path) {
+    pendingRemovedStoragePaths.push(pendingCalcVideo.path);
+  }
+  if (pendingCalcVideo && pendingCalcVideo.file && pendingCalcVideo.url && pendingCalcVideo.url.startsWith('blob:')) {
+    try { URL.revokeObjectURL(pendingCalcVideo.url); } catch (_) {}
+  }
+  pendingCalcVideo = null;
+  const vInp = document.getElementById('cVideoInput');
+  if (vInp) vInp.value = '';
+  updateCalcPhotoPreviewUI(pendingCalcGallery[0] ? pendingCalcGallery[0].url : '');
+}
+
+async function handleCalcPhotoUpload(ev) {
+  const files = Array.from((ev.target && ev.target.files) || []);
+  if (files.length === 0) return;
+
+  const remaining = MAX_PRODUCT_GALLERY_PHOTOS - pendingCalcGallery.length;
+  if (remaining <= 0) {
+    toast(`Limite de ${MAX_PRODUCT_GALLERY_PHOTOS} fotos por peça atingido. Remova alguma para adicionar outra.`);
+    ev.target.value = '';
+    return;
+  }
+
+  const slice = files.slice(0, remaining);
+  for (const file of slice) {
+    try {
+      const rawDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Falha ao ler imagem'));
+        reader.readAsDataURL(file);
+      });
+      const compressed = await compressImageDataUrlToJpeg(rawDataUrl, 960);
+      pendingCalcGallery.push({ url: compressed, isDataUrl: true, size: Math.round((compressed.length * 3) / 4) });
+    } catch (err) {
+      console.warn('Erro ao processar foto:', err);
+    }
+  }
+
+  if (pendingCalcGallery[0] && pendingCalcGallery[0].isDataUrl) {
+    pendingCalcPhotoDataUrl = pendingCalcGallery[0].url;
+  }
+  updateCalcPhotoPreviewUI(pendingCalcGallery[0] ? pendingCalcGallery[0].url : '');
+  ev.target.value = '';
+  toast(`${slice.length === 1 ? 'Foto adicionada' : slice.length + ' fotos adicionadas'}! Clique em + Salvar para gravar no catálogo.`);
+}
+
+function handleCalcVideoUpload(ev) {
   const file = ev.target && ev.target.files && ev.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const maxDim = 360;
-      let w = img.width, h = img.height;
-      if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
-      else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      pendingCalcPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.78);
-      updateCalcPhotoPreviewUI(pendingCalcPhotoDataUrl);
-      toast('Foto selecionada! Clique em + Salvar para gravar no catálogo.');
-    };
-    img.src = reader.result;
+  if (!String(file.type || '').startsWith('video/')) {
+    toast('Envie um arquivo de vídeo válido (MP4, WebM ou MOV).');
+    ev.target.value = '';
+    return;
+  }
+  if (file.size > MAX_PRODUCT_VIDEO_BYTES) {
+    toast(`Vídeo muito grande (${formatBytesBr(file.size)}). O limite por vídeo é 20 MB.`);
+    ev.target.value = '';
+    return;
+  }
+  if (pendingCalcVideo && pendingCalcVideo.path) {
+    pendingRemovedStoragePaths.push(pendingCalcVideo.path);
+  }
+  pendingCalcVideo = {
+    file,
+    name: file.name,
+    size: file.size,
+    url: URL.createObjectURL(file)
   };
-  reader.readAsDataURL(file);
+  updateCalcPhotoPreviewUI(pendingCalcGallery[0] ? pendingCalcGallery[0].url : '');
+  ev.target.value = '';
+  toast(`Vídeo "${file.name}" pronto (${formatBytesBr(file.size)})! Clique em + Salvar para enviar.`);
 }
 
 function clearCalcPhoto() {
+  pendingCalcGallery.forEach((g) => { if (g && g.path) pendingRemovedStoragePaths.push(g.path); });
+  if (pendingCalcVideo && pendingCalcVideo.path) pendingRemovedStoragePaths.push(pendingCalcVideo.path);
   pendingCalcPhotoDataUrl = null;
+  pendingCalcGallery = [];
+  pendingCalcVideo = null;
   const inp = document.getElementById('cPhotoInput');
   if (inp) inp.value = '';
+  const vInp = document.getElementById('cVideoInput');
+  if (vInp) vInp.value = '';
+  setCalcMediaStatus('');
   updateCalcPhotoPreviewUI('');
 }
 
 function cancelEditMode() {
   editingProductId = null;
+  pendingRemovedStoragePaths = [];
   clearCalcPhoto();
   const showVitEl = document.getElementById('cShowVitrine');
   const featEl = document.getElementById('cFeatured');
@@ -1555,36 +1720,127 @@ function loadToCalc(prodId) {
   if (featEl) featEl.checked = Boolean(p.featured);
   if (compEl) compEl.value = p.comparePrice > 0 ? String(p.comparePrice) : '';
 
+  pendingRemovedStoragePaths = [];
   pendingCalcPhotoDataUrl = null;
-  updateCalcPhotoPreviewUI(getProductImage(p));
+  if (Array.isArray(p.gallery) && p.gallery.length > 0) {
+    pendingCalcGallery = p.gallery.map((g) => ({ ...g }));
+  } else {
+    const legacyImg = getProductImage(p);
+    pendingCalcGallery = legacyImg ? [{ url: legacyImg, isDataUrl: legacyImg.startsWith('data:') }] : [];
+  }
+  pendingCalcVideo = p.video && p.video.url ? { ...p.video } : null;
+  updateCalcPhotoPreviewUI(pendingCalcGallery[0] ? pendingCalcGallery[0].url : '');
 
   updateEditModeUI();
   switchTab('calculadora');
   toast(`Editando "${p.name}". Ao salvar, o item será atualizado.`);
 }
 
-function saveCalcToCatalog(forceNew) {
+async function saveCalcToCatalog(forceNew) {
   const item = getCalcItem();
   let targetId = null;
+  let existingIdx = -1;
 
   if (editingProductId && !forceNew) {
-    const idx = state.catalog.findIndex((p) => p.id === editingProductId);
-    if (idx !== -1) {
+    existingIdx = state.catalog.findIndex((p) => p.id === editingProductId);
+    if (existingIdx !== -1) {
       targetId = editingProductId;
-      state.catalog[idx] = { ...state.catalog[idx], ...item, id: targetId };
     }
   }
 
   const isUpdate = Boolean(targetId);
   if (!targetId) {
     targetId = 'p_' + Date.now();
-    state.catalog.unshift({ id: targetId, ...item });
   }
 
-  if (pendingCalcPhotoDataUrl) {
-    customImages[targetId] = pendingCalcPhotoDataUrl;
+  // Upload das fotos da galeria e do vídeo para o Firebase Storage (quando autenticado)
+  const finalGallery = [];
+  let storageWarningShown = false;
+  let fallbackCoverDataUrl = null;
+
+  if (pendingCalcGallery.length > 0) {
+    const hasNewPhotos = pendingCalcGallery.some((g) => g.isDataUrl);
+    if (hasNewPhotos && window._isSignedIn && window._uploadProductMediaToStorage) {
+      setCalcMediaStatus(`⏳ Enviando ${pendingCalcGallery.filter((g) => g.isDataUrl).length} foto(s) para a nuvem...`);
+    }
+    for (const g of pendingCalcGallery) {
+      if (g.isDataUrl && window._isSignedIn && window._uploadProductMediaToStorage) {
+        const up = await window._uploadProductMediaToStorage(targetId, g.url, 'image');
+        if (up && up.ok) {
+          finalGallery.push({ url: up.url, path: up.path, size: up.size });
+        } else {
+          if (!fallbackCoverDataUrl) fallbackCoverDataUrl = await compressImageDataUrlToJpeg(g.url, 380).catch(() => g.url);
+          if (up && up.storageNotReady && !storageWarningShown) {
+            storageWarningShown = true;
+            toast('⚠️ Ative o Firebase Storage no Console (Build → Storage) para salvar múltiplas fotos e vídeos. A foto de capa foi salva no modo básico.');
+          }
+        }
+      } else if (g.url && !g.isDataUrl) {
+        finalGallery.push({ url: g.url, path: g.path || '', size: g.size || 0 });
+      } else if (g.isDataUrl && !fallbackCoverDataUrl) {
+        fallbackCoverDataUrl = await compressImageDataUrlToJpeg(g.url, 380).catch(() => g.url);
+      }
+    }
+  }
+
+  let finalVideo = null;
+  if (pendingCalcVideo) {
+    if (pendingCalcVideo.file && window._isSignedIn && window._uploadProductMediaToStorage) {
+      setCalcMediaStatus(`⏳ Enviando vídeo (${formatBytesBr(pendingCalcVideo.size)}) para a nuvem...`);
+      const upVid = await window._uploadProductMediaToStorage(targetId, pendingCalcVideo.file, 'video');
+      if (upVid && upVid.ok) {
+        finalVideo = { url: upVid.url, path: upVid.path, size: upVid.size, name: pendingCalcVideo.name || upVid.name };
+      } else {
+        toast('⚠️ ' + ((upVid && upVid.error) || 'Não foi possível enviar o vídeo para o Firebase Storage.'));
+      }
+    } else if (pendingCalcVideo.url && !pendingCalcVideo.file) {
+      finalVideo = {
+        url: pendingCalcVideo.url,
+        path: pendingCalcVideo.path || '',
+        size: pendingCalcVideo.size || 0,
+        name: pendingCalcVideo.name || 'Vídeo'
+      };
+    }
+  }
+
+  setCalcMediaStatus('');
+
+  // Exclui do Storage os arquivos removidos durante a edição
+  if (pendingRemovedStoragePaths.length > 0 && window._deleteProductMediaFromStorage) {
+    const toRemove = [...pendingRemovedStoragePaths];
+    pendingRemovedStoragePaths = [];
+    toRemove.forEach((p) => window._deleteProductMediaFromStorage(p));
+  }
+
+  const productPayload = { ...item };
+  if (finalGallery.length > 0) {
+    productPayload.gallery = finalGallery;
+  } else {
+    delete productPayload.gallery;
+  }
+  if (finalVideo) {
+    productPayload.video = finalVideo;
+  } else {
+    delete productPayload.video;
+  }
+
+  if (isUpdate && existingIdx !== -1) {
+    state.catalog[existingIdx] = { ...state.catalog[existingIdx], ...productPayload, id: targetId };
+  } else {
+    state.catalog.unshift({ id: targetId, ...productPayload });
+  }
+
+  // Compatibilidade: se usou Storage, limpa base64 pesado antigo; se caiu em fallback, grava capa no Firestore
+  if (finalGallery.length > 0) {
+    if (customImages[targetId]) {
+      delete customImages[targetId];
+      saveCustomImages();
+    }
+  } else if (fallbackCoverDataUrl || pendingCalcPhotoDataUrl) {
+    const coverToSave = fallbackCoverDataUrl || pendingCalcPhotoDataUrl;
+    customImages[targetId] = coverToSave;
     saveCustomImages();
-    if (window._saveProductImageToCloud) window._saveProductImageToCloud(targetId, pendingCalcPhotoDataUrl);
+    if (window._saveProductImageToCloud) window._saveProductImageToCloud(targetId, coverToSave);
   }
 
   cancelEditMode();
@@ -1593,7 +1849,10 @@ function saveCalcToCatalog(forceNew) {
   }
   persist();
   renderAll();
-  toast(isUpdate ? `"${item.name}" atualizado no catálogo!` : `"${item.name}" adicionado ao catálogo!`);
+  if (window._isSignedIn && window._saveVitrineToCloud && window._buildVitrinePayload) {
+    window._saveVitrineToCloud(window._buildVitrinePayload(false));
+  }
+  toast(isUpdate ? `"${item.name}" atualizado no catálogo e na Vitrine!` : `"${item.name}" adicionado ao catálogo e à Vitrine!`);
 }
 
 // =========================================================================
@@ -1668,17 +1927,23 @@ async function processBambuFile(file) {
 
     let photoExtracted = false;
     if (parsed.thumbnailDataUrl) {
+      let thumbUrl = '';
       try {
-        pendingCalcPhotoDataUrl = await compressImageDataUrlToJpeg(parsed.thumbnailDataUrl, 420);
-        updateCalcPhotoPreviewUI(pendingCalcPhotoDataUrl);
-        photoExtracted = true;
+        thumbUrl = await compressImageDataUrlToJpeg(parsed.thumbnailDataUrl, 720);
       } catch (_) {
-        // Fallback: usa a miniatura original se a compressão em canvas falhar
-        if (parsed.thumbnailDataUrl.length < 350000) {
-          pendingCalcPhotoDataUrl = parsed.thumbnailDataUrl;
-          updateCalcPhotoPreviewUI(pendingCalcPhotoDataUrl);
-          photoExtracted = true;
+        if (parsed.thumbnailDataUrl.length < 350000) thumbUrl = parsed.thumbnailDataUrl;
+      }
+      if (thumbUrl) {
+        pendingCalcPhotoDataUrl = thumbUrl;
+        const entry = { url: thumbUrl, isDataUrl: true, size: Math.round((thumbUrl.length * 3) / 4) };
+        if (pendingCalcGallery.length === 0) {
+          pendingCalcGallery.push(entry);
+        } else {
+          pendingCalcGallery.unshift(entry);
+          if (pendingCalcGallery.length > MAX_PRODUCT_GALLERY_PHOTOS) pendingCalcGallery.pop();
         }
+        updateCalcPhotoPreviewUI(thumbUrl);
+        photoExtracted = true;
       }
     }
 
@@ -1833,8 +2098,14 @@ window._buildVitrinePayload = function (compactForHash) {
       if (p.featured) entry.featured = true;
       if (Number(p.comparePrice) > 0) entry.comparePrice = Math.round(Number(p.comparePrice) * 100) / 100;
       if (!compactForHash) {
-        const img = customImages[p.id] || p.defaultImg || '';
-        if (img) entry.image = img;
+        const galleryUrls = Array.isArray(p.gallery)
+          ? p.gallery.map((g) => (g && g.url ? String(g.url) : '')).filter(Boolean)
+          : [];
+        const fallbackImg = customImages[p.id] || p.defaultImg || '';
+        const cover = galleryUrls[0] || fallbackImg;
+        if (cover) entry.image = cover;
+        if (galleryUrls.length > 1) entry.images = galleryUrls;
+        if (p.video && p.video.url) entry.video = String(p.video.url);
       }
       return entry;
     })
@@ -2223,6 +2494,14 @@ function deleteProduct(prodId) {
   if (window.requireAdmin && !window.requireAdmin('excluir produtos do catálogo')) return;
   const target = state.catalog.find((p) => p.id === prodId);
   if (!confirm(`Remover "${target ? target.name : 'este produto'}" do catálogo?`)) return;
+  if (target && window._deleteProductMediaFromStorage) {
+    if (Array.isArray(target.gallery)) {
+      target.gallery.forEach((g) => { if (g && g.path) window._deleteProductMediaFromStorage(g.path); });
+    }
+    if (target.video && target.video.path) {
+      window._deleteProductMediaFromStorage(target.video.path);
+    }
+  }
   state.catalog = state.catalog.filter((p) => p.id !== prodId);
   if (editingProductId === prodId) cancelEditMode();
   if (window.logAudit) window.logAudit('delete', 'Catálogo', `Excluiu produto "${target ? target.name : prodId}"`);
@@ -3750,17 +4029,182 @@ let activeConfigSubtab = 'estoque';
 
 function switchConfigSubtab(sub) {
   activeConfigSubtab = sub || 'estoque';
-  ['estoque', 'despesas', 'geral', 'taxas', 'avaliacoes'].forEach((id) => {
+  ['estoque', 'despesas', 'geral', 'taxas', 'avaliacoes', 'storage'].forEach((id) => {
     const panel = document.getElementById('cfgSub-' + id);
     const btn = document.getElementById('cfgSubBtn-' + id);
     const active = id === activeConfigSubtab;
     if (panel) panel.classList.toggle('hidden', !active);
     if (btn) {
+      const hasBadge = id === 'avaliacoes' || id === 'storage';
       btn.className = active
-        ? 'px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap'
-        : 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap';
+        ? `px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer whitespace-nowrap${hasBadge ? ' flex items-center gap-1.5' : ''}`
+        : `px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap${hasBadge ? ' flex items-center gap-1.5' : ''}`;
     }
   });
+  if (activeConfigSubtab === 'storage') {
+    refreshStorageUsageUI();
+  }
+}
+
+let lastStorageReport = null;
+
+async function refreshStorageUsageUI() {
+  const listEl = document.getElementById('storageFilesList');
+  const alertEl = document.getElementById('storageAlertBanner');
+  const badgeEl = document.getElementById('storageQuotaBadge');
+  const usedLbl = document.getElementById('storageUsedLabel');
+  const pctLbl = document.getElementById('storagePercentLabel');
+  const barEl = document.getElementById('storageProgressBar');
+  const photosStat = document.getElementById('storagePhotosStat');
+  const videosStat = document.getElementById('storageVideosStat');
+  const orphansStat = document.getElementById('storageOrphansStat');
+  const freeStat = document.getElementById('storageFreeStat');
+  const cleanBtn = document.getElementById('btnCleanOrphanMedia');
+
+  if (!window._getStorageUsageReport) {
+    if (listEl) listEl.innerHTML = '<div class="text-xs text-[var(--muted-foreground)] py-6 text-center">Faça login com sua conta Google para consultar o Firebase Storage.</div>';
+    return;
+  }
+
+  if (listEl) listEl.innerHTML = '<div class="text-xs text-[var(--muted-foreground)] py-6 text-center">⏳ Calculando espaço usado no Firebase Storage...</div>';
+  const rep = await window._getStorageUsageReport();
+  if (!rep || !rep.ok) {
+    if (alertEl) {
+      alertEl.className = 'p-3 rounded-xl text-xs font-semibold border bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200';
+      alertEl.textContent = '⚠️ ' + ((rep && rep.error) || 'Não foi possível consultar o Firebase Storage.');
+      alertEl.classList.remove('hidden');
+    }
+    if (listEl) listEl.innerHTML = '<div class="text-xs text-[var(--muted-foreground)] py-6 text-center">Ative o Firebase Storage em Console do Firebase → Build → Storage → Começar e clique em Atualizar Uso.</div>';
+    return;
+  }
+
+  lastStorageReport = rep;
+  const pct = rep.percent || 0;
+  if (usedLbl) usedLbl.textContent = `Usado: ${formatBytesBr(rep.totalBytes)} / 5,00 GB`;
+  if (pctLbl) pctLbl.textContent = `${pct.toFixed(1).replace('.', ',')}%`;
+  if (photosStat) photosStat.textContent = `${rep.photoCount} (${formatBytesBr(rep.photoBytes)})`;
+  if (videosStat) videosStat.textContent = `${rep.videoCount} (${formatBytesBr(rep.videoBytes)})`;
+  if (orphansStat) orphansStat.textContent = `${rep.orphanCount} (${formatBytesBr(rep.orphanBytes)})`;
+  if (freeStat) freeStat.textContent = formatBytesBr(rep.freeBytes);
+
+  if (barEl) {
+    barEl.style.width = `${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct))}%`;
+    barEl.className = pct >= 90
+      ? 'h-full rounded-full bg-red-600 transition-all duration-300'
+      : pct >= 70
+        ? 'h-full rounded-full bg-amber-500 transition-all duration-300'
+        : 'h-full rounded-full bg-emerald-500 transition-all duration-300';
+  }
+
+  if (badgeEl) {
+    badgeEl.textContent = `${Math.round(pct)}%`;
+    badgeEl.className = pct >= 90
+      ? 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-red-600 text-white'
+      : pct >= 70
+        ? 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white'
+        : 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white';
+    badgeEl.classList.remove('hidden');
+  }
+
+  if (alertEl) {
+    if (pct >= 90) {
+      alertEl.className = 'p-3 rounded-xl text-xs font-semibold border bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300';
+      alertEl.textContent = `🚨 Atenção! Você já usou ${pct.toFixed(1)}% do limite grátis de 5 GB. Exclua vídeos antigos ou arquivos órfãos abaixo para evitar cobranças.`;
+      alertEl.classList.remove('hidden');
+    } else if (pct >= 70) {
+      alertEl.className = 'p-3 rounded-xl text-xs font-semibold border bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200';
+      alertEl.textContent = `⚠️ Você já usou ${pct.toFixed(1)}% do limite grátis de 5 GB. Fique de olho nos vídeos maiores abaixo.`;
+      alertEl.classList.remove('hidden');
+    } else {
+      alertEl.classList.add('hidden');
+    }
+  }
+
+  if (cleanBtn) {
+    cleanBtn.classList.toggle('hidden', rep.orphanCount <= 0);
+    if (rep.orphanCount > 0) {
+      cleanBtn.textContent = `🧹 Limpar ${rep.orphanCount} Órfão(s) (${formatBytesBr(rep.orphanBytes)})`;
+    }
+  }
+
+  if (!listEl) return;
+  if (!rep.files || rep.files.length === 0) {
+    listEl.innerHTML = '<div class="text-xs text-[var(--muted-foreground)] py-6 text-center">Nenhum arquivo no Firebase Storage ainda. Você tem 5,00 GB livres! 🎉</div>';
+    return;
+  }
+
+  listEl.innerHTML = rep.files.map((f) => {
+    const safePath = f.path.replace(/'/g, "\\'");
+    const safeProdId = String(f.prodId || '').replace(/'/g, "\\'");
+    const icon = f.type === 'video' ? '🎬' : '📷';
+    const orphanPill = f.isOrphan
+      ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">Órfão</span>'
+      : '';
+    return `
+      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="text-base shrink-0">${icon}</span>
+          <div class="min-w-0">
+            <div class="font-bold text-[var(--foreground)] truncate flex items-center gap-1.5">
+              <span>${escapeHtml(f.prodName)}</span>
+              ${orphanPill}
+            </div>
+            <div class="text-[11px] text-[var(--muted-foreground)] truncate">${escapeHtml(f.name)}</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+          <span class="font-extrabold tabular-nums text-[var(--foreground)]">${formatBytesBr(f.size)}</span>
+          <button type="button" onclick="deleteStorageFileUI('${safePath}', '${safeProdId}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600/10 text-red-600 hover:bg-red-600 hover:text-white transition cursor-pointer">🗑️ Excluir</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function deleteStorageFileUI(path, prodId) {
+  if (!path || !window._deleteProductMediaFromStorage) return;
+  if (!confirm('Excluir este arquivo do Firebase Storage para liberar espaço?')) return;
+  const res = await window._deleteProductMediaFromStorage(path);
+  if (!res || !res.ok) {
+    toast('Erro ao excluir arquivo do Storage.');
+    return;
+  }
+  // Remove também referência do produto no catálogo, se ainda existir
+  const prod = state.catalog.find((p) => String(p.id) === String(prodId));
+  if (prod) {
+    let changed = false;
+    if (Array.isArray(prod.gallery)) {
+      const before = prod.gallery.length;
+      prod.gallery = prod.gallery.filter((g) => g && g.path !== path);
+      if (prod.gallery.length !== before) changed = true;
+    }
+    if (prod.video && prod.video.path === path) {
+      delete prod.video;
+      changed = true;
+    }
+    if (changed) {
+      persist();
+      renderAll();
+      if (window._saveVitrineToCloud && window._buildVitrinePayload) {
+        window._saveVitrineToCloud(window._buildVitrinePayload(false));
+      }
+    }
+  }
+  toast('Arquivo excluído e espaço liberado!');
+  refreshStorageUsageUI();
+}
+
+async function cleanupOrphanStorageUI() {
+  if (!lastStorageReport || !Array.isArray(lastStorageReport.files)) return;
+  const orphans = lastStorageReport.files.filter((f) => f.isOrphan).map((f) => f.path);
+  if (orphans.length === 0) {
+    toast('Nenhum arquivo órfão encontrado.');
+    return;
+  }
+  if (!confirm(`Excluir ${orphans.length} arquivo(s) órfão(s) que não pertencem mais a nenhum produto do catálogo?`)) return;
+  const res = await window._cleanupOrphanStorageFiles(orphans);
+  toast(`🧹 ${res.deleted} arquivo(s) órfão(s) removido(s)!`);
+  refreshStorageUsageUI();
 }
 
 function renderConfigView() {

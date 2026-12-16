@@ -306,6 +306,28 @@ function desenharCategorias() {
   }));
 }
 
+function midiasDaPeca(produto) {
+  const itens = [];
+  const fotos = Array.isArray(produto.images) && produto.images.length > 0
+    ? produto.images.filter(Boolean)
+    : (produto.image ? [produto.image] : []);
+  fotos.forEach((src) => itens.push({ tipo: 'foto', src }));
+  if (produto.video) itens.push({ tipo: 'video', src: produto.video, poster: fotos[0] || '' });
+  return itens;
+}
+
+function seloMidiaDaPeca(produto) {
+  const fotos = Array.isArray(produto.images) && produto.images.length > 0
+    ? produto.images.filter(Boolean)
+    : (produto.image ? [produto.image] : []);
+  const temVideo = Boolean(produto.video);
+  if (fotos.length <= 1 && !temVideo) return null;
+  const partes = [];
+  if (fotos.length > 1) partes.push(`📷 ${fotos.length}`);
+  if (temVideo) partes.push('🎬 Vídeo');
+  return criar('span', 'peca__midia-badge', partes.join(' · '));
+}
+
 function desenharPeca(produto, cores, indice) {
   const cartao = criar('article', 'peca');
 
@@ -317,6 +339,8 @@ function desenharPeca(produto, cores, indice) {
   abrir.append(fotoDaPeca(produto));
   abrir.addEventListener('click', () => abrirPeca(produto));
   foto.append(abrir, seloDaPeca(produto));
+  const midiaBadge = seloMidiaDaPeca(produto);
+  if (midiaBadge) foto.append(midiaBadge);
 
   const corpo = criar('div', 'peca__corpo');
   const nome = criar('h3', 'peca__nome');
@@ -333,8 +357,91 @@ function desenharPeca(produto, cores, indice) {
 function desenharDetalhe() {
   if (!pecaAberta) return;
   const produto = pecaAberta;
-  const foto = criar('div', 'detalhe__foto');
-  foto.append(fotoDaPeca(produto), seloDaPeca(produto));
+  const midias = midiasDaPeca(produto);
+  let indiceAtivo = 0;
+
+  const fotoCol = criar('div', 'detalhe__galeria');
+  const palco = criar('div', 'detalhe__foto');
+  const thumbs = criar('div', 'detalhe__thumbs');
+
+  const renderPalco = () => {
+    palco.replaceChildren();
+    if (midias.length === 0) {
+      palco.append(fotoDaPeca(produto), seloDaPeca(produto));
+      return;
+    }
+    const atual = midias[indiceAtivo] || midias[0];
+    if (atual.tipo === 'video') {
+      const vid = document.createElement('video');
+      vid.className = 'detalhe__video';
+      vid.src = atual.src;
+      if (atual.poster) vid.poster = atual.poster;
+      vid.controls = true;
+      vid.playsInline = true;
+      vid.preload = 'metadata';
+      palco.append(vid);
+    } else {
+      const img = document.createElement('img');
+      img.src = atual.src;
+      img.alt = produto.name;
+      img.decoding = 'async';
+      palco.append(img, seloDaPeca(produto));
+    }
+
+    if (midias.length > 1) {
+      const prev = criar('button', 'detalhe__nav detalhe__nav--ant', '‹');
+      prev.type = 'button';
+      prev.setAttribute('aria-label', 'Mídia anterior');
+      prev.addEventListener('click', () => {
+        indiceAtivo = (indiceAtivo - 1 + midias.length) % midias.length;
+        renderPalco();
+        atualizarThumbs();
+      });
+      const next = criar('button', 'detalhe__nav detalhe__nav--prox', '›');
+      next.type = 'button';
+      next.setAttribute('aria-label', 'Próxima mídia');
+      next.addEventListener('click', () => {
+        indiceAtivo = (indiceAtivo + 1) % midias.length;
+        renderPalco();
+        atualizarThumbs();
+      });
+      palco.append(prev, next);
+    }
+  };
+
+  const atualizarThumbs = () => {
+    for (let i = 0; i < thumbs.children.length; i++) {
+      thumbs.children[i].setAttribute('aria-pressed', String(i === indiceAtivo));
+    }
+  };
+
+  if (midias.length > 1) {
+    midias.forEach((m, i) => {
+      const btn = criar('button', m.tipo === 'video' ? 'detalhe__thumb detalhe__thumb--video' : 'detalhe__thumb');
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(i === 0));
+      btn.setAttribute('aria-label', m.tipo === 'video' ? 'Assistir vídeo da peça' : `Ver foto ${i + 1}`);
+      if (m.tipo === 'video') {
+        btn.textContent = '▶ Vídeo';
+      } else {
+        const ti = document.createElement('img');
+        ti.src = m.src;
+        ti.alt = '';
+        ti.loading = 'lazy';
+        btn.append(ti);
+      }
+      btn.addEventListener('click', () => {
+        indiceAtivo = i;
+        renderPalco();
+        atualizarThumbs();
+      });
+      thumbs.append(btn);
+    });
+  }
+
+  renderPalco();
+  fotoCol.append(palco);
+  if (midias.length > 1) fotoCol.append(thumbs);
 
   const texto = criar('div', 'detalhe__texto');
   const titulo = criar('h2', 'detalhe__nome', produto.name);
@@ -347,7 +454,7 @@ function desenharDetalhe() {
     acoesDaPeca(produto, 'Pedir no WhatsApp'),
     criar('p', 'detalhe__nota', 'A maioria das peças fica pronta entre 1 e 2 dias úteis. Retirada ou envio combinados pelo WhatsApp.'),
   );
-  porId('detalheConteudo').replaceChildren(foto, texto);
+  porId('detalheConteudo').replaceChildren(fotoCol, texto);
 }
 
 function abrirPeca(produto) {

@@ -182,6 +182,12 @@ export function normalizarPayload(bruto) {
       if (de > 0) item.comparePrice = de;
       const peso = numero(produto.weightGrams);
       if (peso > 0) item.weightGrams = Math.round(peso);
+      if (Array.isArray(produto.images)) {
+        const imgs = produto.images.map((u) => texto(u).trim()).filter(Boolean).slice(0, 6);
+        if (imgs.length > 0) item.images = imgs;
+      }
+      const videoUrl = texto(produto.video).trim();
+      if (videoUrl) item.video = videoUrl;
       return item;
     }),
   };

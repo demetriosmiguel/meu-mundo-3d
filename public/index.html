@@ -577,21 +577,36 @@
               </div>
             </div>
 
-            <!-- Foto da Peça + Vitrine 3demix.com.br (Destaque / Oferta / Visibilidade) -->
+            <!-- Galeria de Fotos & Vídeo + Vitrine 3demix.com.br (Destaque / Oferta / Visibilidade) -->
             <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 text-xs">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-bold text-[var(--foreground)]">Foto &amp; Vitrine (3demix.com.br)</span>
-                <div class="flex items-center gap-1.5">
-                  <label class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-[var(--primary)] font-bold cursor-pointer hover:opacity-90">
-                    📷 Escolher Foto
-                    <input id="cPhotoInput" type="file" accept="image/*" onchange="handleCalcPhotoUpload(event)" class="hidden" />
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-bold text-[var(--foreground)]">Fotos, Vídeo &amp; Vitrine (3demix.com.br)</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <label class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-[var(--primary)] font-bold cursor-pointer hover:opacity-90" title="Adicione até 6 fotos da peça">
+                    📷 + Fotos
+                    <input id="cPhotoInput" type="file" accept="image/*" multiple onchange="handleCalcPhotoUpload(event)" class="hidden" />
                   </label>
-                  <button type="button" id="btnCalcClearPhoto" onclick="clearCalcPhoto()" class="hidden px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer">✕</button>
+                  <label class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-emerald-700 dark:text-emerald-300 font-bold cursor-pointer hover:opacity-90" title="Envie um vídeo curto MP4/WebM/MOV de até 20 MB">
+                    🎬 + Vídeo
+                    <input id="cVideoInput" type="file" accept="video/mp4,video/webm,video/quicktime" onchange="handleCalcVideoUpload(event)" class="hidden" />
+                  </label>
+                  <button type="button" id="btnCalcClearPhoto" onclick="clearCalcPhoto()" class="hidden px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer" title="Limpar mídias">✕</button>
                 </div>
               </div>
-              <div id="cPhotoPreviewWrap" class="hidden flex items-center gap-2.5 p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
-                <img id="cPhotoPreview" src="" alt="Foto da peça" class="w-12 h-12 rounded-lg object-cover border border-[var(--border)] shrink-0" />
-                <span class="text-[11px] text-[var(--muted-foreground)]">Foto pronta! Será salva no catálogo e na vitrine ao clicar em <strong>+ Salvar</strong>.</span>
+              <div id="cMediaUploadStatus" class="hidden text-[11px] font-semibold text-[var(--primary)]"></div>
+              <div id="cPhotoPreviewWrap" class="hidden space-y-2 p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                <div class="flex items-center gap-2.5">
+                  <img id="cPhotoPreview" src="" alt="Foto da peça" class="w-12 h-12 rounded-lg object-cover border border-[var(--border)] shrink-0" />
+                  <span id="cPhotoPreviewText" class="text-[11px] text-[var(--muted-foreground)]">Mídia pronta! Será salva no catálogo e na vitrine ao clicar em <strong>+ Salvar</strong>.</span>
+                </div>
+                <div id="cMediaGalleryList" class="hidden flex flex-wrap gap-2 pt-1 border-t border-[var(--border)]"></div>
+                <div id="cVideoPreviewWrap" class="hidden flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-sm">🎬</span>
+                    <span id="cVideoPreviewLabel" class="text-[11px] font-semibold text-[var(--foreground)] truncate">Vídeo anexado</span>
+                  </div>
+                  <button type="button" onclick="removeCalcVideo()" class="px-2 py-0.5 rounded-md text-[10px] font-bold text-red-600 hover:bg-red-500/10 cursor-pointer shrink-0">Remover vídeo</button>
+                </div>
               </div>
               <div class="flex flex-wrap items-center gap-3 pt-0.5">
                 <label class="inline-flex items-center gap-1.5 cursor-pointer">
@@ -1130,6 +1145,7 @@
         <button type="button" id="cfgSubBtn-geral" onclick="switchConfigSubtab('geral')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">⚙️ Loja, A1 &amp; Energia</button>
         <button type="button" id="cfgSubBtn-taxas" onclick="switchConfigSubtab('taxas')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">💳 Taxas &amp; Backup</button>
         <button type="button" id="cfgSubBtn-avaliacoes" onclick="switchConfigSubtab('avaliacoes')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap flex items-center gap-1.5">⭐ Avaliações <span id="reviewsPendingBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white">0</span></button>
+        <button type="button" id="cfgSubBtn-storage" onclick="switchConfigSubtab('storage')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap flex items-center gap-1.5">☁️ Armazenamento <span id="storageQuotaBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white">0%</span></button>
       </div>
 
       <!-- SUB-ABA 1: ESTOQUE DE FILAMENTOS -->
@@ -1364,6 +1380,64 @@
           </div>
           <div id="reviewsModerationList" class="space-y-2.5">
             <div class="text-xs text-[var(--muted-foreground)] py-6 text-center">Carregando avaliações...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-ABA 6: ARMAZENAMENTO DE FOTOS E VÍDEOS (LIMITE GRÁTIS 5 GB) -->
+      <div id="cfgSub-storage" class="hidden space-y-4">
+        <div class="friendly-card p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold">☁️ Armazenamento de Fotos &amp; Vídeos (Limite Grátis: 5 GB)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Acompanhe quanto espaço está sendo usado no Firebase Storage e limpe vídeos pesados ou arquivos órfãos quando precisar.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" onclick="refreshStorageUsageUI()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer whitespace-nowrap">🔄 Atualizar Uso</button>
+              <button type="button" id="btnCleanOrphanMedia" onclick="cleanupOrphanStorageUI()" class="hidden px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:opacity-90 cursor-pointer whitespace-nowrap">🧹 Limpar Órfãos</button>
+            </div>
+          </div>
+
+          <div id="storageAlertBanner" class="hidden p-3 rounded-xl text-xs font-semibold border"></div>
+
+          <!-- Barra de Progresso 5 GB -->
+          <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold" id="storageUsedLabel">Usado: — / 5,00 GB</span>
+              <span class="font-extrabold tabular-nums" id="storagePercentLabel">0%</span>
+            </div>
+            <div class="w-full h-3 rounded-full bg-[var(--secondary)] overflow-hidden">
+              <div id="storageProgressBar" class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
+              <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                <span class="text-[var(--muted-foreground)] block">📷 Fotos</span>
+                <strong id="storagePhotosStat" class="tabular-nums">—</strong>
+              </div>
+              <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                <span class="text-[var(--muted-foreground)] block">🎬 Vídeos</span>
+                <strong id="storageVideosStat" class="tabular-nums">—</strong>
+              </div>
+              <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                <span class="text-[var(--muted-foreground)] block">🧹 Órfãos</span>
+                <strong id="storageOrphansStat" class="tabular-nums">—</strong>
+              </div>
+              <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                <span class="text-[var(--muted-foreground)] block">✅ Livre (Grátis)</span>
+                <strong id="storageFreeStat" class="tabular-nums text-emerald-600 dark:text-emerald-400">5,00 GB</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Lista dos Arquivos Mais Pesados -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold text-[var(--foreground)]">Arquivos na Nuvem (ordenados do maior para o menor)</h3>
+              <span class="text-[11px] text-[var(--muted-foreground)]">Dica: vídeos até 20 MB • limite grátis total 5 GB</span>
+            </div>
+            <div id="storageFilesList" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+              <div class="text-xs text-[var(--muted-foreground)] py-6 text-center">Clique em "🔄 Atualizar Uso" para calcular o espaço ocupado no Firebase Storage.</div>
+            </div>
           </div>
         </div>
       </div>
@@ -2660,6 +2734,7 @@
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
     import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
     import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+    import { getStorage, ref as storageRef, uploadBytes, uploadString, getDownloadURL, deleteObject, listAll, getMetadata } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
     import { firebaseConfig } from './firebase-config.js';
 
     const dot = document.getElementById('syncDot');
@@ -2691,6 +2766,7 @@
       const app = initializeApp(firebaseConfig);
       const auth = getAuth(app);
       const db = getFirestore(app);
+      const storage = getStorage(app);
       const provider = new GoogleAuthProvider();
 
       // Captura link de convite (?equipe=3DEMIX-4829) mesmo antes do login Google
@@ -3456,6 +3532,177 @@
         } catch (e) {
           console.error('Image save error:', e);
         }
+      };
+
+      // ---- Firebase Storage: Galeria de Fotos (até 6) + Vídeo Curto (até 20 MB) + Monitor de 5 GB ----
+      const STORAGE_FREE_LIMIT_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB grátis no Firebase Storage
+
+      window._uploadProductMediaToStorage = async (prodId, fileOrDataUrl, kind) => {
+        if (!workspaceUid) return { ok: false, error: 'Faça login com sua conta Google primeiro.' };
+        const safeProdId = String(prodId || 'temp_' + Date.now()).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const isVideo = kind === 'video';
+        const stamp = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+
+        try {
+          let ext = isVideo ? 'mp4' : 'jpg';
+          let contentType = isVideo ? 'video/mp4' : 'image/jpeg';
+          let sizeBytes = 0;
+
+          if (fileOrDataUrl instanceof Blob) {
+            contentType = fileOrDataUrl.type || contentType;
+            sizeBytes = fileOrDataUrl.size || 0;
+            if (isVideo) {
+              if (sizeBytes > 20 * 1024 * 1024) {
+                return { ok: false, error: 'Vídeo muito grande! Envie um vídeo curto de até 20 MB.' };
+              }
+              if (contentType.includes('webm')) ext = 'webm';
+              else if (contentType.includes('quicktime')) ext = 'mov';
+            }
+          }
+
+          const fileName = `${isVideo ? 'vid' : 'img'}_${stamp}.${ext}`;
+          const path = `stores/${workspaceUid}/products/${safeProdId}/${fileName}`;
+          const fileRef = storageRef(storage, path);
+
+          let snap;
+          if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
+            snap = await uploadString(fileRef, fileOrDataUrl, 'data_url', {
+              contentType,
+              cacheControl: 'public, max-age=31536000'
+            });
+            sizeBytes = snap.metadata?.size || Math.round((fileOrDataUrl.length * 3) / 4);
+          } else {
+            snap = await uploadBytes(fileRef, fileOrDataUrl, {
+              contentType,
+              cacheControl: 'public, max-age=31536000'
+            });
+            sizeBytes = snap.metadata?.size || sizeBytes;
+          }
+
+          const url = await getDownloadURL(snap.ref);
+          return { ok: true, url, path, size: sizeBytes, type: isVideo ? 'video' : 'image', name: fileName };
+        } catch (e) {
+          const code = e?.code || '';
+          const storageNotReady = code === 'storage/unauthorized' || code === 'storage/bucket-not-found' || code === 'storage/unknown' || code === 'storage/retry-limit-exceeded';
+          console.error('Storage upload error:', code, e);
+          return {
+            ok: false,
+            storageNotReady,
+            code,
+            error: storageNotReady
+              ? 'Ative o Firebase Storage no Console do Firebase (Build → Storage → Começar) para enviar fotos/vídeos na nuvem.'
+              : (e?.message || 'Erro ao enviar arquivo para o Firebase Storage.')
+          };
+        }
+      };
+
+      window._deleteProductMediaFromStorage = async (path) => {
+        if (!workspaceUid || !path) return { ok: false };
+        try {
+          await deleteObject(storageRef(storage, path));
+          return { ok: true };
+        } catch (e) {
+          if (e?.code === 'storage/object-not-found') return { ok: true };
+          console.warn('Storage delete warning:', e?.code || e?.message);
+          return { ok: false, error: e?.message || 'Erro ao excluir arquivo.' };
+        }
+      };
+
+      window._getStorageUsageReport = async () => {
+        if (!workspaceUid) return { ok: false, error: 'Faça login com sua conta Google primeiro.' };
+        try {
+          const rootRef = storageRef(storage, `stores/${workspaceUid}/products`);
+          const rootList = await listAll(rootRef);
+          const allItemRefs = [...rootList.items];
+          for (const prefix of rootList.prefixes) {
+            const sub = await listAll(prefix);
+            allItemRefs.push(...sub.items);
+          }
+
+          const catalog = (window.state && Array.isArray(window.state.catalog)) ? window.state.catalog : [];
+          const catalogById = new Map(catalog.map((p) => [String(p.id), p]));
+          const referencedPaths = new Set();
+          for (const p of catalog) {
+            if (Array.isArray(p.gallery)) {
+              p.gallery.forEach((g) => { if (g && g.path) referencedPaths.add(g.path); });
+            }
+            if (p.video && p.video.path) referencedPaths.add(p.video.path);
+          }
+
+          const files = [];
+          let totalBytes = 0;
+          let photoCount = 0, photoBytes = 0;
+          let videoCount = 0, videoBytes = 0;
+          let orphanCount = 0, orphanBytes = 0;
+
+          await Promise.all(allItemRefs.map(async (itemRef) => {
+            try {
+              const meta = await getMetadata(itemRef);
+              const size = Number(meta.size) || 0;
+              const ct = String(meta.contentType || '');
+              const isVideo = ct.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(itemRef.name);
+              const parts = itemRef.fullPath.split('/');
+              const prodId = parts.length >= 4 ? parts[3] : '';
+              const prod = catalogById.get(prodId);
+              const isOrphan = !prod || !referencedPaths.has(itemRef.fullPath);
+
+              totalBytes += size;
+              if (isVideo) { videoCount++; videoBytes += size; }
+              else { photoCount++; photoBytes += size; }
+              if (isOrphan) { orphanCount++; orphanBytes += size; }
+
+              files.push({
+                name: itemRef.name,
+                path: itemRef.fullPath,
+                prodId,
+                prodName: prod ? prod.name : '(Produto excluído / órfão)',
+                type: isVideo ? 'video' : 'image',
+                size,
+                updated: meta.updated || '',
+                isOrphan
+              });
+            } catch (err) {
+              console.warn('Metadata skip:', itemRef.fullPath, err?.code);
+            }
+          }));
+
+          files.sort((a, b) => b.size - a.size);
+          const percent = Math.min(100, Math.round((totalBytes / STORAGE_FREE_LIMIT_BYTES) * 1000) / 10);
+          return {
+            ok: true,
+            totalBytes,
+            limitBytes: STORAGE_FREE_LIMIT_BYTES,
+            freeBytes: Math.max(0, STORAGE_FREE_LIMIT_BYTES - totalBytes),
+            percent,
+            photoCount,
+            photoBytes,
+            videoCount,
+            videoBytes,
+            orphanCount,
+            orphanBytes,
+            files
+          };
+        } catch (e) {
+          const code = e?.code || '';
+          console.warn('Storage usage report warning:', code, e);
+          return {
+            ok: false,
+            code,
+            error: (code === 'storage/unauthorized' || code === 'storage/bucket-not-found')
+              ? 'Firebase Storage ainda não está ativo ou sem permissão. Ative em Build → Storage → Começar no Console do Firebase.'
+              : (e?.message || 'Não foi possível consultar o uso do Storage.')
+          };
+        }
+      };
+
+      window._cleanupOrphanStorageFiles = async (paths) => {
+        if (!workspaceUid || !Array.isArray(paths) || paths.length === 0) return { ok: true, deleted: 0 };
+        let deleted = 0;
+        for (const p of paths) {
+          const r = await window._deleteProductMediaFromStorage(p);
+          if (r && r.ok) deleted++;
+        }
+        return { ok: true, deleted };
       };
 
       window._saveVitrineToCloud = async (vitrinePayload) => {
