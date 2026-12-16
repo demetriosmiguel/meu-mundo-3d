@@ -1,15 +1,25 @@
-// 3DEMIX — Core Application Engine (v2.27.2)
+// 3DEMIX — Core Application Engine (v2.27.3)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.27.2';
+const APP_VERSION = 'v2.27.3';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.27.3',
+    date: '16/12/2026',
+    title: 'Ajuste Completo de Ponto (Data + Botão Excluir + Alerta de Ponto >16h)',
+    current: true,
+    changes: [
+      'Modal ✏️ Ajustar Ponto agora permite alterar a Data do registro e traz botão 🗑️ Excluir Ponto (exclusivo para Dono/Admin, registrado na auditoria).',
+      'Registros de ponto com mais de 16 horas (em aberto ou fechados após esquecimento) passam a exibir destaque visual ⚠️ >16h · Ajustar na tabela.'
+    ]
+  },
+  {
     version: 'v2.27.2',
     date: '16/12/2026',
     title: 'Compatibilidade Automática para Cards de Uso Próprio Já na Produção',
-    current: true,
+    current: false,
     changes: [
       'Pedidos de Uso Próprio/Oficina/Presente criados antes da v2.27.1 agora calculam automaticamente o custo operacional (Luz + A1) e sincronizam o status com a fila da Produção sem precisar recriar nenhum card.'
     ]

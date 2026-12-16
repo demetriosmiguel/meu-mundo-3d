@@ -455,9 +455,11 @@
 
     const titleEl = document.getElementById('editTimeEntryTitle');
     if (titleEl) titleEl.textContent = `✏️ Ajustar Ponto — ${entry.userName} (${entry.dateIso.split('-').reverse().join('/')})`;
+    const dateEl = document.getElementById('etDateIso');
     const inEl = document.getElementById('etClockIn');
     const outEl = document.getElementById('etClockOut');
     const noteEl = document.getElementById('etNotes');
+    if (dateEl) dateEl.value = entry.dateIso || '';
     if (inEl) inEl.value = toTimeVal(entry.clockIn);
     if (outEl) outEl.value = toTimeVal(entry.clockOut);
     if (noteEl) noteEl.value = entry.notes || '';
@@ -472,11 +474,31 @@
     if (modal) modal.classList.add('hidden');
   };
 
+  window.deleteTimeEntry = function () {
+    if (!window.requireAdmin('excluir registros de ponto')) return;
+    const st = ensureTeamState();
+    const entry = st.timeEntries.find((e) => e.id === editingTimeEntryId);
+    if (!entry) return;
+    const dateBr = (entry.dateIso || '').split('-').reverse().join('/');
+    if (!confirm(`Excluir definitivamente o registro de ponto de ${entry.userName} em ${dateBr}?`)) return;
+    st.timeEntries = st.timeEntries.filter((e) => e.id !== editingTimeEntryId);
+    window.logAudit('delete', 'Equipe & Ponto', `Excluiu registro de ponto de ${entry.userName} (${dateBr})`);
+    persistApp();
+    window.closeEditTimeEntryModal();
+    renderEquipeView();
+    if (window.toast) window.toast('Registro de ponto excluído e registrado na auditoria.');
+  };
+
   window.confirmSaveTimeEntry = function () {
     if (!window.requireAdmin('ajustar registros de ponto')) return;
     const st = ensureTeamState();
     const entry = st.timeEntries.find((e) => e.id === editingTimeEntryId);
     if (!entry) return;
+
+    const newDateIso = (document.getElementById('etDateIso')?.value || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(newDateIso)) {
+      entry.dateIso = newDateIso;
+    }
 
     const inStr = document.getElementById('etClockIn')?.value || '';
     const outStr = document.getElementById('etClockOut')?.value || '';
@@ -880,14 +902,19 @@
         tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-[var(--muted-foreground)]">Nenhum registro de ponto neste período.</td></tr>`;
       } else {
         tbody.innerHTML = filtered.slice(0, 100).map((e) => {
-          const workedStr = formatDurationMs(computeEntryWorkedMs(e, now), false);
+          const workedMs = computeEntryWorkedMs(e, now);
+          const workedStr = formatDurationMs(workedMs, false);
+          const isLong = workedMs > 16 * 3600000;
           return `
-            <tr>
+            <tr class="${isLong ? 'bg-amber-500/5' : ''}">
               <td class="py-2.5 pr-2 text-[var(--muted-foreground)] whitespace-nowrap">${esc(e.dateIso.split('-').reverse().join('/'))}</td>
               <td class="py-2.5 px-2 font-bold">${esc(e.userName)}</td>
               <td class="py-2.5 px-2 text-emerald-600 dark:text-emerald-400 font-semibold">${formatTimeShort(e.clockIn)}</td>
               <td class="py-2.5 px-2 ${e.clockOut ? 'font-semibold' : 'text-amber-600 font-bold'}">${e.clockOut ? formatTimeShort(e.clockOut) : 'Em aberto'}</td>
-              <td class="py-2.5 px-2 font-extrabold tabular-nums">${workedStr}</td>
+              <td class="py-2.5 px-2 font-extrabold tabular-nums ${isLong ? 'text-red-600 dark:text-red-400' : ''}">
+                ${workedStr}
+                ${isLong ? '<span class="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-red-500/15 text-red-600 dark:text-red-300">⚠️ &gt;16h</span>' : ''}
+              </td>
               <td class="py-2.5 px-2 text-[var(--muted-foreground)]">${esc(e.method || 'PIN')}${e.notes ? ` • ${esc(e.notes)}` : ''}</td>
               <td class="py-2.5 pl-2 text-right whitespace-nowrap">
                 ${isAdmin ? `<button type="button" onclick="openEditTimeEntryModal('${esc(e.id)}')" class="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer">✏️ Ajustar</button>` : '<span class="text-[var(--muted-foreground)]">—</span>'}
