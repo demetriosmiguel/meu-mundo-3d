@@ -1,15 +1,24 @@
-// 3DEMIX — Core Application Engine (v2.25.5)
+// 3DEMIX — Core Application Engine (v2.25.6)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.25.5';
+const APP_VERSION = 'v2.25.6';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.25.6',
+    date: '16/12/2026',
+    title: 'Margem de Segurança Centralizada para Energia CEMIG (+30% padrão)',
+    current: true,
+    changes: [
+      'Adicionado o campo "Margem Segurança Energia (%)" em Estoque & Config → Loja, A1 & Energia (padrão 30%, cobrindo pico de aquecimento inicial, AMS Lite e bandeiras tarifárias em todas as peças de uma só vez).'
+    ]
+  },
+  {
     version: 'v2.25.5',
     date: '16/12/2026',
     title: 'Prévia Ampliada ao Passar o Mouse nas Fotos da Calculadora',
-    current: true,
+    current: false,
     changes: [
       'Ao passar o mouse sobre qualquer miniatura na galeria da Calculadora, uma prévia ampliada (280×280px) aparece ao lado mostrando a peça inteira, o número da foto e o tamanho — facilitando identificar fotos repetidas ou escolher a melhor capa.'
     ]
@@ -505,6 +514,7 @@ const DEFAULT_STATE = {
     maintPerHour: 0.25,
     kwhQty: 242,
     kwhTotal: 285.53,
+    energyMarginPct: 30,
     laborRate: 25.00,
     failRate: 10,
     defaultPack: 3.50,
@@ -931,7 +941,10 @@ function computeCosts(item) {
   }
 
   const avgWatts = totalWeight > 0 ? weightedWatts / totalWeight : (getFilament(item.filId).watts || 100);
-  const energyCost = totalHours * (avgWatts / 1000) * getKwhRate();
+  const energyMarginPct = state.config.energyMarginPct !== undefined && state.config.energyMarginPct !== null
+    ? Math.max(0, Number(state.config.energyMarginPct) || 0)
+    : 30;
+  const energyCost = totalHours * (avgWatts / 1000) * getKwhRate() * (1 + energyMarginPct / 100);
   const machineCost = totalHours * (getDepRate() + state.config.maintPerHour);
   const laborCost = ((Number(item.labor) || 0) / 60) * state.config.laborRate;
   const packExtras = (Number(item.extras) || 0) + (Number(item.pack) || 0);
@@ -4495,9 +4508,18 @@ function renderConfigView() {
   if (document.getElementById('cfgBoxLength')) document.getElementById('cfgBoxLength').value = state.config.boxLength || 17;
   if (document.getElementById('cfgFreeShipMin')) document.getElementById('cfgFreeShipMin').value = state.config.freeShipMin || 0;
   document.getElementById('cfgBaseHours').value = state.config.basePrinterHours || 0;
+  const energyMarginEl = document.getElementById('cfgEnergyMarginPct');
+  const energyMarginVal = state.config.energyMarginPct !== undefined && state.config.energyMarginPct !== null
+    ? Math.max(0, Number(state.config.energyMarginPct) || 0)
+    : 30;
+  if (energyMarginEl) energyMarginEl.value = energyMarginVal;
   document.getElementById('cfgThermalWidth').value = String(state.config.thermalRollWidth || 80);
 
-  document.getElementById('cfgKwhCalc').textContent = brl(getKwhRate());
+  const kwhBase = getKwhRate();
+  const kwhEfetivo = kwhBase * (1 + energyMarginVal / 100);
+  document.getElementById('cfgKwhCalc').textContent = energyMarginVal > 0
+    ? `${brl(kwhBase)} (+${energyMarginVal}% = ${brl(kwhEfetivo)}/kWh)`
+    : brl(kwhBase);
   document.getElementById('cfgDepCalc').textContent = brl(getDepRate()) + '/h';
 
   document.getElementById('channelsConfigList').innerHTML = state.config.channels.map((ch, idx) => `
@@ -4526,6 +4548,11 @@ function saveConfig() {
   state.config.printerLife = parseFloat(document.getElementById('cfgPrinterLife').value) || 3000;
   state.config.kwhQty = parseFloat(document.getElementById('cfgKwhQty').value) || 242;
   state.config.kwhTotal = parseFloat(document.getElementById('cfgKwhTotal').value) || 285.53;
+  const energyMarginEl = document.getElementById('cfgEnergyMarginPct');
+  if (energyMarginEl) {
+    const parsedMargin = parseFloat(energyMarginEl.value);
+    state.config.energyMarginPct = Number.isFinite(parsedMargin) && parsedMargin >= 0 ? Math.min(200, parsedMargin) : 30;
+  }
   state.config.maintPerHour = parseFloat(document.getElementById('cfgMaint').value) || 0.25;
   state.config.laborRate = parseFloat(document.getElementById('cfgLaborRate').value) || 25;
   state.config.failRate = parseFloat(document.getElementById('cfgFailRate').value) || 10;
