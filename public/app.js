@@ -1,15 +1,25 @@
-// 3DEMIX — Core Application Engine (v2.27.0)
+// 3DEMIX — Core Application Engine (v2.27.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.27.0';
+const APP_VERSION = 'v2.27.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.27.1',
+    date: '16/12/2026',
+    title: 'Custo Operacional (Luz + A1) do Uso Interno no Fluxo de Caixa + Botão Reposto',
+    current: true,
+    changes: [
+      'Impressões de Uso Próprio, Oficina e Presente/Amostra agora separam o custo do Filamento (já pago na compra do rolo, sem duplicar no caixa) do Custo Operacional (Energia CEMIG + Depreciação/Manutenção da A1 + Extras).',
+      'O Custo Operacional abate automaticamente no Fluxo de Caixa do Dashboard assim que a peça é concluída na Produção (ou na hora, se não enviada para a fila), com botão 💰 Reposto caso você reembolse o caixa da loja.'
+    ]
+  },
+  {
     version: 'v2.27.0',
     date: '16/12/2026',
     title: 'Editar Pedido na Produção (Trocar Filamento/Cor, Qtd, Preço, Prazo + Ajuste Automático de Estoque)',
-    current: true,
+    current: false,
     changes: [
       'Novo botão ✏️ em cada card da aba Produção para editar cliente, WhatsApp, quantidade, valor, prazo, observações e os filamentos/cores exatos usados naquele pedido.',
       'Se o pedido já teve baixa de estoque (Uso Próprio/Oficina ou pedido já concluído), ao trocar o filamento ou gramas o sistema devolve automaticamente os gramas do rolo antigo e desconta do novo rolo.',
@@ -1123,12 +1133,16 @@ function renderDashboard() {
   const period = (document.getElementById('dashPeriod') && document.getElementById('dashPeriod').value) || 'all';
   const periodSales = filterByPeriod(state.sales, period);
   const periodExpenses = filterByPeriod(state.expenses, period);
+  const periodInternalUses = filterByPeriod(Array.isArray(state.internalUses) ? state.internalUses : [], period);
 
   const allProfit = state.sales.reduce((s, x) => s + x.profit, 0);
   const totalRev = periodSales.reduce((s, x) => s + x.totalRev, 0);
   const totalProfit = periodSales.reduce((s, x) => s + x.profit, 0);
   const totalExpenses = periodExpenses.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-  const cashflow = totalProfit - totalExpenses;
+  const totalInternalOpCost = periodInternalUses
+    .filter((u) => u && u.completed !== false && !u.reimbursed)
+    .reduce((s, u) => s + (Number(u.operationalCost) || 0), 0);
+  const cashflow = totalProfit - totalExpenses - totalInternalOpCost;
   const printerValSafe = Math.max(1, Number(state.config.printerVal) || 1);
   const roiPct = Math.min(100, (allProfit / printerValSafe) * 100);
   const totalStock = state.filaments.reduce((s, f) => s + Math.max(0, f.leftGrams), 0);
@@ -1150,7 +1164,9 @@ function renderDashboard() {
   const cfEl = document.getElementById('kpiCashflow');
   cfEl.textContent = brl(cashflow);
   cfEl.style.color = cashflow >= 0 ? 'var(--success)' : 'var(--error)';
-  document.getElementById('kpiExpensesSub').textContent = `Despesas: ${brl(totalExpenses)}`;
+  document.getElementById('kpiExpensesSub').textContent = totalInternalOpCost > 0
+    ? `Despesas: ${brl(totalExpenses)} • Uso Interno (Luz+A1): ${brl(totalInternalOpCost)}`
+    : `Despesas: ${brl(totalExpenses)}`;
 
   document.getElementById('kpiStock').textContent = `${Math.round(totalStock).toLocaleString('pt-BR')} g`;
   document.getElementById('kpiStockSub').textContent = `${state.filaments.length} ${state.filaments.length === 1 ? 'rolo ativo' : 'rolos ativos'}`;
@@ -3115,6 +3131,9 @@ function confirmInternalUse() {
   const nowIso = new Date(now).toISOString();
   const useId = 'iu_' + now;
 
+  const filCostTotal = Math.round(res.c.filCost * qty * 100) / 100;
+  const operationalCostTotal = Math.round((res.c.energyCost + res.c.machineCost + res.extras + res.pack + res.labor) * qty * 100) / 100;
+
   state.internalUses.unshift({
     id: useId,
     ts: now,
@@ -3129,6 +3148,10 @@ function confirmInternalUse() {
     qty,
     unitCost: Math.round(res.unitCost * 100) / 100,
     totalCost: Math.round(res.totalCost * 100) / 100,
+    filCost: filCostTotal,
+    operationalCost: operationalCostTotal,
+    completed: !sendToProd,
+    reimbursed: false,
     notes,
     assigneeName: assignee ? assignee.name : ''
   });
@@ -3183,15 +3206,27 @@ function confirmInternalUse() {
   }
 
   if (window.logAudit) {
-    window.logAudit('create', 'Uso Interno', `Registrou ${typeMeta.label}: ${qty}x "${item.name}" — Custo real ${brl(res.totalCost)}${sendToProd ? ' (enviado p/ Produção)' : ''}`);
+    window.logAudit('create', 'Uso Interno', `Registrou ${typeMeta.label}: ${qty}x "${item.name}" — Custo real ${brl(res.totalCost)} (Luz+A1: ${brl(operationalCostTotal)})${sendToProd ? ' (enviado p/ Produção)' : ''}`);
   }
 
   persist();
   closeInternalUseModal();
   renderAll();
   toast(sendToProd
-    ? `${typeMeta.label}: "${item.name}" enviada para a Produção (A Fazer) a preço de custo!`
-    : `${typeMeta.label}: "${item.name}" registrada a preço de custo e estoque atualizado!`);
+    ? `${typeMeta.label}: "${item.name}" enviada para a Produção (A Fazer)! Luz+A1 (${brl(operationalCostTotal)}) abaterá no caixa ao concluir.`
+    : `${typeMeta.label}: "${item.name}" registrada! Estoque atualizado e Luz+A1 (${brl(operationalCostTotal)}) abatido no Fluxo de Caixa.`);
+}
+
+function toggleInternalUseReimbursed(useId) {
+  if (!Array.isArray(state.internalUses)) return;
+  const rec = state.internalUses.find((u) => u.id === useId);
+  if (!rec) return;
+  rec.reimbursed = !rec.reimbursed;
+  persist();
+  renderAll();
+  toast(rec.reimbursed
+    ? `💰 "${rec.prodName}" marcado como Reposto/Pago (não abate mais do Fluxo de Caixa).`
+    : `↩️ "${rec.prodName}" voltou a abater o custo operacional no Fluxo de Caixa.`);
 }
 
 function deleteInternalUse(useId) {
@@ -3243,18 +3278,31 @@ function renderInternalUsesTable() {
 
   body.innerHTML = list.map((u) => {
     const meta = INTERNAL_USE_TYPES[u.type] || INTERNAL_USE_TYPES.uso_proprio;
+    const opCost = Number(u.operationalCost) || 0;
+    const statusPill = u.reimbursed
+      ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ Reposto</span>'
+      : (u.completed === false
+        ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">⏳ Na Produção</span>'
+        : '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300">📉 Luz+A1 no Caixa</span>');
     return `
       <tr>
         <td class="py-2 pr-3 text-[var(--muted-foreground)]">${escapeHtml(u.date || '')}</td>
         <td class="py-2 px-2 font-semibold">
-          ${escapeHtml(u.prodName)}
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span>${escapeHtml(u.prodName)}</span>
+            ${statusPill}
+          </div>
           ${u.notes ? `<div class="text-[10px] font-normal text-[var(--muted-foreground)]">${escapeHtml(u.notes)}</div>` : ''}
         </td>
         <td class="py-2 px-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.badgeCls}">${meta.label}</span></td>
         <td class="py-2 px-2 text-right">${u.qty}</td>
         <td class="py-2 px-2 text-right text-[var(--muted-foreground)]">${Math.round(u.gramsUsed || 0)}g</td>
-        <td class="py-2 px-2 text-right font-bold text-[var(--foreground)]">${brl(u.totalCost)}</td>
-        <td class="py-2 pl-2 text-right whitespace-nowrap">
+        <td class="py-2 px-2 text-right">
+          <div class="font-bold text-[var(--foreground)]">${brl(u.totalCost)}</div>
+          ${opCost > 0 ? `<div class="text-[10px] text-[var(--muted-foreground)]">Luz+A1: ${brl(opCost)}</div>` : ''}
+        </td>
+        <td class="py-2 pl-2 text-right whitespace-nowrap space-x-2">
+          <button type="button" onclick="toggleInternalUseReimbursed('${u.id}')" title="${u.reimbursed ? 'Desmarcar reposição' : 'Marcar que você repôs o custo no caixa da loja'}" class="text-xs font-semibold ${u.reimbursed ? 'text-[var(--muted-foreground)]' : 'text-emerald-600 dark:text-emerald-400'} hover:underline cursor-pointer">${u.reimbursed ? '↩️ Desfazer' : '💰 Reposto'}</button>
           <button type="button" onclick="deleteInternalUse('${u.id}')" class="text-xs text-[var(--error)] hover:underline cursor-pointer">Estornar</button>
         </td>
       </tr>
@@ -4058,8 +4106,20 @@ function moveOrderToStage(orderId, targetStageId) {
     window.logAudit('move', 'Produção', `Moveu pedido de ${order.client} (${order.qty}x ${order.prodName}): ${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}`);
   }
 
+  if (order.isInternalUse && order.internalUseId && Array.isArray(state.internalUses)) {
+    const linkedUse = state.internalUses.find((u) => u.id === order.internalUseId);
+    if (linkedUse) {
+      if (targetStageId === 'enviado') {
+        linkedUse.completed = true;
+        linkedUse.completedAt = Date.now();
+      } else if (prevStatus === 'enviado') {
+        linkedUse.completed = false;
+      }
+    }
+  }
+
   if (targetStageId === 'enviado' && order.isInternalUse) {
-    toast(`✓ ${order.client || 'Uso interno'} concluído! Estoque e horímetro já contabilizados.`);
+    toast(`✓ ${order.client || 'Uso interno'} concluído! Custo operacional (Luz+A1) contabilizado no Fluxo de Caixa.`);
   } else if (targetStageId === 'enviado' && !order.saleRecorded) {
     const p = state.catalog.find((x) => x.id === order.prodId);
     const ch = state.config.channels.find((c) => c.id === order.channelId) || state.config.channels[0];
