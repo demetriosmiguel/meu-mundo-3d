@@ -1,15 +1,24 @@
-// 3DEMIX — Core Application Engine (v2.26.0)
+// 3DEMIX — Core Application Engine (v2.26.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.26.0';
+const APP_VERSION = 'v2.26.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.26.1',
+    date: '16/12/2026',
+    title: 'Miniatura da Peça com Zoom ao Passar o Mouse nos Cards da Produção',
+    current: true,
+    changes: [
+      'Cada card na aba Produção agora exibe uma miniatura discreta da peça ao lado do nome; ao passar o mouse por cima, a foto amplia automaticamente (280×280px) para conferir rapidamente qual peça imprimir.'
+    ]
+  },
+  {
     version: 'v2.26.0',
     date: '16/12/2026',
     title: 'Uso Próprio, Oficina & Presentes/Amostras a Preço de Custo + Fila da Produção',
-    current: true,
+    current: false,
     changes: [
       'Novo botão 🏠 Uso Próprio na Calculadora e no menu ⋯ do Catálogo para imprimir peças para Uso Próprio, Oficina ou Presente/Amostra pagando apenas o Custo Real (filamento + energia + máquina A1, com opção de incluir embalagem ou mão de obra).',
       'Desconta automaticamente os gramas do estoque, soma as horas no horímetro da A1, envia direto para a coluna "A Fazer" da Produção com selo dedicado (sem exigir PIX e sem WhatsApp para cliente) e avisa o grupo 3DEMIX EQUIPE.',
@@ -1676,19 +1685,14 @@ function updateCalcPhotoPreviewUI(src) {
   }
 }
 
-function showCalcGalleryZoom(idx, ev) {
-  const item = pendingCalcGallery[idx];
+function showImageZoomPreview(url, caption, ev) {
   const box = document.getElementById('calcGalleryZoomPreview');
   const img = document.getElementById('calcGalleryZoomImg');
   const cap = document.getElementById('calcGalleryZoomCaption');
-  if (!item || !item.url || !box || !img) return;
+  if (!url || !box || !img) return;
 
-  img.src = item.url;
-  if (cap) {
-    const sizeTxt = item.size ? ` • ${formatBytesBr(item.size)}` : '';
-    const capaTxt = idx === 0 ? ' (★ Capa)' : '';
-    cap.textContent = `Foto ${idx + 1} de ${pendingCalcGallery.length}${capaTxt}${sizeTxt}`;
-  }
+  img.src = url;
+  if (cap) cap.textContent = caption || '';
 
   const rect = ev && ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : null;
   const boxW = 288;
@@ -1708,6 +1712,30 @@ function showCalcGalleryZoom(idx, ev) {
   box.style.left = `${Math.round(left)}px`;
   box.style.top = `${Math.round(top)}px`;
   box.classList.remove('hidden');
+}
+
+function showCalcGalleryZoom(idx, ev) {
+  const item = pendingCalcGallery[idx];
+  if (!item || !item.url) return;
+  const sizeTxt = item.size ? ` • ${formatBytesBr(item.size)}` : '';
+  const capaTxt = idx === 0 ? ' (★ Capa)' : '';
+  showImageZoomPreview(item.url, `Foto ${idx + 1} de ${pendingCalcGallery.length}${capaTxt}${sizeTxt}`, ev);
+}
+
+function getOrderProductImage(o) {
+  if (!o) return '';
+  if (o.prodImage) return o.prodImage;
+  const p = state.catalog.find((x) => x.id === o.prodId)
+    || state.catalog.find((x) => x.name && o.prodName && x.name.toLowerCase() === String(o.prodName).toLowerCase());
+  return p ? getProductImage(p) : '';
+}
+
+function showOrderThumbZoom(orderId, ev) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return;
+  const url = getOrderProductImage(o);
+  if (!url) return;
+  showImageZoomPreview(url, `${o.qty}x ${o.prodName || 'Peça 3D'}`, ev);
 }
 
 function hideCalcGalleryZoom() {
@@ -4581,9 +4609,10 @@ function renderProductionBoard() {
                 const isPixPaid = o.paymentStatus === 'pago';
                 const isInternal = Boolean(o.isInternalUse);
                 const internalMeta = isInternal ? (INTERNAL_USE_TYPES[o.internalUseType] || INTERNAL_USE_TYPES.uso_proprio) : null;
+                const prodThumb = getOrderProductImage(o);
                 return `
                   <div draggable="true"
-                       ondragstart="onOrderDragStart(event, '${o.id}')"
+                       ondragstart="hideCalcGalleryZoom(); onOrderDragStart(event, '${o.id}')"
                        ondragend="onOrderDragEnd(event)"
                        class="kanban-card p-3 rounded-xl bg-[var(--background)] border ${staleMeta.stale ? 'border-red-500 ring-1 ring-red-500/30' : dm.borderClass} space-y-2 text-xs shadow-xs">
                     <div class="flex items-start justify-between gap-2">
@@ -4594,7 +4623,14 @@ function renderProductionBoard() {
                       </div>
                       <button onclick="deleteOrder('${o.id}')" class="text-[var(--error)] hover:opacity-80 cursor-pointer shrink-0" title="Cancelar pedido">✕</button>
                     </div>
-                    <div class="font-semibold text-[var(--primary)] leading-snug">${escapeHtml(o.prodName)}</div>
+                    <div class="flex items-center gap-2">
+                      ${prodThumb ? `
+                        <div onmouseenter="showOrderThumbZoom('${o.id}', event)" onmouseleave="hideCalcGalleryZoom()" class="w-9 h-9 rounded-lg bg-white border border-[var(--border)] overflow-hidden shrink-0 flex items-center justify-center p-0.5 cursor-zoom-in">
+                          <img src="${prodThumb}" alt="${escapeHtml(o.prodName)}" class="w-full h-full object-contain" />
+                        </div>
+                      ` : ''}
+                      <div class="font-semibold text-[var(--primary)] leading-snug min-w-0">${escapeHtml(o.prodName)}</div>
+                    </div>
                     <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
                       <button type="button" onclick="openOrderObservationsModal('${o.id}')" class="px-2 py-0.5 rounded-full font-bold cursor-pointer ${o.assigneeName ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}">${o.assigneeName ? `👤 ${escapeHtml(o.assigneeName)}` : '⚠️ Sem resp.'}</button>
                       ${isInternal
