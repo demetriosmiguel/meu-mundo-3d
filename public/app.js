@@ -1,15 +1,24 @@
-// 3DEMIX — Core Application Engine (v2.27.1)
+// 3DEMIX — Core Application Engine (v2.27.2)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.27.1';
+const APP_VERSION = 'v2.27.2';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.27.2',
+    date: '16/12/2026',
+    title: 'Compatibilidade Automática para Cards de Uso Próprio Já na Produção',
+    current: true,
+    changes: [
+      'Pedidos de Uso Próprio/Oficina/Presente criados antes da v2.27.1 agora calculam automaticamente o custo operacional (Luz + A1) e sincronizam o status com a fila da Produção sem precisar recriar nenhum card.'
+    ]
+  },
+  {
     version: 'v2.27.1',
     date: '16/12/2026',
     title: 'Custo Operacional (Luz + A1) do Uso Interno no Fluxo de Caixa + Botão Reposto',
-    current: true,
+    current: false,
     changes: [
       'Impressões de Uso Próprio, Oficina e Presente/Amostra agora separam o custo do Filamento (já pago na compra do rolo, sem duplicar no caixa) do Custo Operacional (Energia CEMIG + Depreciação/Manutenção da A1 + Extras).',
       'O Custo Operacional abate automaticamente no Fluxo de Caixa do Dashboard assim que a peça é concluída na Produção (ou na hora, se não enviada para a fila), com botão 💰 Reposto caso você reembolse o caixa da loja.'
@@ -1140,8 +1149,8 @@ function renderDashboard() {
   const totalProfit = periodSales.reduce((s, x) => s + x.profit, 0);
   const totalExpenses = periodExpenses.reduce((s, x) => s + (Number(x.amount) || 0), 0);
   const totalInternalOpCost = periodInternalUses
-    .filter((u) => u && u.completed !== false && !u.reimbursed)
-    .reduce((s, u) => s + (Number(u.operationalCost) || 0), 0);
+    .filter((u) => u && isInternalUseCompleted(u) && !u.reimbursed)
+    .reduce((s, u) => s + getInternalUseOperationalCost(u), 0);
   const cashflow = totalProfit - totalExpenses - totalInternalOpCost;
   const printerValSafe = Math.max(1, Number(state.config.printerVal) || 1);
   const roiPct = Math.min(100, (allProfit / printerValSafe) * 100);
@@ -3249,6 +3258,34 @@ function deleteInternalUse(useId) {
   toast('Registro de uso interno estornado e filamento devolvido ao estoque!');
 }
 
+function isInternalUseCompleted(u) {
+  if (!u) return false;
+  if (typeof u.completed === 'boolean') return u.completed;
+  const linkedOrder = (Array.isArray(state.orders) ? state.orders : []).find((o) => o && o.internalUseId === u.id);
+  if (linkedOrder) return linkedOrder.status === 'enviado';
+  return true;
+}
+
+function getInternalUseOperationalCost(u) {
+  if (!u) return 0;
+  if (typeof u.operationalCost === 'number' && Number.isFinite(u.operationalCost)) {
+    return Math.max(0, u.operationalCost);
+  }
+  const qty = Math.max(1, Number(u.qty) || 1);
+  const p = state.catalog.find((x) => x.id === u.prodId)
+    || state.catalog.find((x) => x.name && u.prodName && x.name.toLowerCase() === String(u.prodName).toLowerCase());
+  if (p) {
+    const c = computeCosts(p);
+    return Math.round((c.energyCost + c.machineCost + (Number(p.extras) || 0)) * qty * 100) / 100;
+  }
+  const hrs = Math.max(0, Number(u.printHours) || 0);
+  const marginPct = state.config.energyMarginPct !== undefined && state.config.energyMarginPct !== null
+    ? Math.max(0, Number(state.config.energyMarginPct) || 0)
+    : 30;
+  const est = hrs * (getDepRate() + (Number(state.config.maintPerHour) || 0) + 0.1 * getKwhRate() * (1 + marginPct / 100));
+  return Math.round(est * 100) / 100;
+}
+
 function renderInternalUsesTable() {
   const body = document.getElementById('internalUsesBody');
   const countEl = document.getElementById('internalUsesCountBadge');
@@ -3278,10 +3315,11 @@ function renderInternalUsesTable() {
 
   body.innerHTML = list.map((u) => {
     const meta = INTERNAL_USE_TYPES[u.type] || INTERNAL_USE_TYPES.uso_proprio;
-    const opCost = Number(u.operationalCost) || 0;
+    const opCost = getInternalUseOperationalCost(u);
+    const done = isInternalUseCompleted(u);
     const statusPill = u.reimbursed
       ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ Reposto</span>'
-      : (u.completed === false
+      : (!done
         ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">⏳ Na Produção</span>'
         : '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300">📉 Luz+A1 no Caixa</span>');
     return `
