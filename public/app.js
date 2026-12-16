@@ -1,15 +1,25 @@
-// 3DEMIX — Core Application Engine (v2.25.0)
+// 3DEMIX — Core Application Engine (v2.25.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.25.0';
+const APP_VERSION = 'v2.25.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.25.1',
+    date: '16/12/2026',
+    title: 'Multi-fotos Automáticas do .3mf + Enquadramento Sem Corte na Vitrine (PC e Celular)',
+    current: true,
+    changes: [
+      'Ao importar um .gcode.3mf/.3mf com várias fotos embutidas, todas são carregadas automaticamente na Calculadora; se passar do limite de 6 fotos, o sistema avisa e deixa você excluir no ✕ quais não quiser antes de salvar.',
+      'Corrigido o layout do modal da peça e dos cards na Vitrine (3demix.com.br): fotos agora exibem a peça inteira sem cortes (object-fit: contain), sem barra de rolagem horizontal e totalmente responsivo no PC e celular.'
+    ]
+  },
+  {
     version: 'v2.25.0',
     date: '16/12/2026',
     title: 'Galeria com até 6 Fotos + Vídeo Curto por Peça + Monitor de Uso (5 GB)',
-    current: true,
+    current: false,
     changes: [
       'Agora é possível enviar até 6 fotos por produto (com escolha de foto de capa) e 1 vídeo curto (MP4/WebM/MOV até 20 MB) direto na Calculadora.',
       'Vitrine 3demix.com.br ganhou carrossel interativo de fotos + player de vídeo embutido no detalhe da peça e selos discretos nos cards.',
@@ -1538,10 +1548,15 @@ function updateCalcPhotoPreviewUI(src) {
     }
     if (txt) {
       const pCount = pendingCalcGallery.length || (coverUrl ? 1 : 0);
-      const parts = [];
-      if (pCount > 0) parts.push(`${pCount} ${pCount === 1 ? 'foto' : 'fotos'}`);
-      if (pendingCalcVideo) parts.push('1 vídeo');
-      txt.innerHTML = `${parts.join(' + ')} pronta(s)! Clique em <strong>+ Salvar</strong> para gravar no catálogo e na Vitrine.`;
+      const excess = pCount - MAX_PRODUCT_GALLERY_PHOTOS;
+      if (excess > 0) {
+        txt.innerHTML = `<span class="text-red-600 dark:text-red-400 font-bold">⚠️ ${pCount} fotos encontradas (máximo ${MAX_PRODUCT_GALLERY_PHOTOS}). Exclua ${excess} foto${excess === 1 ? '' : 's'} clicando no ✕ abaixo antes de salvar.</span>`;
+      } else {
+        const parts = [];
+        if (pCount > 0) parts.push(`${pCount} ${pCount === 1 ? 'foto' : 'fotos'}`);
+        if (pendingCalcVideo) parts.push('1 vídeo');
+        txt.innerHTML = `${parts.join(' + ')} pronta(s)! Clique em <strong>+ Salvar</strong> para gravar no catálogo e na Vitrine.`;
+      }
     }
     wrap.classList.remove('hidden');
     if (btn) btn.classList.remove('hidden');
@@ -1554,15 +1569,21 @@ function updateCalcPhotoPreviewUI(src) {
   if (galleryList) {
     if (pendingCalcGallery.length > 0) {
       galleryList.classList.remove('hidden');
-      galleryList.innerHTML = pendingCalcGallery.map((g, idx) => `
-        <div class="relative group w-14 h-14 rounded-lg overflow-hidden border ${idx === 0 ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)]'} bg-[var(--background)] shrink-0">
-          <img src="${g.url}" alt="Foto ${idx + 1}" class="w-full h-full object-cover" />
+      galleryList.innerHTML = pendingCalcGallery.map((g, idx) => {
+        const isOver = idx >= MAX_PRODUCT_GALLERY_PHOTOS;
+        const borderCls = idx === 0
+          ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]'
+          : (isOver ? 'border-red-500 ring-1 ring-red-500/60 opacity-85' : 'border-[var(--border)]');
+        return `
+        <div class="relative group w-16 h-16 rounded-lg overflow-hidden border ${borderCls} bg-white shrink-0">
+          <img src="${g.url}" alt="Foto ${idx + 1}" class="w-full h-full object-contain" />
           ${idx === 0
             ? '<span class="absolute bottom-0 inset-x-0 bg-[var(--primary)] text-white text-[9px] font-bold text-center leading-tight py-0.5">★ Capa</span>'
             : `<button type="button" onclick="setCalcCoverPhoto(${idx})" title="Definir como capa" class="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[9px] font-bold text-center leading-tight py-0.5 opacity-90 hover:opacity-100 cursor-pointer">Capa</button>`}
           <button type="button" onclick="removeCalcGalleryPhoto(${idx})" title="Remover foto" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center leading-none cursor-pointer">✕</button>
         </div>
-      `).join('');
+      `;
+      }).join('');
     } else {
       galleryList.innerHTML = '';
       galleryList.classList.add('hidden');
@@ -1737,6 +1758,11 @@ function loadToCalc(prodId) {
 }
 
 async function saveCalcToCatalog(forceNew) {
+  if (pendingCalcGallery.length > MAX_PRODUCT_GALLERY_PHOTOS) {
+    const excess = pendingCalcGallery.length - MAX_PRODUCT_GALLERY_PHOTOS;
+    toast(`⚠️ Você tem ${pendingCalcGallery.length} fotos selecionadas (máximo ${MAX_PRODUCT_GALLERY_PHOTOS}). Exclua ${excess} foto${excess === 1 ? '' : 's'} no ✕ antes de salvar.`);
+    return;
+  }
   const item = getCalcItem();
   let targetId = null;
   let existingIdx = -1;
@@ -1925,34 +1951,48 @@ async function processBambuFile(file) {
       calcFilamentRows = [{ filId: getDefaultFilament().id, weight: Math.round(parsed.totalWeight) }];
     }
 
-    let photoExtracted = false;
-    if (parsed.thumbnailDataUrl) {
-      let thumbUrl = '';
-      try {
-        thumbUrl = await compressImageDataUrlToJpeg(parsed.thumbnailDataUrl, 720);
-      } catch (_) {
-        if (parsed.thumbnailDataUrl.length < 350000) thumbUrl = parsed.thumbnailDataUrl;
-      }
-      if (thumbUrl) {
-        pendingCalcPhotoDataUrl = thumbUrl;
-        const entry = { url: thumbUrl, isDataUrl: true, size: Math.round((thumbUrl.length * 3) / 4) };
-        if (pendingCalcGallery.length === 0) {
-          pendingCalcGallery.push(entry);
-        } else {
-          pendingCalcGallery.unshift(entry);
-          if (pendingCalcGallery.length > MAX_PRODUCT_GALLERY_PHOTOS) pendingCalcGallery.pop();
+    const rawThumbs = Array.isArray(parsed.thumbnails) && parsed.thumbnails.length > 0
+      ? parsed.thumbnails
+      : (parsed.thumbnailDataUrl ? [parsed.thumbnailDataUrl] : []);
+
+    let extractedCount = 0;
+    if (rawThumbs.length > 0) {
+      const extractedEntries = [];
+      for (const raw of rawThumbs) {
+        let thumbUrl = '';
+        try {
+          thumbUrl = await compressImageDataUrlToJpeg(raw, 960);
+        } catch (_) {
+          if (raw.length < 350000) thumbUrl = raw;
         }
-        updateCalcPhotoPreviewUI(thumbUrl);
-        photoExtracted = true;
+        if (thumbUrl) {
+          extractedEntries.push({ url: thumbUrl, isDataUrl: true, size: Math.round((thumbUrl.length * 3) / 4) });
+        }
+      }
+      if (extractedEntries.length > 0) {
+        extractedCount = extractedEntries.length;
+        // Mantém fotos já existentes na nuvem (se editando) e adiciona as extraídas do arquivo
+        const existingCloud = pendingCalcGallery.filter((g) => g && !g.isDataUrl);
+        pendingCalcGallery = [...extractedEntries, ...existingCloud];
+        pendingCalcPhotoDataUrl = extractedEntries[0].url;
+        updateCalcPhotoPreviewUI(extractedEntries[0].url);
       }
     }
 
     renderCalcFilamentsUI();
     recalc();
     const changesTxt = parsed.filamentChanges > 0 ? ` • ${parsed.filamentChanges} trocas AMS` : '';
-    const photoTxt = photoExtracted ? ' • 📷 Foto extraída!' : '';
+    const photoTxt = extractedCount > 0
+      ? ` • 📷 ${extractedCount} ${extractedCount === 1 ? 'foto extraída' : 'fotos extraídas'}!`
+      : '';
     statusEl.textContent = `✓ Importado: ${parsed.totalWeight}g • ${parsed.hours}h${String(parsed.mins).padStart(2, '0')} (${calcFilamentRows.length} ${calcFilamentRows.length === 1 ? 'cor' : 'cores'})${changesTxt}${photoTxt}`;
-    toast(photoExtracted ? 'Dados e foto do arquivo fatiado preenchidos automaticamente!' : 'Dados do Bambu Studio preenchidos automaticamente!');
+    if (pendingCalcGallery.length > MAX_PRODUCT_GALLERY_PHOTOS) {
+      toast(`⚠️ ${pendingCalcGallery.length} fotos extraídas (máximo ${MAX_PRODUCT_GALLERY_PHOTOS}). Exclua as que não quiser clicando no ✕ antes de salvar!`);
+    } else {
+      toast(extractedCount > 0
+        ? `Dados e ${extractedCount} ${extractedCount === 1 ? 'foto' : 'fotos'} preenchidos automaticamente!`
+        : 'Dados do Bambu Studio preenchidos automaticamente!');
+    }
   } catch (err) {
     statusEl.textContent = `⚠ ${err.message || 'Não foi possível ler o arquivo.'}`;
     toast(err.message || 'Erro ao importar arquivo.');

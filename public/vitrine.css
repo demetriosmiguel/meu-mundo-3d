@@ -860,16 +860,17 @@ main {
 
 .peca__foto {
   position: relative;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: var(--superficie);
+  background: #f4f6fb;
 }
 
 .peca__ampliar {
-  display: block;
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
-  padding: 0;
+  padding: 0.35rem;
   border: 0;
   background: none;
   cursor: pointer;
@@ -878,7 +879,8 @@ main {
 .peca__ampliar img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  border-radius: 0.35rem;
 }
 
 .peca__link {
@@ -1527,54 +1529,68 @@ main {
 
 /* Detalhe da peça */
 .janela--peca {
-  width: min(100% - 1.5rem, 52rem);
+  width: min(100% - 1.25rem, 58rem);
+  max-height: 92dvh;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .fechar--canto {
   /* Acompanha a rolagem da janela no celular */
   position: sticky;
-  top: 1rem;
+  top: 0.75rem;
   align-self: flex-end;
-  margin: 1rem 1rem -3.5rem 0;
-  z-index: 1;
+  margin: 0.75rem 0.75rem -3.25rem 0;
+  z-index: 5;
   background: var(--fundo);
   box-shadow: 0 4px 14px -4px rgba(5, 11, 58, 0.35);
 }
 
 .detalhe {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
 }
 
 .detalhe__foto {
   position: relative;
-  aspect-ratio: 1;
-  background: var(--superficie);
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 22rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.85rem;
+  background: #f4f6fb;
 }
 
 .detalhe__foto img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  padding: 0.35rem;
+  display: block;
 }
 
 .detalhe__texto {
+  min-width: 0;
   display: grid;
   align-content: center;
-  gap: 1.25rem;
-  padding: clamp(1.25rem, 4vw, 2.5rem);
+  gap: 1.1rem;
+  padding: clamp(1rem, 3.5vw, 2rem);
 }
 
 .detalhe__nome {
   padding-right: 2.5rem;
-  font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  font-size: clamp(1.2rem, 1rem + 0.9vw, 1.65rem);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.015em;
+  overflow-wrap: break-word;
 }
 
 .detalhe__material {
-  margin-top: -0.75rem;
+  margin-top: -0.6rem;
   font-size: 0.875rem;
   color: var(--texto-suave);
 }
@@ -1603,7 +1619,13 @@ main {
 
 @media (min-width: 48rem) {
   .detalhe {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    align-items: stretch;
+  }
+  .detalhe__foto {
+    aspect-ratio: auto;
+    height: 24rem;
+    max-height: 62vh;
   }
 }
 
@@ -2369,9 +2391,13 @@ main {
 }
 
 .detalhe__galeria {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: clamp(0.75rem, 2.5vw, 1.25rem);
+  background: #f8fafc;
 }
 
 .detalhe__video {

@@ -182,17 +182,18 @@
     );
   }
 
-  function pickBest3mfImageKey(entries) {
+  function pickAll3mfImageKeys(entries, maxCount = 12) {
     const imgKeys = Object.keys(entries).filter((k) => entries[k] instanceof Uint8Array && entries[k].length > 500);
-    if (imgKeys.length === 0) return null;
+    if (imgKeys.length === 0) return [];
     const score = (k) => {
       const e = k.toLowerCase();
       if (e.includes('model pictures/')) return 100; // Foto real da peça pronta (MakerWorld / Bambu Studio)
       if (/metadata\/plate_1\.(png|jpe?g|webp)$/.test(e)) return 85;
       if (/metadata\/plate_\d+\.(png|jpe?g|webp)$/.test(e)) return 80;
-      if (e.includes('thumbnail_300x300') || e.includes('thumbnail_middle')) return 70;
       if (e.includes('cover')) return 65;
-      if (e.includes('thumbnail')) return 60;
+      if (e.includes('thumbnail_300x300')) return 60;
+      if (e.includes('thumbnail_middle')) return 55;
+      if (e.includes('thumbnail')) return 50;
       return 40;
     };
     imgKeys.sort((a, b) => {
@@ -200,7 +201,27 @@
       if (diff !== 0) return diff;
       return (entries[b]?.length || 0) - (entries[a]?.length || 0);
     });
-    return imgKeys[0];
+
+    // Remove miniaturas duplicadas/redundantes (mesmo tamanho exato em bytes ou thumbnail_small quando há fotos reais)
+    const hasHighQuality = imgKeys.some((k) => score(k) >= 80);
+    const seenSizes = new Set();
+    const result = [];
+    for (const k of imgKeys) {
+      const low = k.toLowerCase();
+      if (hasHighQuality && (low.includes('thumbnail_small') || low.includes('thumbnail_middle') || low.includes('auxiliaries/.thumbnails/'))) {
+        continue;
+      }
+      const len = entries[k].length;
+      if (seenSizes.has(len)) continue;
+      seenSizes.add(len);
+      result.push(k);
+      if (result.length >= maxCount) break;
+    }
+    return result;
+  }
+
+  function pickBest3mfImageKey(entries) {
+    return pickAll3mfImageKeys(entries, 1)[0] || null;
   }
 
   function extractGcodeThumbnailDataUrl(text) {
@@ -319,10 +340,12 @@
         throw new Error('Este .3mf parece não estar fatiado. No Bambu Studio, clique em "Fatiar placa" e exporte como .gcode.3mf ou .gcode.');
       }
 
-      const bestImgKey = pickBest3mfImageKey(entries);
-      if (bestImgKey) {
-        res.thumbnailDataUrl = bytesToDataUrl(entries[bestImgKey], bestImgKey);
+      const allImgKeys = pickAll3mfImageKeys(entries, 12);
+      if (allImgKeys.length > 0) {
+        res.thumbnails = allImgKeys.map((k) => bytesToDataUrl(entries[k], k));
+        res.thumbnailDataUrl = res.thumbnails[0];
       } else if (gcodeThumb) {
+        res.thumbnails = [gcodeThumb];
         res.thumbnailDataUrl = gcodeThumb;
       }
 
