@@ -1,12 +1,12 @@
-// 3DEMIX — Core Application Engine (v2.23.0)
+// 3DEMIX — Core Application Engine (v2.23.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.23.0';
+const APP_VERSION = 'v2.23.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 
 const VERSION_HISTORY = [
   {
-    version: 'v2.23.0',
+    version: 'v2.23.1',
     date: '15/12/2026',
     title: 'Observações com Histórico nas Tarefas + Resumo Obrigatório ao Concluir',
     current: true,
@@ -2332,20 +2332,45 @@ function toggleProductVitrine(prodId) {
     : `"${p.name}" agora aparece na vitrine 3demix.com.br!`);
 }
 
+function normalizeCustomerPhoneKey(phone) {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length >= 12 && digits.startsWith('55')) {
+    digits = digits.slice(2);
+  }
+  return digits.length >= 10 ? digits : '';
+}
+
 function upsertCustomer(name, phone) {
   const cleanName = String(name || '').trim();
-  if (!cleanName || cleanName === 'Cliente sem nome') return;
-  if (!Array.isArray(state.customers)) state.customers = [];
   const cleanPhone = String(phone || '').trim();
-  const existing = state.customers.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
+  const phoneKey = normalizeCustomerPhoneKey(cleanPhone);
+  if ((!cleanName || cleanName === 'Cliente sem nome') && !phoneKey) return;
+  if (!Array.isArray(state.customers)) state.customers = [];
+
+  // Chave primária: número de telefone normalizado (DDD + número); fallback por nome exato se não houver telefone
+  let existing = phoneKey
+    ? state.customers.find((c) => normalizeCustomerPhoneKey(c.phone) === phoneKey)
+    : null;
+  if (!existing && cleanName && cleanName !== 'Cliente sem nome') {
+    existing = state.customers.find((c) => {
+      const sameName = String(c.name || '').trim().toLowerCase() === cleanName.toLowerCase();
+      if (!sameName) return false;
+      const existingPhoneKey = normalizeCustomerPhoneKey(c.phone);
+      return !phoneKey || !existingPhoneKey || existingPhoneKey === phoneKey;
+    });
+  }
+
   if (existing) {
     if (cleanPhone) existing.phone = cleanPhone;
+    if (cleanName && cleanName !== 'Cliente sem nome' && cleanName.length > String(existing.name || '').length) {
+      existing.name = cleanName;
+    }
     existing.ordersCount = (existing.ordersCount || 0) + 1;
     existing.lastOrderAt = Date.now();
   } else {
     state.customers.unshift({
       id: 'cli_' + Date.now(),
-      name: cleanName,
+      name: cleanName || cleanPhone,
       phone: cleanPhone,
       ordersCount: 1,
       lastOrderAt: Date.now()
