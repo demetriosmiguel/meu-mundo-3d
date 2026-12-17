@@ -8,11 +8,11 @@
     role: 'owner', // 'owner' | 'co_owner' | 'member'
     inviteCode: '',
     members: [],
+    pendingRequests: [],
     currentUid: null,
     currentEmail: '',
     currentDisplayName: '',
-    linkedTeamMemberId: null,
-    isOnboarding: false
+    linkedTeamMemberId: null
   };
 
   function escHtml(v) {
@@ -30,10 +30,10 @@
 
   function roleBadgeHtml(role) {
     if (role === 'owner') {
-      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">👑 Dono</span>';
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">👑 Dono (Admin)</span>';
     }
     if (role === 'co_owner') {
-      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30">👑 Co-Dono</span>';
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30">👑 Co-Dono (Admin)</span>';
     }
     return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">👤 Colaborador</span>';
   }
@@ -60,10 +60,12 @@
 
     badge.classList.remove('hidden');
     const store = wsState.storeName || '3DEMIX';
+    const pendingCount = Array.isArray(wsState.pendingRequests) ? wsState.pendingRequests.length : 0;
+    const pendingTag = (isAdminRole(wsState.role) && pendingCount > 0) ? ` • 🔔 ${pendingCount}` : '';
     if (wsState.role === 'owner') {
-      lbl.textContent = `🏠 ${store} • Dono`;
+      lbl.textContent = `🏠 ${store} • Dono${pendingTag}`;
     } else if (wsState.role === 'co_owner') {
-      lbl.textContent = `👑 ${store} • Co-Dono`;
+      lbl.textContent = `👑 ${store} • Co-Dono${pendingTag}`;
     } else {
       lbl.textContent = `🤝 Equipe ${store}`;
     }
@@ -77,8 +79,8 @@
       container.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 class="text-sm font-extrabold">🔐 Acesso da Equipe por Código</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Entre com sua conta Google para ver o código da sua loja ou entrar na equipe da 3DEMIX.</p>
+            <h2 class="text-sm font-extrabold">🔐 Acesso Google da Equipe &amp; Aprovações</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Entre com sua conta Google autorizada para gerenciar o acesso da equipe 3DEMIX.</p>
           </div>
           <button type="button" onclick="handleAuthButton()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer whitespace-nowrap">Entrar com Google</button>
         </div>`;
@@ -86,8 +88,8 @@
     }
 
     const canManage = isAdminRole(wsState.role);
-    const code = wsState.inviteCode || 'Gerando...';
     const members = Array.isArray(wsState.members) ? wsState.members : [];
+    const pending = Array.isArray(wsState.pendingRequests) ? wsState.pendingRequests : [];
 
     // Sort: owner first, co_owner second, then members alphabetically
     const roleOrder = { owner: 0, co_owner: 1, member: 2 };
@@ -98,28 +100,47 @@
       return String(a.displayName || a.email || '').localeCompare(String(b.displayName || b.email || ''), 'pt-BR');
     });
 
-    const inviteSection = canManage ? `
-      <div class="p-3.5 rounded-2xl bg-[var(--background)] border border-[var(--border)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div class="space-y-1">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Código de Convite da Loja (${escHtml(wsState.storeName || '3DEMIX')})</div>
-          <div class="flex items-center gap-2.5 flex-wrap">
-            <span id="wsInviteCodeDisplay" class="font-mono text-lg sm:text-xl font-black tracking-widest text-[var(--primary)] bg-[var(--secondary)] px-3 py-1 rounded-xl border border-[var(--border)] select-all">${escHtml(code)}</span>
-            <span class="text-[11px] text-[var(--muted-foreground)]">Envie este código ou o link para quem for trabalhar na sua loja.</span>
-          </div>
+    const securityBanner = canManage ? `
+      <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="space-y-0.5">
+          <div class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">🔒 Aprovação Obrigatória Ativa</div>
+          <p class="text-[11px] text-[var(--muted-foreground)]">Nenhuma conta Google consegue acessar o painel nem criar outra loja sem a sua aprovação manual abaixo. Envie o link do painel para um novo colaborador solicitar acesso.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onclick="copyTeamInviteCode()" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">📋 Copiar Código</button>
-          <button type="button" onclick="shareTeamInviteWhatsApp()" class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:opacity-90 cursor-pointer">💬 Convidar no WhatsApp</button>
-          <button type="button" onclick="rotateTeamInviteCode()" title="Invalida o código anterior e cria um novo" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)] cursor-pointer">🔄 Novo Código</button>
-        </div>
+        <button type="button" onclick="copyPanelAccessLink()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap shrink-0">📋 Copiar Link do Painel</button>
       </div>` : `
       <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="space-y-0.5">
-          <div class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">🤝 Você está conectado à loja ${escHtml(wsState.storeName || '3DEMIX')}</div>
+          <div class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">🤝 Acesso autorizado à loja ${escHtml(wsState.storeName || '3DEMIX')}</div>
           <p class="text-[11px] text-[var(--muted-foreground)]">Todas as tarefas, pedidos, estoque, vitrine e crachás estão sincronizados em tempo real com a equipe.</p>
         </div>
         <button type="button" onclick="leaveCurrentWorkspace()" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--background)] text-[var(--error)] border border-[var(--border)] hover:border-[var(--error)] cursor-pointer shrink-0">Sair desta equipe</button>
       </div>`;
+
+    const pendingSection = canManage && pending.length > 0 ? `
+      <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-extrabold text-amber-800 dark:text-amber-200">🔔 Solicitações de Acesso Pendentes (${pending.length})</div>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">Ação necessária</span>
+        </div>
+        <div class="space-y-2">
+          ${pending.map((req) => {
+            const label = req.displayName || (req.email ? req.email.split('@')[0] : 'Usuário');
+            return `
+              <div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold truncate">${escHtml(label)}</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] truncate">${escHtml(req.email || req.uid)}</div>
+                  ${req.note ? `<div class="text-[11px] text-[var(--foreground)] mt-1 bg-[var(--background)] px-2 py-1 rounded-lg border border-[var(--border)]">💬 ${escHtml(req.note)}</div>` : ''}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="approvePendingAccess('${escHtml(req.uid)}','member','${escHtml(label)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white hover:opacity-90 cursor-pointer">✅ Aprovar (Colaborador)</button>
+                  <button type="button" onclick="approvePendingAccess('${escHtml(req.uid)}','co_owner','${escHtml(label)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-purple-600 text-white hover:opacity-90 cursor-pointer">👑 Co-Dono</button>
+                  <button type="button" onclick="rejectPendingAccess('${escHtml(req.uid)}','${escHtml(label)}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-red-500/15 text-[var(--error)] hover:bg-red-500/25 cursor-pointer">🚫 Recusar</button>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>
+      </div>` : '';
 
     const membersHtml = sortedMembers.length ? sortedMembers.map((m) => {
       const isPrimaryOwner = m.uid === wsState.storeUid || m.role === 'owner';
@@ -128,8 +149,8 @@
       let actions = '';
       if (canManage && !isPrimaryOwner) {
         const promoBtn = m.role === 'co_owner'
-          ? `<button type="button" onclick="demoteWorkspaceMember('${escHtml(m.uid)}','${escHtml(nameLabel)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">⬇️ Tirar Dono</button>`
-          : `<button type="button" onclick="promoteWorkspaceMember('${escHtml(m.uid)}','${escHtml(nameLabel)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:opacity-90 cursor-pointer">👑 Promover a Dono</button>`;
+          ? `<button type="button" onclick="demoteWorkspaceMember('${escHtml(m.uid)}','${escHtml(nameLabel)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">⬇️ Tirar Co-Dono</button>`
+          : `<button type="button" onclick="promoteWorkspaceMember('${escHtml(m.uid)}','${escHtml(nameLabel)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:opacity-90 cursor-pointer">👑 Promover a Co-Dono</button>`;
         const removeBtn = !isMe
           ? `<button type="button" onclick="removeWorkspaceMember('${escHtml(m.uid)}','${escHtml(nameLabel)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-500/10 text-[var(--error)] hover:bg-red-500/20 cursor-pointer">Remover</button>`
           : '';
@@ -152,99 +173,97 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h2 class="text-sm font-extrabold">🔑 Acesso Google da Equipe &amp; Cargos</h2>
-          <p class="text-xs text-[var(--muted-foreground)]">Gerencie quem tem acesso à sua loja e promova colaboradores de confiança para Co-Dono.</p>
+          <p class="text-xs text-[var(--muted-foreground)]">Aprove novas contas, controle quem tem acesso ao painel e defina o nível de permissão de cada pessoa.</p>
         </div>
-        <button type="button" onclick="openWorkspaceJoinModal(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">🤝 Entrar em outra Equipe (Código)</button>
       </div>
-      ${inviteSection}
+      ${securityBanner}
+      ${pendingSection}
       <div class="space-y-2">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Contas Google Conectadas (${sortedMembers.length})</div>
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Contas Google com Acesso Aprovado (${sortedMembers.length})</div>
         <div class="space-y-2">${membersHtml}</div>
       </div>
     `;
   }
 
-  // ---- Modais ----
-  window.openWorkspaceJoinModal = function (isOnboarding = false, prefillCode = '') {
-    wsState.isOnboarding = Boolean(isOnboarding);
-    const modal = document.getElementById('workspaceJoinModal');
-    const input = document.getElementById('wsJoinCodeInput');
-    const err = document.getElementById('wsJoinError');
-    const ownBox = document.getElementById('wsCreateOwnBox');
-    const cancelBtn = document.getElementById('btnWsJoinCancel');
-    const title = document.getElementById('wsJoinTitle');
+  // ---- Modal de Aprovação Obrigatória ----
+  window.openAccessApprovalModal = function (userInfo, reqStatus = null) {
+    const modal = document.getElementById('accessApprovalModal');
     if (!modal) return;
+    const nameEl = document.getElementById('approvalUserName');
+    const emailEl = document.getElementById('approvalUserEmail');
+    const pendingBox = document.getElementById('approvalStatusPending');
+    const rejectedBox = document.getElementById('approvalStatusRejected');
+    const formEl = document.getElementById('approvalRequestForm');
+    const errEl = document.getElementById('approvalError');
 
-    if (title) {
-      title.textContent = isOnboarding ? 'Bem-vindo à 3DEMIX!' : 'Entrar em uma Equipe';
-    }
-    if (ownBox) ownBox.classList.toggle('hidden', !isOnboarding);
-    if (cancelBtn) cancelBtn.classList.toggle('hidden', isOnboarding);
-    if (err) { err.classList.add('hidden'); err.textContent = ''; }
-    if (input) {
-      input.value = prefillCode || '';
-      setTimeout(() => input.focus(), 60);
-    }
+    if (nameEl) nameEl.textContent = (userInfo && userInfo.displayName) || 'Usuário Google';
+    if (emailEl) emailEl.textContent = (userInfo && userInfo.email) || '';
+    if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+
+    const isPending = reqStatus === 'pending';
+    const isRejected = reqStatus === 'rejected';
+    if (pendingBox) pendingBox.classList.toggle('hidden', !isPending);
+    if (rejectedBox) rejectedBox.classList.toggle('hidden', !isRejected);
+    if (formEl) formEl.classList.toggle('hidden', isPending);
+
     modal.classList.remove('hidden');
   };
 
-  window.closeWorkspaceJoinModal = function () {
-    if (wsState.isOnboarding) return; // no primeiro acesso precisa escolher entrar ou criar loja
-    const modal = document.getElementById('workspaceJoinModal');
+  window.closeAccessApprovalModal = function () {
+    const modal = document.getElementById('accessApprovalModal');
     if (modal) modal.classList.add('hidden');
   };
 
-  window.submitJoinTeamByCode = async function (event) {
+  window.submitAccessApprovalRequest = async function (event) {
     if (event) event.preventDefault();
-    const input = document.getElementById('wsJoinCodeInput');
-    const err = document.getElementById('wsJoinError');
-    const btn = document.getElementById('btnWsJoinSubmit');
-    const code = String(input?.value || '').trim().toUpperCase();
-    if (!code || code.length < 4) {
-      if (err) { err.textContent = 'Digite o código da equipe (ex: 3DEMIX-4829).'; err.classList.remove('hidden'); }
-      return;
-    }
-    if (err) err.classList.add('hidden');
-    if (btn) { btn.disabled = true; btn.textContent = 'Conectando...'; }
-
+    const noteEl = document.getElementById('approvalNoteInput');
+    const errEl = document.getElementById('approvalError');
+    const btn = document.getElementById('btnApprovalSubmit');
+    const note = String(noteEl?.value || '').trim();
+    if (errEl) errEl.classList.add('hidden');
+    if (btn) { btn.disabled = true; btn.textContent = 'Enviando solicitação...'; }
     try {
-      const res = await window._wsJoinByCode(code);
+      const res = await window._wsSubmitAccessRequest(note);
       if (!res?.ok) {
-        if (err) { err.textContent = res?.error || 'Código não encontrado ou inválido.'; err.classList.remove('hidden'); }
+        if (errEl) {
+          errEl.textContent = res?.error || 'Não foi possível enviar a solicitação. Tente novamente.';
+          errEl.classList.remove('hidden');
+        }
       } else {
-        wsState.isOnboarding = false;
-        const modal = document.getElementById('workspaceJoinModal');
-        if (modal) modal.classList.add('hidden');
-        if (window.toast) window.toast(`Conectado à equipe ${res.storeName || '3DEMIX'}!`);
+        window.openAccessApprovalModal({ displayName: wsState.currentDisplayName, email: wsState.currentEmail }, 'pending');
+        if (window.toast) window.toast('Solicitação enviada! Aguarde a aprovação do administrador.');
       }
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '🤝 Entrar na Equipe'; }
+      if (btn) { btn.disabled = false; btn.textContent = '📩 Solicitar Acesso ao Administrador'; }
     }
   };
 
-  window.chooseCreateOwnStore = async function () {
-    const btn = document.getElementById('btnWsCreateOwn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Criando loja...'; }
-    try {
-      await window._wsCreateOwnStore();
-      wsState.isOnboarding = false;
-      const modal = document.getElementById('workspaceJoinModal');
-      if (modal) modal.classList.add('hidden');
-      if (window.toast) window.toast('Sua loja foi criada! Você é o Dono.');
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '🏭 Criar minha própria loja'; }
-    }
+  window.approvePendingAccess = async function (requesterUid, role, label) {
+    const roleLabel = role === 'co_owner' ? 'Co-Dono (Administrador)' : 'Colaborador';
+    if (!confirm(`Aprovar acesso de "${label}" ao painel da 3DEMIX como ${roleLabel}?`)) return;
+    const ok = await window._wsApproveAccessRequest(requesterUid, role);
+    if (ok && window.toast) window.toast(`✅ Acesso de ${label} aprovado como ${roleLabel}!`);
   };
 
-  // ---- Ações de Convite & Cargos ----
-  window.copyTeamInviteCode = async function () {
-    if (!wsState.inviteCode) return;
+  window.rejectPendingAccess = async function (requesterUid, label) {
+    if (!confirm(`Recusar a solicitação de acesso de "${label}"?`)) return;
+    const ok = await window._wsRejectAccessRequest(requesterUid);
+    if (ok && window.toast) window.toast(`🚫 Solicitação de ${label} recusada.`);
+  };
+
+  window.copyPanelAccessLink = async function () {
+    const url = window.location.origin;
     try {
-      await navigator.clipboard.writeText(wsState.inviteCode);
-      if (window.toast) window.toast(`Código ${wsState.inviteCode} copiado!`);
+      await navigator.clipboard.writeText(url);
+      if (window.toast) window.toast(`Link do Painel copiado: ${url}`);
     } catch {
-      if (window.toast) window.toast(`Código: ${wsState.inviteCode}`);
+      if (window.toast) window.toast(`Link do Painel: ${url}`);
     }
+  };
+
+  // ---- Ações de Convite & Cargos (legado mantido para retrocompatibilidade) ----
+  window.copyTeamInviteCode = async function () {
+    await window.copyPanelAccessLink();
   };
 
   window.shareTeamInviteWhatsApp = function () {

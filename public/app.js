@@ -1,17 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.28.1)
+// 3DEMIX — Core Application Engine (v2.29.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.28.1';
+const APP_VERSION = 'v2.29.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.29.0',
+    date: '17/12/2026',
+    title: 'Aprovação Obrigatória do Administrador para Novas Contas no Painel',
+    current: true,
+    changes: [
+      'Bloqueio total na tela de entrada e no banco de dados (firestore.rules): nenhuma conta Google nova consegue entrar no painel nem criar outra loja sem sua aprovação manual.',
+      'Novas contas veem a tela 🔒 Acesso Restrito — Solicitar Acesso; você recebe o pedido em tempo real em Equipe & Ponto → 🔑 Acesso Google da Equipe & Cargos com botões ✅ Aprovar (Colaborador), 👑 Co-Dono e 🚫 Recusar.'
+    ]
+  },
+  {
     version: 'v2.28.1',
     date: '17/12/2026',
     title: 'Blindagem da Vitrine Oficial 3DEMIX (Sincronização Exclusiva com a Sua Loja)',
-    current: true,
+    current: false,
     changes: [
       'Corrigido o problema em que outra conta Google que acessou o Painel sobrescreveu o documento public_vitrine/loja com o catálogo padrão de 25 itens.',
       'A Vitrine (3demix.com.br) e as regras do Firestore agora são vinculadas exclusivamente à sua loja oficial 3DEMIX e equipe convidada — nenhuma outra conta pode mais alterar ou sobrescrever sua vitrine pública.'

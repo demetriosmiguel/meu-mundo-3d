@@ -1,10 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Identifica exclusivamente a loja oficial da 3DEMIX (impede criação de lojas paralelas no projeto)
+    function isOfficialStore(storeUid) {
+      return storeUid == 'HS5wHc6fjeNCHSsh4C3qcvN9NYH2';
+    }
+
     // Verifica se o usuário autenticado é membro ativo da loja storeUid
     function isStoreMember(storeUid) {
       return request.auth != null
         && storeUid is string
+        && isOfficialStore(storeUid)
         && (
           request.auth.uid == storeUid
           || exists(/databases/$(database)/documents/users/$(storeUid)/members/$(request.auth.uid))
@@ -15,6 +21,7 @@ service cloud.firestore {
     function isStoreAdmin(storeUid) {
       return request.auth != null
         && storeUid is string
+        && isOfficialStore(storeUid)
         && (
           request.auth.uid == storeUid
           || (
@@ -24,21 +31,12 @@ service cloud.firestore {
         );
     }
 
-    // Verifica se um código de convite existe, está ativo e pertence à loja storeUid
-    function hasValidInvite(storeUid, code) {
-      return code is string
-        && code.size() >= 4
-        && exists(/databases/$(database)/documents/store_invites/$(code))
-        && get(/databases/$(database)/documents/store_invites/$(code)).data.active == true
-        && get(/databases/$(database)/documents/store_invites/$(code)).data.storeUid == storeUid;
-    }
-
     // Perfil pessoal do usuário do painel (guarda em qual loja ele está conectado)
     match /user_profiles/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Códigos de convite da equipe (ex: 3DEMIX-4829)
+    // Códigos de convite legados (mantidos apenas para leitura/limpeza por admins da loja oficial)
     match /store_invites/{code} {
       allow get: if request.auth != null;
       allow list: if false;
@@ -50,30 +48,33 @@ service cloud.firestore {
                     && isStoreAdmin(resource.data.storeUid);
     }
 
-    // Membros conectados à loja (separado dos demais dados para impedir auto-promoção a Dono)
+    // Solicitações de acesso ao painel (v2.29.0): qualquer nova conta Google só entra após aprovação manual do Administrador
+    match /users/{storeUid}/access_requests/{requesterUid} {
+      allow read: if isOfficialStore(storeUid)
+                  && (isStoreAdmin(storeUid) || (request.auth != null && request.auth.uid == requesterUid));
+      allow create, update: if isOfficialStore(storeUid)
+                            && request.auth != null
+                            && request.auth.uid == requesterUid
+                            && request.resource.data.uid == request.auth.uid
+                            && request.resource.data.status == 'pending';
+      allow update, delete: if isOfficialStore(storeUid) && isStoreAdmin(storeUid);
+    }
+
+    // Membros aprovados da loja (somente Dono/Co-Dono pode aprovar/criar, alterar cargo ou remover)
     match /users/{storeUid}/members/{memberUid} {
       allow read: if isStoreMember(storeUid) || (request.auth != null && request.auth.uid == memberUid);
-
-      allow create: if isStoreAdmin(storeUid)
-                    || (
-                      request.auth != null
-                      && request.auth.uid == memberUid
-                      && request.resource.data.role == 'member'
-                      && hasValidInvite(storeUid, request.resource.data.inviteCodeUsed)
-                    );
-
+      allow create: if isStoreAdmin(storeUid);
       allow update: if (isStoreAdmin(storeUid) && memberUid != storeUid)
                     || (
-                      request.auth != null
+                      isStoreMember(storeUid)
                       && request.auth.uid == memberUid
                       && request.resource.data.role == resource.data.role
                     );
-
       allow delete: if (isStoreAdmin(storeUid) && memberUid != storeUid)
                     || (request.auth != null && request.auth.uid == memberUid && memberUid != storeUid);
     }
 
-    // Dados compartilhados da loja (estado, imagens, impressora, crachás)
+    // Dados compartilhados da loja (estado, imagens, impressora, crachás, notificações)
     match /users/{storeUid}/app/{docId} {
       allow read, write: if isStoreMember(storeUid);
     }

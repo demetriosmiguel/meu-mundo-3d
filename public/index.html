@@ -2691,29 +2691,44 @@
     </div>
   </div>
 
-  <!-- Modal: Entrar em uma Equipe por Código / Criar Loja -->
-  <div id="workspaceJoinModal" onclick="closeWorkspaceJoinModal()" class="hidden fixed inset-0 z-[65] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div onclick="event.stopPropagation()" class="w-full max-w-md friendly-card p-6 space-y-4">
-      <div class="flex items-start justify-between gap-2">
-        <div>
-          <h2 id="wsJoinTitle" class="text-base font-extrabold">Entrar em uma Equipe</h2>
-          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Digite o código da equipe que o dono da loja enviou para você.</p>
+  <!-- Modal: Acesso Restrito — Solicitação de Aprovação ao Administrador (v2.29.0) -->
+  <div id="accessApprovalModal" class="hidden fixed inset-0 z-[75] bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md friendly-card p-6 space-y-4 shadow-2xl border border-[var(--border)]">
+      <div class="flex items-start gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center text-xl shrink-0">🔒</div>
+        <div class="min-w-0">
+          <h2 class="text-base font-extrabold">Acesso Restrito — 3DEMIX</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Este painel é exclusivo da equipe autorizada. Novas contas precisam ser aprovadas pelo administrador.</p>
         </div>
-        <button id="btnWsJoinCancel" type="button" onclick="closeWorkspaceJoinModal()" class="w-8 h-8 rounded-xl bg-[var(--secondary)] text-xs font-bold hover:opacity-80 cursor-pointer">✕</button>
       </div>
 
-      <form onsubmit="submitJoinTeamByCode(event)" class="space-y-3">
+      <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs space-y-0.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Conta Google conectada</div>
+        <div id="approvalUserName" class="font-extrabold text-[var(--foreground)] truncate"></div>
+        <div id="approvalUserEmail" class="text-[11px] text-[var(--muted-foreground)] truncate"></div>
+      </div>
+
+      <div id="approvalStatusPending" class="hidden p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5 text-center">
+        <div class="text-sm font-extrabold text-amber-700 dark:text-amber-300">⏳ Aguardando aprovação do administrador</div>
+        <p class="text-xs text-[var(--muted-foreground)]">Sua solicitação foi enviada para a administração da 3DEMIX. Assim que for aprovada, esta tela será liberada automaticamente.</p>
+      </div>
+
+      <div id="approvalStatusRejected" class="hidden p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-700 dark:text-red-300 font-semibold">
+        🚫 Sua solicitação anterior não foi aprovada pelo administrador. Se houver engano, envie uma nova solicitação com sua identificação.
+      </div>
+
+      <form id="approvalRequestForm" onsubmit="submitAccessApprovalRequest(event)" class="space-y-3">
         <div>
-          <label class="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Código da Equipe</label>
-          <input id="wsJoinCodeInput" type="text" autocomplete="off" placeholder="Ex: 3DEMIX-4829" oninput="this.value=this.value.toUpperCase()" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-base font-extrabold tracking-widest uppercase bg-[var(--background)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Identificação / Função (opcional)</label>
+          <input id="approvalNoteInput" type="text" maxlength="120" placeholder="Ex: Mônica — Vendas / Produção" class="w-full px-3.5 py-2.5 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
         </div>
-        <div id="wsJoinError" class="hidden text-xs p-2.5 rounded-xl bg-red-500/10 text-[var(--error)] font-semibold"></div>
-        <button id="btnWsJoinSubmit" type="submit" class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">🤝 Entrar na Equipe</button>
+        <div id="approvalError" class="hidden text-xs p-2.5 rounded-xl bg-red-500/10 text-[var(--error)] font-semibold"></div>
+        <button id="btnApprovalSubmit" type="submit" class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">📩 Solicitar Acesso ao Administrador</button>
       </form>
 
-      <div id="wsCreateOwnBox" class="hidden pt-3 border-t border-[var(--border)] space-y-2 text-center">
-        <p class="text-[11px] text-[var(--muted-foreground)]">Ou vai gerenciar sua própria loja separada?</p>
-        <button id="btnWsCreateOwn" type="button" onclick="chooseCreateOwnStore()" class="w-full py-2 px-4 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">🏭 Criar minha própria loja</button>
+      <div class="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
+        <span class="text-[11px] text-[var(--muted-foreground)]">Entrou com a conta errada?</span>
+        <button type="button" onclick="handleAuthButton()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--error)] hover:text-[var(--error)] transition cursor-pointer">Sair da conta</button>
       </div>
     </div>
   </div>
@@ -2980,6 +2995,7 @@
         }
       } catch { /* ignore */ }
 
+      const OFFICIAL_STORE_UID = 'HS5wHc6fjeNCHSsh4C3qcvN9NYH2';
       let unsubSnap = null;
       let unsubPrinterSnap = null;
       let unsubBadgesSnap = null;
@@ -2989,6 +3005,10 @@
       let unsubReviewsSnap = null;
       let unsubNotificationsSnap = null;
       let unsubWaQueueSnap = null;
+      let unsubAccessReqSnap = null;
+      let unsubApprovalWatch = null;
+      let unsubMyMemberWatch = null;
+      let seenPendingReqIds = new Set();
       let currentUser = null;
       let currentUid = null;
       let workspaceUid = null;
@@ -3007,6 +3027,11 @@
       window._syncTeamAccessToCloud = async () => {};
       window._revokeTeamAccessInCloud = async () => {};
 
+      function teardownApprovalWatchers() {
+        if (unsubApprovalWatch) { unsubApprovalWatch(); unsubApprovalWatch = null; }
+        if (unsubMyMemberWatch) { unsubMyMemberWatch(); unsubMyMemberWatch = null; }
+      }
+
       function teardownWorkspaceListeners() {
         if (unsubSnap) { unsubSnap(); unsubSnap = null; }
         if (unsubPrinterSnap) { unsubPrinterSnap(); unsubPrinterSnap = null; }
@@ -3017,6 +3042,9 @@
         if (unsubReviewsSnap) { unsubReviewsSnap(); unsubReviewsSnap = null; }
         if (unsubNotificationsSnap) { unsubNotificationsSnap(); unsubNotificationsSnap = null; }
         if (unsubWaQueueSnap) { unsubWaQueueSnap(); unsubWaQueueSnap = null; }
+        if (unsubAccessReqSnap) { unsubAccessReqSnap(); unsubAccessReqSnap = null; }
+        teardownApprovalWatchers();
+        seenPendingReqIds = new Set();
         hasLoadedCloudState = false;
         didInitialVitrineSync = false;
         didPromptWhoAreYou = false;
@@ -3174,9 +3202,9 @@
               teardownWorkspaceListeners();
               workspaceUid = null;
               deleteDoc(doc(db, 'user_profiles', user.uid)).catch(() => {});
-              syncWorkspaceUI({ members: [] });
+              syncWorkspaceUI({ members: [], pendingRequests: [] });
               if (window.toast) window.toast('Seu acesso a esta equipe foi encerrado pelo administrador.');
-              if (window.openWorkspaceJoinModal) window.openWorkspaceJoinModal(true);
+              showAccessApprovalGate(user);
               return;
             }
             const nextRole = myDoc.role === 'co_owner' ? 'co_owner' : 'member';
@@ -3191,6 +3219,34 @@
           }
           syncWorkspaceUI({ members: list });
         }, () => {});
+
+        // 3.5. Snapshot em tempo real das solicitações de acesso pendentes (somente Dono/Co-Dono)
+        if (workspaceRole === 'owner' || workspaceRole === 'co_owner') {
+          const reqsRef = collection(db, 'users', targetStoreUid, 'access_requests');
+          let initialReqLoad = true;
+          unsubAccessReqSnap = onSnapshot(reqsRef, (rSnaps) => {
+            const pending = [];
+            rSnaps.forEach((d) => {
+              const data = { uid: d.id, ...d.data() };
+              if (data.status === 'pending') pending.push(data);
+            });
+            pending.sort((a, b) => (b.requestedAt?.toMillis?.() || 0) - (a.requestedAt?.toMillis?.() || 0));
+            if (!initialReqLoad) {
+              for (const req of pending) {
+                if (!seenPendingReqIds.has(req.uid)) {
+                  if (window.toast) {
+                    window.toast(`🔔 Nova solicitação de acesso: ${req.displayName || req.email} — aprove em Equipe & Ponto`);
+                  }
+                }
+              }
+            }
+            seenPendingReqIds = new Set(pending.map((r) => r.uid));
+            initialReqLoad = false;
+            syncWorkspaceUI({ pendingRequests: pending });
+          }, () => {});
+        } else {
+          syncWorkspaceUI({ pendingRequests: [] });
+        }
 
         // 4. Sincroniza crachás salvos na nuvem
         const badgesRef = doc(db, 'users', targetStoreUid, 'badges', 'saved');
@@ -3535,87 +3591,121 @@
         }
       };
 
-      // ---- Pontes chamadas por public/workspace-access.js ----
-      window._wsJoinByCode = async (rawCode) => {
-        if (!currentUser) return { ok: false, error: 'Faça login com o Google primeiro.' };
-        const code = String(rawCode || '').trim().toUpperCase();
-        try {
-          const invSnap = await getDoc(doc(db, 'store_invites', code));
-          if (!invSnap.exists() || !invSnap.data()?.active || !invSnap.data()?.storeUid) {
-            return { ok: false, error: 'Código inválido ou expirado. Peça um código atualizado ao dono da loja.' };
-          }
-          const { storeUid, storeName } = invSnap.data();
-          const finalName = storeName || '3DEMIX';
+      // ---- Pontes chamadas por public/workspace-access.js (Modo Aprovação Obrigatória v2.29.0) ----
+      function showAccessApprovalGate(user) {
+        if (!user) return;
+        teardownApprovalWatchers();
+        setStatus('var(--warning)', 'Aguardando aprovação do administrador');
+        syncWorkspaceUI({ members: [], pendingRequests: [] });
 
-          if (storeUid === currentUser.uid) {
-            await setDoc(doc(db, 'user_profiles', currentUser.uid), {
-              storeUid,
-              storeName: finalName,
-              role: 'owner',
-              email: (currentUser.email || '').toLowerCase(),
-              displayName: currentUser.displayName || '',
+        const userInfo = {
+          displayName: user.displayName || (user.email ? user.email.split('@')[0] : 'Usuário Google'),
+          email: user.email || ''
+        };
+        if (window.openAccessApprovalModal) {
+          window.openAccessApprovalModal(userInfo, null);
+        }
+
+        // Observa o status da solicitação deste usuário em tempo real
+        const reqRef = doc(db, 'users', OFFICIAL_STORE_UID, 'access_requests', user.uid);
+        unsubApprovalWatch = onSnapshot(reqRef, (snap) => {
+          const status = snap.exists() ? (snap.data()?.status || null) : null;
+          if (window.openAccessApprovalModal) {
+            window.openAccessApprovalModal(userInfo, status);
+          }
+        }, () => {});
+
+        // Observa aprovação em tempo real: assim que o administrador aprovar, libera o painel automaticamente!
+        const memberRef = doc(db, 'users', OFFICIAL_STORE_UID, 'members', user.uid);
+        unsubMyMemberWatch = onSnapshot(memberRef, async (mSnap) => {
+          if (mSnap.exists()) {
+            teardownApprovalWatchers();
+            if (window.closeAccessApprovalModal) window.closeAccessApprovalModal();
+            const liveRole = mSnap.data()?.role === 'co_owner' ? 'co_owner' : 'member';
+            const liveTeamId = mSnap.data()?.teamMemberId || null;
+            await setDoc(doc(db, 'user_profiles', user.uid), {
+              storeUid: OFFICIAL_STORE_UID,
+              storeName: '3DEMIX',
+              role: liveRole,
+              teamMemberId: liveTeamId,
+              email: (user.email || '').toLowerCase(),
+              displayName: user.displayName || '',
               updatedAt: serverTimestamp()
-            }, { merge: true });
-            await connectToWorkspace(currentUser, storeUid, 'owner', finalName, linkedTeamMemberId);
-            return { ok: true, storeName: finalName };
+            }, { merge: true }).catch(() => {});
+            if (window.toast) window.toast('✅ Seu acesso foi aprovado pelo administrador! Bem-vindo à 3DEMIX.');
+            await connectToWorkspace(user, OFFICIAL_STORE_UID, liveRole, '3DEMIX', liveTeamId);
           }
+        }, () => {});
+      }
 
-          // Verifica se já era membro (para preservar cargo co_owner se já tiver)
-          let existingRole = 'member';
-          let existingTeamId = null;
-          try {
-            const existingMember = await getDoc(doc(db, 'users', storeUid, 'members', currentUser.uid));
-            if (existingMember.exists()) {
-              existingRole = existingMember.data()?.role === 'co_owner' ? 'co_owner' : 'member';
-              existingTeamId = existingMember.data()?.teamMemberId || null;
-            } else {
-              await setDoc(doc(db, 'users', storeUid, 'members', currentUser.uid), {
-                uid: currentUser.uid,
-                email: (currentUser.email || '').toLowerCase(),
-                displayName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : 'Colaborador'),
-                role: 'member',
-                inviteCodeUsed: code,
-                joinedAt: serverTimestamp()
-              });
-            }
-          } catch (memberErr) {
-            throw memberErr;
-          }
-
-          await setDoc(doc(db, 'user_profiles', currentUser.uid), {
-            storeUid,
-            storeName: finalName,
-            role: existingRole,
-            teamMemberId: existingTeamId,
+      window._wsSubmitAccessRequest = async (note) => {
+        if (!currentUser) return { ok: false, error: 'Faça login com o Google primeiro.' };
+        try {
+          await setDoc(doc(db, 'users', OFFICIAL_STORE_UID, 'access_requests', currentUser.uid), {
+            uid: currentUser.uid,
             email: (currentUser.email || '').toLowerCase(),
-            displayName: currentUser.displayName || '',
+            displayName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : 'Usuário Google'),
+            note: String(note || '').trim().slice(0, 120),
+            status: 'pending',
+            requestedAt: serverTimestamp(),
             updatedAt: serverTimestamp()
-          }, { merge: true });
-
-          await connectToWorkspace(currentUser, storeUid, existingRole, finalName, existingTeamId);
-          return { ok: true, storeName: finalName };
+          });
+          return { ok: true };
         } catch (e) {
-          console.error('Erro ao entrar na equipe:', e);
-          if (e?.code === 'permission-denied') {
-            return { ok: false, error: 'Sem permissão no Firestore — o dono precisa publicar as regras novas (firestore.rules) no Firebase Console.' };
-          }
-          return { ok: false, error: 'Não foi possível validar o código: ' + (e.message || e.code) };
+          console.error('Erro ao enviar solicitação de acesso:', e);
+          return { ok: false, error: 'Não foi possível enviar a solicitação: ' + (e.message || e.code) };
         }
       };
 
-      window._wsCreateOwnStore = async () => {
-        if (!currentUser) return;
-        const uid = currentUser.uid;
-        const storeName = '3DEMIX';
-        await setDoc(doc(db, 'user_profiles', uid), {
-          storeUid: uid,
-          storeName,
-          role: 'owner',
-          email: (currentUser.email || '').toLowerCase(),
-          displayName: currentUser.displayName || '',
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        await connectToWorkspace(currentUser, uid, 'owner', storeName, null);
+      window._wsApproveAccessRequest = async (requesterUid, role) => {
+        if (!workspaceUid || !isWorkspaceOwner || !requesterUid) return false;
+        const safeRole = role === 'co_owner' ? 'co_owner' : 'member';
+        try {
+          const reqRef = doc(db, 'users', workspaceUid, 'access_requests', requesterUid);
+          const reqSnap = await getDoc(reqRef);
+          const reqData = reqSnap.exists() ? reqSnap.data() : {};
+          await setDoc(doc(db, 'users', workspaceUid, 'members', requesterUid), {
+            uid: requesterUid,
+            email: (reqData.email || '').toLowerCase(),
+            displayName: reqData.displayName || (reqData.email ? reqData.email.split('@')[0] : 'Colaborador'),
+            role: safeRole,
+            approvedBy: currentUser?.email || currentUid,
+            approvedAt: serverTimestamp(),
+            joinedAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          await deleteDoc(reqRef).catch(() => {});
+          if (window.logAudit) {
+            window.logAudit('create', 'Acesso', `Aprovou acesso de ${reqData.displayName || reqData.email || requesterUid} como ${safeRole === 'co_owner' ? 'Co-Dono' : 'Colaborador'}`);
+          }
+          return true;
+        } catch (e) {
+          console.error('Erro ao aprovar solicitação de acesso:', e);
+          if (window.toast) window.toast('Erro ao aprovar acesso (verifique permissões).');
+          return false;
+        }
+      };
+
+      window._wsRejectAccessRequest = async (requesterUid) => {
+        if (!workspaceUid || !isWorkspaceOwner || !requesterUid) return false;
+        try {
+          const reqRef = doc(db, 'users', workspaceUid, 'access_requests', requesterUid);
+          const reqSnap = await getDoc(reqRef);
+          const reqData = reqSnap.exists() ? reqSnap.data() : {};
+          await setDoc(reqRef, {
+            status: 'rejected',
+            rejectedBy: currentUser?.email || currentUid,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          if (window.logAudit) {
+            window.logAudit('delete', 'Acesso', `Recusou solicitação de acesso de ${reqData.displayName || reqData.email || requesterUid}`);
+          }
+          return true;
+        } catch (e) {
+          console.error('Erro ao recusar solicitação de acesso:', e);
+          if (window.toast) window.toast('Erro ao recusar solicitação.');
+          return false;
+        }
       };
 
       window._wsRotateInviteCode = async () => {
@@ -3665,8 +3755,8 @@
         }
         await deleteDoc(doc(db, 'user_profiles', currentUser.uid)).catch(() => {});
         workspaceUid = null;
-        syncWorkspaceUI({ members: [] });
-        if (window.openWorkspaceJoinModal) window.openWorkspaceJoinModal(true);
+        syncWorkspaceUI({ members: [], pendingRequests: [] });
+        showAccessApprovalGate(currentUser);
       };
 
       window._wsLinkTeamMemberId = async (teamMemberId) => {
@@ -4000,93 +4090,55 @@
           gate.classList.add('hidden');
           emailEl.textContent = user.email || '';
           btnAuth.textContent = 'Sair';
-          setStatus('var(--warning)', 'Verificando sua loja / equipe...');
+          setStatus('var(--warning)', 'Verificando permissão de acesso...');
 
-          // 1. Se veio por link de convite (?equipe=3DEMIX-4829), entra automaticamente nessa equipe!
-          let pendingInvite = '';
-          try {
-            pendingInvite = sessionStorage.getItem('3demix_pending_invite') || '';
-            if (pendingInvite) sessionStorage.removeItem('3demix_pending_invite');
-          } catch { /* ignore */ }
-
-          if (pendingInvite) {
-            const joinRes = await window._wsJoinByCode(pendingInvite);
-            if (joinRes?.ok) {
-              if (window.toast) window.toast(`Bem-vindo à equipe ${joinRes.storeName || '3DEMIX'}!`);
-              return;
-            }
-            if (window.openWorkspaceJoinModal) {
-              window.openWorkspaceJoinModal(true, pendingInvite);
-              const errEl = document.getElementById('wsJoinError');
-              if (errEl && joinRes?.error) {
-                errEl.textContent = joinRes.error;
-                errEl.classList.remove('hidden');
-              }
-              return;
-            }
+          // 1. Dono oficial da 3DEMIX: acesso imediato como Administrador Principal (Dono)
+          if (user.uid === OFFICIAL_STORE_UID) {
+            if (window.closeAccessApprovalModal) window.closeAccessApprovalModal();
+            setDoc(doc(db, 'user_profiles', user.uid), {
+              storeUid: OFFICIAL_STORE_UID,
+              storeName: '3DEMIX',
+              role: 'owner',
+              email: (user.email || '').toLowerCase(),
+              displayName: user.displayName || '',
+              updatedAt: serverTimestamp()
+            }, { merge: true }).catch(() => {});
+            await connectToWorkspace(user, OFFICIAL_STORE_UID, 'owner', '3DEMIX', null);
+            return;
           }
 
-          // 2. Consulta user_profiles/{uid} para saber em qual loja esta conta Google está conectada
+          // 2. Qualquer outra conta Google: só entra se estiver aprovada em users/{OFFICIAL_STORE_UID}/members/{uid}
           try {
-            const profSnap = await getDoc(doc(db, 'user_profiles', user.uid));
-            if (profSnap.exists() && profSnap.data()?.storeUid) {
-              const p = profSnap.data();
-              if (p.storeUid === user.uid) {
-                await connectToWorkspace(user, user.uid, 'owner', p.storeName || '3DEMIX', p.teamMemberId || null);
-                return;
-              }
-              // Valida se ainda faz parte de users/{storeUid}/members/{uid}
-              try {
-                const mSnap = await getDoc(doc(db, 'users', p.storeUid, 'members', user.uid));
-                if (mSnap.exists()) {
-                  const liveRole = mSnap.data()?.role === 'co_owner' ? 'co_owner' : 'member';
-                  const liveTeamId = mSnap.data()?.teamMemberId || p.teamMemberId || null;
-                  await connectToWorkspace(user, p.storeUid, liveRole, p.storeName || '3DEMIX', liveTeamId);
-                  return;
-                }
-              } catch (memberReadErr) {
-                console.warn('Falha ao validar membro na loja:', memberReadErr);
-              }
-              // Foi removido pelo dono -> limpa perfil antigo e abre tela de código
-              deleteDoc(doc(db, 'user_profiles', user.uid)).catch(() => {});
-              setStatus('var(--warning)', 'Escolha uma equipe ou crie sua loja');
-              if (window.openWorkspaceJoinModal) window.openWorkspaceJoinModal(true);
-              return;
-            }
-          } catch (profErr) {
-            console.warn('user_profiles read warning:', profErr);
-          }
-
-          // 3. Primeira vez sem user_profiles: verifica se já possui loja própria (migração automática do dono!)
-          try {
-            const existingStateSnap = await getDoc(doc(db, 'users', user.uid, 'app', 'state'));
-            if (existingStateSnap.exists() && existingStateSnap.data()?.payload) {
-              let storeName = '3DEMIX';
-              try {
-                const parsed = JSON.parse(existingStateSnap.data().payload);
-                if (parsed?.settings?.storeName) storeName = parsed.settings.storeName;
-              } catch { /* ignore */ }
+            const mSnap = await getDoc(doc(db, 'users', OFFICIAL_STORE_UID, 'members', user.uid));
+            if (mSnap.exists()) {
+              if (window.closeAccessApprovalModal) window.closeAccessApprovalModal();
+              const liveRole = mSnap.data()?.role === 'co_owner' ? 'co_owner' : 'member';
+              const liveTeamId = mSnap.data()?.teamMemberId || null;
               setDoc(doc(db, 'user_profiles', user.uid), {
-                storeUid: user.uid,
-                storeName,
-                role: 'owner',
+                storeUid: OFFICIAL_STORE_UID,
+                storeName: '3DEMIX',
+                role: liveRole,
+                teamMemberId: liveTeamId,
                 email: (user.email || '').toLowerCase(),
                 displayName: user.displayName || '',
                 updatedAt: serverTimestamp()
               }, { merge: true }).catch(() => {});
-              await connectToWorkspace(user, user.uid, 'owner', storeName, null);
+              await connectToWorkspace(user, OFFICIAL_STORE_UID, liveRole, '3DEMIX', liveTeamId);
               return;
             }
-          } catch (stateCheckErr) {
-            console.warn('existing state check warning:', stateCheckErr);
+          } catch (memberErr) {
+            console.warn('Falha ao verificar aprovação do membro:', memberErr);
           }
 
-          // 4. Conta nova sem loja: mostra escolha limpa (Entrar com Código da Equipe OU Criar minha loja)
-          setStatus('var(--warning)', 'Digite o código da equipe ou crie sua loja');
-          syncWorkspaceUI({ members: [] });
-          if (window.openWorkspaceJoinModal) window.openWorkspaceJoinModal(true);
+          // 3. Conta não aprovada: bloqueia totalmente o acesso e exibe tela de solicitação de aprovação
+          teardownWorkspaceListeners();
+          workspaceUid = null;
+          workspaceRole = 'member';
+          isWorkspaceOwner = false;
+          showAccessApprovalGate(user);
         } else {
           teardownWorkspaceListeners();
+          if (window.closeAccessApprovalModal) window.closeAccessApprovalModal();
           currentUser = null;
           currentUid = null;
           workspaceUid = null;
@@ -4100,7 +4152,7 @@
           window._workspaceRole = 'owner';
           window._isWorkspaceOwner = true;
           window._currentUserEmail = null;
-          syncWorkspaceUI({ members: [] });
+          syncWorkspaceUI({ members: [], pendingRequests: [] });
           emailEl.textContent = '';
           btnAuth.textContent = 'Entrar com Google';
           setStatus('var(--warning)', 'Desconectado — faça login para sincronizar');
