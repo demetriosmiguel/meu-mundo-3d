@@ -1,15 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.27.3)
+// 3DEMIX — Core Application Engine (v2.28.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.27.3';
+const APP_VERSION = 'v2.28.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
+const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
+const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
+  {
+    version: 'v2.28.0',
+    date: '17/12/2026',
+    title: 'Histórico Recolhível na Produção + Instagram e Avaliação no Google na Vitrine',
+    current: true,
+    changes: [
+      'Aba Produção agora permite arquivar pedidos já enviados (botão 📦 no card ou 📦 Arquivar todos na coluna Enviado) para um bloco recolhido 📚 Histórico de Pedidos Enviados / Concluídos, mantendo a tela leve e pesquisável.',
+      'Vitrine pública (3demix.com.br) agora exibe o botão ⭐ Avaliar no Google (https://g.page/r/Ccx8fhjrCX_wEBM/review) na seção de avaliações e no rodapé, além do link clicável do Instagram @3demix.bh.'
+    ]
+  },
   {
     version: 'v2.27.3',
     date: '16/12/2026',
     title: 'Ajuste Completo de Ponto (Data + Botão Excluir + Alerta de Ponto >16h)',
-    current: true,
+    current: false,
     changes: [
       'Modal ✏️ Ajustar Ponto agora permite alterar a Data do registro e traz botão 🗑️ Excluir Ponto (exclusivo para Dono/Admin, registrado na auditoria).',
       'Registros de ponto com mais de 16 horas (em aberto ou fechados após esquecimento) passam a exibir destaque visual ⚠️ >16h · Ajustar na tabela.'
@@ -603,9 +615,9 @@ const DEFAULT_STATE = {
     monthlyGoal: 1500,
     mlFreeShipCost: 19.90,
     whatsapp: '',
-    instagram: '@3demix',
+    instagram: DEFAULT_INSTAGRAM_HANDLE,
     pixKey: '',
-    googleReviewUrl: '',
+    googleReviewUrl: DEFAULT_GOOGLE_REVIEW_URL,
     originCep: '31525-020',
     packWeightGrams: 100,
     boxHeight: 8,
@@ -2366,9 +2378,9 @@ window._buildVitrinePayload = function (compactForHash) {
   return {
     storeUid: window._workspaceUid || window._currentUid || '',
     whatsapp: state.config.whatsapp || '',
-    instagram: state.config.instagram || '@3demix',
+    instagram: state.config.instagram || DEFAULT_INSTAGRAM_HANDLE,
     pixKey: state.config.pixKey || '',
-    googleReviewUrl: state.config.googleReviewUrl || '',
+    googleReviewUrl: state.config.googleReviewUrl || DEFAULT_GOOGLE_REVIEW_URL,
     paymentMethods: {
       pix: state.config.paymentMethods ? state.config.paymentMethods.pix !== false : true,
       card: state.config.paymentMethods ? Boolean(state.config.paymentMethods.card) : false,
@@ -4876,6 +4888,140 @@ function deleteOrder(orderId) {
   window.openCancelOrderModal(orderId);
 }
 
+let archivedOrdersExpanded = false;
+
+function toggleArchivedOrdersPanel() {
+  archivedOrdersExpanded = !archivedOrdersExpanded;
+  renderArchivedOrdersSection();
+}
+
+function archiveOrder(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return;
+  o.archived = true;
+  o.archivedAt = Date.now();
+  if (window.logAudit) {
+    window.logAudit('update', 'Produção', `Arquivou pedido ${o.orderCode ? '#' + o.orderCode + ' ' : ''}(${o.client} — ${o.prodName}) no histórico`);
+  }
+  persist();
+  renderProductionBoard();
+  toast('Pedido movido para o Histórico recolhido.');
+}
+
+function archiveAllSentOrders() {
+  const sent = state.orders.filter((o) => o.status === 'enviado' && !o.archived);
+  if (sent.length === 0) return;
+  const now = Date.now();
+  sent.forEach((o) => {
+    o.archived = true;
+    o.archivedAt = now;
+  });
+  if (window.logAudit) {
+    window.logAudit('update', 'Produção', `Arquivou ${sent.length} pedido(s) enviado(s) no histórico`);
+  }
+  persist();
+  renderProductionBoard();
+  toast(`${sent.length} ${sent.length === 1 ? 'pedido enviado movido' : 'pedidos enviados movidos'} para o Histórico!`);
+}
+
+function unarchiveOrder(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return;
+  o.archived = false;
+  delete o.archivedAt;
+  if (window.logAudit) {
+    window.logAudit('update', 'Produção', `Restaurou pedido ${o.orderCode ? '#' + o.orderCode + ' ' : ''}(${o.client} — ${o.prodName}) para a coluna Enviado`);
+  }
+  persist();
+  renderProductionBoard();
+  toast('Pedido restaurado para a coluna Enviado.');
+}
+
+function renderArchivedOrdersSection() {
+  const section = document.getElementById('archivedOrdersSection');
+  const countEl = document.getElementById('archivedOrdersCount');
+  const chevronEl = document.getElementById('archivedOrdersChevron');
+  const bodyEl = document.getElementById('archivedOrdersBody');
+  if (!section || !bodyEl) return;
+
+  const archivedAll = (state.orders || []).filter((o) => Boolean(o.archived));
+  if (archivedAll.length === 0) {
+    section.classList.add('hidden');
+    return;
+  }
+
+  const filtered = archivedAll
+    .filter((o) => {
+      if (!prodKanbanSearch) return true;
+      const hay = [
+        o.orderCode ? `#${o.orderCode}` : '',
+        o.orderCode || '',
+        o.client || '',
+        o.prodName || '',
+        o.notes || '',
+        o.assigneeName || '',
+        o.whatsapp || '',
+      ].join(' ').toLowerCase();
+      return hay.includes(prodKanbanSearch);
+    })
+    .sort((a, b) => (b.archivedAt || b.createdAt || 0) - (a.archivedAt || a.createdAt || 0));
+
+  section.classList.remove('hidden');
+  if (countEl) {
+    countEl.textContent = prodKanbanSearch
+      ? `${filtered.length} de ${archivedAll.length}`
+      : String(archivedAll.length);
+  }
+
+  const shouldOpen = archivedOrdersExpanded || (Boolean(prodKanbanSearch) && filtered.length > 0);
+  if (chevronEl) chevronEl.textContent = shouldOpen ? '▲ Recolher' : '▼ Mostrar';
+  bodyEl.classList.toggle('hidden', !shouldOpen);
+  if (!shouldOpen) return;
+
+  if (filtered.length === 0) {
+    bodyEl.innerHTML = '<div class="text-xs text-[var(--muted-foreground)] text-center py-4">Nenhum pedido arquivado corresponde à busca.</div>';
+    return;
+  }
+
+  bodyEl.innerHTML = filtered.map((o) => {
+    const createdBr = formatBrasiliaDateTime(o.createdAt || o.stageEnteredAt);
+    const archivedBr = o.archivedAt ? formatBrasiliaDateTime(o.archivedAt) : '';
+    const isInternal = Boolean(o.isInternalUse);
+    const internalMeta = isInternal ? (INTERNAL_USE_TYPES[o.internalUseType] || INTERNAL_USE_TYPES.uso_proprio) : null;
+    const prodThumb = getOrderProductImage(o);
+    const obsCount = Array.isArray(o.observations) ? o.observations.length : 0;
+    return `
+      <div class="p-2.5 sm:p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+        <div class="flex items-center gap-2.5 min-w-0">
+          ${prodThumb ? `
+            <div onmouseenter="showOrderThumbZoom('${o.id}', event)" onmouseleave="hideCalcGalleryZoom()" class="w-9 h-9 rounded-lg bg-white border border-[var(--border)] overflow-hidden shrink-0 flex items-center justify-center p-0.5 cursor-zoom-in">
+              <img src="${prodThumb}" alt="${escapeHtml(o.prodName)}" class="w-full h-full object-contain" />
+            </div>
+          ` : ''}
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${o.orderCode ? `<span class="font-mono text-[10px] font-bold text-[var(--primary)]">#${escapeHtml(o.orderCode)}</span>` : ''}
+              <span class="font-bold text-[var(--foreground)] truncate">${escapeHtml(o.client)}</span>
+              ${isInternal ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${internalMeta.badgeCls}">${internalMeta.label}</span>` : ''}
+            </div>
+            <div class="text-[11px] font-semibold text-[var(--primary)] truncate">${o.qty}x ${escapeHtml(o.prodName)}</div>
+            <div class="text-[10px] text-[var(--muted-foreground)] tabular-nums">
+              ${createdBr ? `🕒 Pedido ${createdBr}` : ''}${archivedBr ? ` • 📦 Arquivado ${archivedBr}` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+          <span class="font-extrabold tabular-nums text-[var(--foreground)]">${brl((Number(o.unitPrice) || 0) * (Number(o.qty) || 1))}</span>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="openOrderObservationsModal('${o.id}')" title="Ver observações do pedido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${obsCount > 0 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)] text-[var(--foreground)]'} hover:opacity-90 cursor-pointer">📝${obsCount > 0 ? ` ${obsCount}` : ''}</button>
+            <button type="button" onclick="unarchiveOrder('${o.id}')" title="Voltar este pedido para a coluna Enviado" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:border-[var(--primary)] border border-[var(--border)] cursor-pointer whitespace-nowrap">↩️ Voltar</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 function renderProductionBoard() {
   renderProductionThermometer();
 
@@ -4884,9 +5030,10 @@ function renderProductionBoard() {
   const activeOp = window.getActiveOperator ? window.getActiveOperator() : null;
 
   board.innerHTML = ORDER_STAGES.map((st) => {
-    // Ordena pedidos ativos por urgência de prazo (mais atrasados primeiro)
+    // Ordena pedidos ativos por urgência de prazo (mais atrasados primeiro); exclui pedidos arquivados
     const items = state.orders
       .filter((o) => {
+        if (o.archived) return false;
         if (o.status !== st.id) return false;
         if (prodKanbanFilter === 'mine' && !(activeOp && o.assigneeId === activeOp.id)) return false;
         if (prodKanbanFilter === 'unassigned' && !(o.status !== 'enviado' && !o.assigneeId)) return false;
@@ -4917,12 +5064,17 @@ function renderProductionBoard() {
            ondragover="onKanbanDragOver(event)"
            ondragleave="onKanbanDragLeave(event)"
            ondrop="onKanbanDrop(event, '${st.id}')">
-        <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
-          <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full" style="background:${st.color}"></span>
-            <h3 class="text-xs font-extrabold uppercase tracking-wide">${st.label}</h3>
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${st.color}"></span>
+            <h3 class="text-xs font-extrabold uppercase tracking-wide truncate">${st.label}</h3>
           </div>
-          <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)] tabular-nums">${items.length}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${st.id === 'enviado' && items.length > 0
+              ? `<button type="button" onclick="archiveAllSentOrders()" title="Mover todos os pedidos enviados para o histórico recolhido" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">📦 Arquivar todos</button>`
+              : ''}
+            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)] tabular-nums">${items.length}</span>
+          </div>
         </div>
         <div class="space-y-2.5 flex-1">
           ${items.length === 0
@@ -4981,6 +5133,7 @@ function renderProductionBoard() {
                     <div class="flex items-center gap-1 pt-1">
                       ${st.prev ? `<button onclick="retreatOrderStatus('${o.id}')" title="Voltar para etapa anterior" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">◀</button>` : ''}
                       ${st.next ? `<button onclick="advanceOrderStatus('${o.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer truncate">${st.nextLabel}</button>` : `<span class="flex-1 text-center py-1 rounded-lg text-[11px] font-bold bg-[var(--success)]/15 text-[var(--success)]">${isInternal ? '✓ Uso interno concluído' : '✓ Venda lançada'}</span>`}
+                      ${st.id === 'enviado' ? `<button onclick="archiveOrder('${o.id}')" title="Arquivar pedido no histórico recolhido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">📦</button>` : ''}
                       <button onclick="openEditOrderModal('${o.id}')" title="Editar pedido (filamento/cor, qtd, valor, prazo)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">✏️</button>
                       <button onclick="openOrderObservationsModal('${o.id}')" title="Observações & Responsável do pedido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${obsCount > 0 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)] text-[var(--foreground)]'} hover:opacity-90 cursor-pointer">📝${obsCount > 0 ? ` ${obsCount}` : ''}</button>
                       <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
@@ -4995,6 +5148,7 @@ function renderProductionBoard() {
     `;
   }).join('');
 
+  renderArchivedOrdersSection();
   renderCustomersCrm();
 }
 
@@ -5273,9 +5427,9 @@ function renderConfigView() {
   document.getElementById('cfgMonthlyGoal').value = state.config.monthlyGoal;
   document.getElementById('cfgMlFreeShipCost').value = state.config.mlFreeShipCost;
   document.getElementById('cfgWhatsapp').value = state.config.whatsapp || '';
-  document.getElementById('cfgInstagram').value = state.config.instagram || '@3demix';
+  document.getElementById('cfgInstagram').value = state.config.instagram || DEFAULT_INSTAGRAM_HANDLE;
   const googleRevEl = document.getElementById('cfgGoogleReviewUrl');
-  if (googleRevEl) googleRevEl.value = state.config.googleReviewUrl || '';
+  if (googleRevEl) googleRevEl.value = state.config.googleReviewUrl || DEFAULT_GOOGLE_REVIEW_URL;
   const pmCfg = state.config.paymentMethods || { pix: true, card: false, cash: false };
   if (document.getElementById('cfgPayPix')) document.getElementById('cfgPayPix').checked = pmCfg.pix !== false;
   if (document.getElementById('cfgPayCard')) document.getElementById('cfgPayCard').checked = Boolean(pmCfg.card);
@@ -5339,9 +5493,9 @@ function saveConfig() {
   state.config.monthlyGoal = parseFloat(document.getElementById('cfgMonthlyGoal').value) || 1500;
   state.config.mlFreeShipCost = parseFloat(document.getElementById('cfgMlFreeShipCost').value) || 19.90;
   state.config.whatsapp = document.getElementById('cfgWhatsapp').value.trim();
-  state.config.instagram = document.getElementById('cfgInstagram').value.trim() || '@3demix';
+  state.config.instagram = document.getElementById('cfgInstagram').value.trim() || DEFAULT_INSTAGRAM_HANDLE;
   const googleRevEl = document.getElementById('cfgGoogleReviewUrl');
-  if (googleRevEl) state.config.googleReviewUrl = googleRevEl.value.trim();
+  if (googleRevEl) state.config.googleReviewUrl = googleRevEl.value.trim() || DEFAULT_GOOGLE_REVIEW_URL;
   const payPixEl = document.getElementById('cfgPayPix');
   const payCardEl = document.getElementById('cfgPayCard');
   const payCashEl = document.getElementById('cfgPayCash');

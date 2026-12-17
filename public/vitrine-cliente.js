@@ -737,9 +737,10 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         const btnGoogle = porId('btnAvaliarGoogle');
         const msgGoogle = porId('msgAvaliacaoGoogle');
         if (boxPos) boxPos.hidden = false;
+        const urlGoogleModal = String(dados.googleReviewUrl || '').trim() || 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
         if (btnGoogle) {
-          if (dados.googleReviewUrl) {
-            btnGoogle.href = dados.googleReviewUrl;
+          if (urlGoogleModal) {
+            btnGoogle.href = urlGoogleModal;
             btnGoogle.hidden = false;
             if (msgGoogle) {
               msgGoogle.textContent = comment
@@ -768,11 +769,31 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
     }
   }
 
+  function renderizarConviteGoogle(grade, resumo) {
+    const urlGoogle = String(dados.googleReviewUrl || '').trim() || 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
+    if (resumo) resumo.hidden = true;
+    const convite = criar('div', 'avaliacao-convite');
+    const estrelas = criar('span', 'avaliacao-card__estrelas', '★★★★★');
+    const titulo = criar('p', 'avaliacao-convite__titulo', 'Já recebeu sua peça da 3DEMIX?');
+    const texto = criar('p', 'avaliacao-convite__texto', 'Conte no Google como foi sua experiência — leva menos de 1 minuto e ajuda demais nossa oficina em Belo Horizonte.');
+    const link = criar('a', 'botao botao--acao', '⭐ Deixar minha avaliação no Google');
+    link.href = urlGoogle;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    convite.append(estrelas, titulo, texto, link);
+    grade.replaceChildren(convite);
+  }
+
   async function carregarAvaliacoesPublicas() {
     const secao = porId('avaliacoes');
     const grade = porId('gradeAvaliacoes');
     const resumo = porId('resumoAvaliacoes');
-    if (!db || !secao || !grade) return;
+    if (!secao || !grade) return;
+    if (!db) {
+      renderizarConviteGoogle(grade, resumo);
+      secao.hidden = false;
+      return;
+    }
     try {
       const q = query(collection(db, 'store_reviews'), where('approved', '==', true));
       const snap = await getDocs(q);
@@ -781,13 +802,15 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
       aprovadas.sort((a, b) => timestampParaMs(b.createdAt) - timestampParaMs(a.createdAt));
 
       if (aprovadas.length === 0) {
-        secao.hidden = true;
+        renderizarConviteGoogle(grade, resumo);
+        secao.hidden = false;
         return;
       }
 
       const media = aprovadas.reduce((s, r) => s + (Number(r.rating) || 5), 0) / aprovadas.length;
       if (resumo) {
         resumo.textContent = `★ ${media.toFixed(1).replace('.', ',')} • ${aprovadas.length} ${aprovadas.length === 1 ? 'avaliação verificada' : 'avaliações verificadas'}`;
+        resumo.hidden = false;
       }
 
       const cards = aprovadas.slice(0, 9).map((rev) => {
@@ -807,6 +830,8 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
       secao.hidden = false;
     } catch (e) {
       console.warn('[Vitrine Cliente] Avaliações públicas indisponíveis:', e);
+      renderizarConviteGoogle(grade, resumo);
+      secao.hidden = false;
     }
   }
 

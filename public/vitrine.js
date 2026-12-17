@@ -525,11 +525,29 @@ function abrirPeca(produto) {
   porId('janelaPeca').showModal();
 }
 
+const INSTAGRAM_PADRAO = '@3demix.bh';
+const GOOGLE_REVIEW_PADRAO = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
+
 function desenhar() {
   // Links fixos da página: data-whatsapp diz qual das duas mensagens o link envia.
   for (const link of document.querySelectorAll('[data-whatsapp]')) {
     link.href = linkWhatsapp(link.dataset.whatsapp === 'sob-medida' ? MENSAGEM_SOB_MEDIDA : MENSAGEM_DUVIDA);
   }
+
+  // Instagram (@3demix.bh) e Avaliação no Google (sincronizados com o Painel)
+  const igBruto = String(dados.instagram || '').trim();
+  const igHandle = (!igBruto || igBruto === '@meumundo3d') ? INSTAGRAM_PADRAO : igBruto;
+  const igSemArroba = igHandle.replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '');
+  const linkIg = porId('linkInstagramRodape');
+  if (linkIg && igSemArroba) {
+    linkIg.href = `https://instagram.com/${igSemArroba}`;
+    linkIg.textContent = `📸 Instagram @${igSemArroba}`;
+  }
+  const urlGoogle = String(dados.googleReviewUrl || '').trim() || GOOGLE_REVIEW_PADRAO;
+  const btnGooglePub = porId('btnAvaliarGooglePublico');
+  if (btnGooglePub) btnGooglePub.href = urlGoogle;
+  const linkGoogleRod = porId('linkGoogleRodape');
+  if (linkGoogleRod) linkGoogleRod.href = urlGoogle;
 
   const cores = coresDisponiveis(dados);
   desenharCores(cores);
