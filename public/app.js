@@ -1,17 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.29.0)
+// 3DEMIX — Core Application Engine (v2.29.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.29.0';
+const APP_VERSION = 'v2.29.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.29.1',
+    date: '17/12/2026',
+    title: 'Donos Oficiais (Demetrios + Mônica) e Limpeza Automática de Contas Paralelas',
+    current: true,
+    changes: [
+      'Apenas demetriosmiguel@gmail.com e monicadeandradealves@gmail.com são autorizados automaticamente como Donos (Admin) da 3DEMIX no Painel e nas regras do Firestore.',
+      'Ao abrir o Painel, é executada automaticamente uma limpeza única que apaga as lojas/vitrines paralelas criadas pelas contas antigas e remove qualquer outro acesso não autorizado.'
+    ]
+  },
+  {
     version: 'v2.29.0',
     date: '17/12/2026',
     title: 'Aprovação Obrigatória do Administrador para Novas Contas no Painel',
-    current: true,
+    current: false,
     changes: [
       'Bloqueio total na tela de entrada e no banco de dados (firestore.rules): nenhuma conta Google nova consegue entrar no painel nem criar outra loja sem sua aprovação manual.',
       'Novas contas veem a tela 🔒 Acesso Restrito — Solicitar Acesso; você recebe o pedido em tempo real em Equipe & Ponto → 🔑 Acesso Google da Equipe & Cargos com botões ✅ Aprovar (Colaborador), 👑 Co-Dono e 🚫 Recusar.'

@@ -6,13 +6,24 @@ service cloud.firestore {
       return storeUid == 'HS5wHc6fjeNCHSsh4C3qcvN9NYH2';
     }
 
+    // Donos oficiais da 3DEMIX: Demetrios (UID principal) e Mônica (e-mail Google verificado)
+    function isPrimaryOwner() {
+      return request.auth != null && (
+        request.auth.uid == 'HS5wHc6fjeNCHSsh4C3qcvN9NYH2'
+        || (
+          request.auth.token.email_verified == true
+          && request.auth.token.email == 'monicadeandradealves@gmail.com'
+        )
+      );
+    }
+
     // Verifica se o usuário autenticado é membro ativo da loja storeUid
     function isStoreMember(storeUid) {
       return request.auth != null
         && storeUid is string
         && isOfficialStore(storeUid)
         && (
-          request.auth.uid == storeUid
+          isPrimaryOwner()
           || exists(/databases/$(database)/documents/users/$(storeUid)/members/$(request.auth.uid))
         );
     }
@@ -23,7 +34,7 @@ service cloud.firestore {
         && storeUid is string
         && isOfficialStore(storeUid)
         && (
-          request.auth.uid == storeUid
+          isPrimaryOwner()
           || (
             exists(/databases/$(database)/documents/users/$(storeUid)/members/$(request.auth.uid))
             && get(/databases/$(database)/documents/users/$(storeUid)/members/$(request.auth.uid)).data.role == 'co_owner'
@@ -34,6 +45,7 @@ service cloud.firestore {
     // Perfil pessoal do usuário do painel (guarda em qual loja ele está conectado)
     match /user_profiles/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow delete: if isPrimaryOwner();
     }
 
     // Códigos de convite legados (mantidos apenas para leitura/limpeza por admins da loja oficial)
@@ -44,8 +56,7 @@ service cloud.firestore {
                             && request.resource.data.storeUid is string
                             && isStoreAdmin(request.resource.data.storeUid);
       allow delete: if request.auth != null
-                    && resource != null
-                    && isStoreAdmin(resource.data.storeUid);
+                    && (isPrimaryOwner() || (resource != null && isStoreAdmin(resource.data.storeUid)));
     }
 
     // Solicitações de acesso ao painel (v2.29.0): qualquer nova conta Google só entra após aprovação manual do Administrador
@@ -71,29 +82,36 @@ service cloud.firestore {
                       && request.resource.data.role == resource.data.role
                     );
       allow delete: if (isStoreAdmin(storeUid) && memberUid != storeUid)
+                    || isPrimaryOwner()
                     || (request.auth != null && request.auth.uid == memberUid && memberUid != storeUid);
     }
 
     // Dados compartilhados da loja (estado, imagens, impressora, crachás, notificações)
     match /users/{storeUid}/app/{docId} {
       allow read, write: if isStoreMember(storeUid);
+      allow delete: if isPrimaryOwner();
     }
     match /users/{storeUid}/images/{docId} {
       allow read, write: if isStoreMember(storeUid);
+      allow delete: if isPrimaryOwner();
     }
     match /users/{storeUid}/printer/{docId} {
       allow read, write: if isStoreMember(storeUid);
+      allow delete: if isPrimaryOwner();
     }
     match /users/{storeUid}/badges/{docId} {
       allow read, write: if isStoreMember(storeUid);
+      allow delete: if isPrimaryOwner();
     }
     match /users/{storeUid}/notifications/{notifId} {
       allow read, write: if isStoreMember(storeUid);
+      allow delete: if isPrimaryOwner();
     }
 
     // Vitrine pública da loja (leitura pública; public_vitrine/loja blindado exclusivamente para a loja oficial 3DEMIX)
     match /public_vitrine/{docId} {
       allow read: if true;
+      allow delete: if isPrimaryOwner();
       allow write: if request.auth != null && (
         (docId != 'loja' && isStoreMember(docId))
         || (

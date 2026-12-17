@@ -143,7 +143,8 @@
       </div>` : '';
 
     const membersHtml = sortedMembers.length ? sortedMembers.map((m) => {
-      const isPrimaryOwner = m.uid === wsState.storeUid || m.role === 'owner';
+      const mEmail = String(m.email || '').trim().toLowerCase();
+      const isPrimaryOwner = m.uid === wsState.storeUid || m.role === 'owner' || mEmail === 'monicadeandradealves@gmail.com';
       const isMe = m.uid === wsState.currentUid;
       const nameLabel = m.displayName || (m.email ? m.email.split('@')[0] : 'Membro');
       let actions = '';

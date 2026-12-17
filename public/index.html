@@ -4080,30 +4080,113 @@
         if (window.toast) window.toast('Você saiu da conta Google.');
       };
 
+      const PRIMARY_OWNER_EMAILS = new Set(['demetriosmiguel@gmail.com', 'monicadeandradealves@gmail.com']);
+      const LEGACY_ROGUE_UIDS = ['2bzrN3GBkQZYl1XRXhOpRvWOZ2r1', 'g0Rg6avGQwYSmWP58JiPC6yMec73'];
+
+      async function runPrimaryOwnerAccessCleanupOnce(user) {
+        const flagKey = '3demix_owner_cleanup_v2_29_1_done';
+        try {
+          if (localStorage.getItem(flagKey) === '1') return;
+        } catch { /* ignore */ }
+        try {
+          let removedMembers = 0;
+          let removedRogueDocs = 0;
+
+          // 1. Apaga tudo que as contas paralelas antigas criaram (vitrines, estados, perfis)
+          for (const rogueUid of LEGACY_ROGUE_UIDS) {
+            if (rogueUid === OFFICIAL_STORE_UID || rogueUid === user.uid) continue;
+            const targets = [
+              doc(db, 'public_vitrine', rogueUid),
+              doc(db, 'users', rogueUid, 'app', 'state'),
+              doc(db, 'users', rogueUid, 'app', 'workspace'),
+              doc(db, 'users', rogueUid, 'badges', 'saved'),
+              doc(db, 'users', rogueUid, 'printer', 'status'),
+              doc(db, 'users', rogueUid, 'members', rogueUid),
+              doc(db, 'user_profiles', rogueUid)
+            ];
+            for (const ref of targets) {
+              try {
+                await deleteDoc(ref);
+                removedRogueDocs++;
+              } catch { /* pode não existir */ }
+            }
+          }
+
+          // 2. Remove qualquer membro que não seja Demetrios nem Mônica e garante Mônica como Dono
+          const memSnaps = await getDocs(collection(db, 'users', OFFICIAL_STORE_UID, 'members'));
+          for (const d of memSnaps.docs) {
+            const m = d.data() || {};
+            const email = String(m.email || '').trim().toLowerCase();
+            if (d.id === OFFICIAL_STORE_UID || PRIMARY_OWNER_EMAILS.has(email)) {
+              if (email === 'monicadeandradealves@gmail.com' && m.role !== 'co_owner') {
+                await setDoc(doc(db, 'users', OFFICIAL_STORE_UID, 'members', d.id), {
+                  role: 'co_owner',
+                  updatedAt: serverTimestamp()
+                }, { merge: true }).catch(() => {});
+              }
+              continue;
+            }
+            await deleteDoc(doc(db, 'users', OFFICIAL_STORE_UID, 'members', d.id)).catch(() => {});
+            await deleteDoc(doc(db, 'user_profiles', d.id)).catch(() => {});
+            removedMembers++;
+          }
+
+          // 3. Limpa solicitações pendentes antigas não autorizadas
+          const reqSnaps = await getDocs(collection(db, 'users', OFFICIAL_STORE_UID, 'access_requests'));
+          for (const d of reqSnaps.docs) {
+            const email = String(d.data()?.email || '').trim().toLowerCase();
+            if (!PRIMARY_OWNER_EMAILS.has(email)) {
+              await deleteDoc(doc(db, 'users', OFFICIAL_STORE_UID, 'access_requests', d.id)).catch(() => {});
+            }
+          }
+
+          try { localStorage.setItem(flagKey, '1'); } catch { /* ignore */ }
+          if (window.logAudit) {
+            window.logAudit('delete', 'Segurança', `Limpeza automática de acessos: ${removedMembers} membro(s) removido(s), dados das contas paralelas apagados.`);
+          }
+          if (window.toast) {
+            window.toast('🧹 Limpeza concluída! Apenas Demetrios e Mônica têm acesso como Donos; contas paralelas foram apagadas.');
+          }
+        } catch (e) {
+          console.warn('Aviso na limpeza automática de acessos:', e);
+        }
+      }
+
       onAuthStateChanged(auth, async (user) => {
         if (user) {
           currentUser = user;
           currentUid = user.uid;
           window._isSignedIn = true;
           window._currentUid = user.uid;
-          window._currentUserEmail = (user.email || '').trim().toLowerCase();
+          const userEmail = (user.email || '').trim().toLowerCase();
+          window._currentUserEmail = userEmail;
           gate.classList.add('hidden');
           emailEl.textContent = user.email || '';
           btnAuth.textContent = 'Sair';
           setStatus('var(--warning)', 'Verificando permissão de acesso...');
 
-          // 1. Dono oficial da 3DEMIX: acesso imediato como Administrador Principal (Dono)
-          if (user.uid === OFFICIAL_STORE_UID) {
+          // 1. Donos oficiais da 3DEMIX: Demetrios (UID principal) e Mônica (monicadeandradealves@gmail.com)
+          const isMonicaOwner = userEmail === 'monicadeandradealves@gmail.com';
+          if (user.uid === OFFICIAL_STORE_UID || isMonicaOwner) {
             if (window.closeAccessApprovalModal) window.closeAccessApprovalModal();
+            const ownerRole = user.uid === OFFICIAL_STORE_UID ? 'owner' : 'co_owner';
+            setDoc(doc(db, 'users', OFFICIAL_STORE_UID, 'members', user.uid), {
+              uid: user.uid,
+              email: userEmail,
+              displayName: user.displayName || (isMonicaOwner ? 'Mônica' : 'Demetrios'),
+              role: ownerRole,
+              updatedAt: serverTimestamp()
+            }, { merge: true }).catch(() => {});
             setDoc(doc(db, 'user_profiles', user.uid), {
               storeUid: OFFICIAL_STORE_UID,
               storeName: '3DEMIX',
-              role: 'owner',
-              email: (user.email || '').toLowerCase(),
+              role: ownerRole,
+              email: userEmail,
               displayName: user.displayName || '',
               updatedAt: serverTimestamp()
             }, { merge: true }).catch(() => {});
-            await connectToWorkspace(user, OFFICIAL_STORE_UID, 'owner', '3DEMIX', null);
+            await connectToWorkspace(user, OFFICIAL_STORE_UID, ownerRole, '3DEMIX', null);
+            runPrimaryOwnerAccessCleanupOnce(user);
             return;
           }
 
@@ -4119,7 +4202,7 @@
                 storeName: '3DEMIX',
                 role: liveRole,
                 teamMemberId: liveTeamId,
-                email: (user.email || '').toLowerCase(),
+                email: userEmail,
                 displayName: user.displayName || '',
                 updatedAt: serverTimestamp()
               }, { merge: true }).catch(() => {});
