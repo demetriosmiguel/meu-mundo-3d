@@ -810,11 +810,14 @@ function garantirFirebase() {
   return { app: appFirebase, db: banco };
 }
 
+const STORE_OFICIAL_UID = 'HS5wHc6fjeNCHSsh4C3qcvN9NYH2';
+
 async function lerNuvem(idDaVitrine) {
   const fb = garantirFirebase();
   if (!fb) return null;
+  const docIdAlvo = idDaVitrine === 'loja' ? STORE_OFICIAL_UID : idDaVitrine;
   try {
-    const registro = await getDoc(doc(fb.db, 'public_vitrine', idDaVitrine));
+    const registro = await getDoc(doc(fb.db, 'public_vitrine', docIdAlvo));
     if (registro.exists() && registro.data().payload) {
       const parsed = JSON.parse(registro.data().payload);
       if (!parsed.storeUid && registro.data().storeUid) parsed.storeUid = registro.data().storeUid;
@@ -901,7 +904,7 @@ async function iniciar() {
   // Inicializa Área do Cliente + Sincronização em tempo real do catálogo (zero Ctrl+F5 em PC e celular)
   const fb = garantirFirebase();
   if (fb) {
-    const idVitrineTempoReal = uidParam || 'loja';
+    const idVitrineTempoReal = uidParam || STORE_OFICIAL_UID;
     let primeiroSnapshotVitrine = true;
     onSnapshot(doc(fb.db, 'public_vitrine', idVitrineTempoReal), (snap) => {
       if (!snap.exists() || !snap.data().payload) return;

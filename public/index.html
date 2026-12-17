@@ -3923,10 +3923,11 @@
             payload: serialized,
             updatedAt: serverTimestamp()
           };
-          await Promise.all([
-            setDoc(doc(db, 'public_vitrine', workspaceUid), data, { merge: true }),
-            setDoc(doc(db, 'public_vitrine', 'loja'), data, { merge: true })
-          ]);
+          const writes = [setDoc(doc(db, 'public_vitrine', workspaceUid), data, { merge: true })];
+          if (workspaceUid === 'HS5wHc6fjeNCHSsh4C3qcvN9NYH2') {
+            writes.push(setDoc(doc(db, 'public_vitrine', 'loja'), data, { merge: true }));
+          }
+          await Promise.all(writes);
           const count = Array.isArray(payloadObj?.products) ? payloadObj.products.length : 0;
           return { ok: true, count, imagesStripped };
         } catch (e) {

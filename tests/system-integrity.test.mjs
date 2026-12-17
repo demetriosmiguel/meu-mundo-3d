@@ -190,9 +190,9 @@ test('Auditoria de segurança de firestore.rules: chaves balanceadas e regras bl
   assert.equal(/match \/users\/\{storeUid\}\/\{document=\*\*\}/.test(rules), false, 'Wildcard recursivo em users/{storeUid} abriria brecha sobre members/');
   assert.match(rules, /match \/users\/\{storeUid\}\/members\/\{memberUid\}/);
 
-  // Proteção de public_vitrine/loja contra clientes logados + guard CEL 'storeUid' in resource.data
-  assert.match(rules, /'storeUid' in resource\.data/);
-  assert.match(rules, /!\('storeUid' in resource\.data\)/);
+  // Proteção de public_vitrine/loja: bloqueado exclusivamente para a loja oficial 3DEMIX
+  assert.match(rules, /docId == 'loja'/);
+  assert.match(rules, /isStoreMember\('HS5wHc6fjeNCHSsh4C3qcvN9NYH2'\)/);
   assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/users\/\$\(request\.resource\.data\.storeUid\)\/app\/state\)/);
 
   // Coleções da Área do Cliente

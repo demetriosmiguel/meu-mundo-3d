@@ -1,17 +1,27 @@
-// 3DEMIX — Core Application Engine (v2.28.0)
+// 3DEMIX — Core Application Engine (v2.28.1)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.28.0';
+const APP_VERSION = 'v2.28.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.28.1',
+    date: '17/12/2026',
+    title: 'Blindagem da Vitrine Oficial 3DEMIX (Sincronização Exclusiva com a Sua Loja)',
+    current: true,
+    changes: [
+      'Corrigido o problema em que outra conta Google que acessou o Painel sobrescreveu o documento public_vitrine/loja com o catálogo padrão de 25 itens.',
+      'A Vitrine (3demix.com.br) e as regras do Firestore agora são vinculadas exclusivamente à sua loja oficial 3DEMIX e equipe convidada — nenhuma outra conta pode mais alterar ou sobrescrever sua vitrine pública.'
+    ]
+  },
+  {
     version: 'v2.28.0',
     date: '17/12/2026',
     title: 'Histórico Recolhível na Produção + Instagram e Avaliação no Google na Vitrine',
-    current: true,
+    current: false,
     changes: [
       'Aba Produção agora permite arquivar pedidos já enviados (botão 📦 no card ou 📦 Arquivar todos na coluna Enviado) para um bloco recolhido 📚 Histórico de Pedidos Enviados / Concluídos, mantendo a tela leve e pesquisável.',
       'Vitrine pública (3demix.com.br) agora exibe o botão ⭐ Avaliar no Google (https://g.page/r/Ccx8fhjrCX_wEBM/review) na seção de avaliações e no rodapé, além do link clicável do Instagram @3demix.bh.'
