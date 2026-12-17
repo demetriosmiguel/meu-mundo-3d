@@ -91,7 +91,11 @@
         .filter((h) => h > 0 && h < 720);
       const mAvgH = mDurations.length > 0 ? mDurations.reduce((a, b) => a + b, 0) / mDurations.length : 0;
 
-      const mTasks = tasks.filter((t) => t.assigneeId === m.id);
+      const mTasks = tasks.filter((t) => (
+        Array.isArray(t.assigneeIds) && t.assigneeIds.length > 0
+          ? t.assigneeIds.includes(m.id)
+          : t.assigneeId === m.id
+      ));
       const tTodo = mTasks.filter((t) => t.status === 'todo' || t.status === 'afazer').length;
       const tDoing = mTasks.filter((t) => t.status === 'doing' || t.status === 'review' || t.status === 'andamento' || t.status === 'revisao').length;
       const tDone = mTasks.filter((t) => t.status === 'done' || t.status === 'concluido').length;

@@ -159,17 +159,107 @@
     renderModalChecklist();
   };
 
+  let modalAssigneeIdsDraft = new Set();
+
+  function getTaskAssigneeIds(t) {
+    if (!t) return [];
+    if (Array.isArray(t.assigneeIds) && t.assigneeIds.length > 0) {
+      return [...new Set(t.assigneeIds.filter(Boolean))];
+    }
+    return t.assigneeId ? [t.assigneeId] : [];
+  }
+
+  function getTaskAssigneeNames(t, team) {
+    const ids = getTaskAssigneeIds(t);
+    const list = Array.isArray(team) ? team : [];
+    if (ids.length > 0) {
+      const resolved = ids.map((id) => {
+        const m = list.find((u) => u.id === id);
+        return m ? m.name : '';
+      }).filter(Boolean);
+      if (resolved.length > 0) return resolved;
+    }
+    if (Array.isArray(t && t.assigneeNames) && t.assigneeNames.length > 0) {
+      return t.assigneeNames.filter(Boolean);
+    }
+    return t && t.assigneeName ? [t.assigneeName] : [];
+  }
+
+  function formatTaskAssigneesShort(t, team) {
+    const names = getTaskAssigneeNames(t, team);
+    if (names.length === 0) return 'Sem resp.';
+    return names.map((n) => String(n).split(' ')[0]).join(', ');
+  }
+
+  function buildTaskAudience(ids) {
+    if (!ids || ids.length === 0) return 'admins';
+    if (ids.length === 1) return `member:${ids[0]}`;
+    return `members:${ids.join(',')}`;
+  }
+
+  function buildTaskWhatsAppTargets(ids, team, message) {
+    const list = Array.isArray(team) ? team : [];
+    const seenPhones = new Set();
+    const targets = [];
+    for (const id of ids) {
+      const m = list.find((u) => u.id === id && u.active !== false && u.whatsapp);
+      if (!m) continue;
+      const digits = String(m.whatsapp).replace(/\D/g, '');
+      if (digits.length < 10 || seenPhones.has(digits)) continue;
+      seenPhones.add(digits);
+      targets.push({
+        name: m.name || 'Equipe 3DEMIX',
+        phone: m.whatsapp,
+        message
+      });
+    }
+    return targets;
+  }
+
+  function renderTaskAssigneeChips() {
+    const wrap = document.getElementById('tskAssigneesList');
+    if (!wrap) return;
+    const st = ensureTasksState();
+    const team = st && Array.isArray(st.team) ? st.team.filter((u) => u.active !== false) : [];
+    if (team.length === 0) {
+      wrap.innerHTML = '<span class="text-[11px] text-[var(--muted-foreground)] px-1">Nenhum membro ativo na equipe.</span>';
+      return;
+    }
+    wrap.innerHTML = team.map((u) => {
+      const selected = modalAssigneeIdsDraft.has(u.id);
+      return `
+        <button type="button"
+                onclick="toggleTaskAssigneeChip('${esc(u.id)}')"
+                class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5 border ${selected ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs' : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'}">
+          <span>${selected ? '✓' : '+'}</span>
+          <span>${u.isAdmin ? '👑 ' : '👤 '}${esc(u.name)}</span>
+        </button>`;
+    }).join('');
+  }
+
+  window.toggleTaskAssigneeChip = function (memberId) {
+    if (!memberId) return;
+    if (modalAssigneeIdsDraft.has(memberId)) modalAssigneeIdsDraft.delete(memberId);
+    else modalAssigneeIdsDraft.add(memberId);
+    renderTaskAssigneeChips();
+  };
+
+  window.selectAllTaskAssignees = function () {
+    const st = ensureTasksState();
+    const team = st && Array.isArray(st.team) ? st.team.filter((u) => u.active !== false) : [];
+    modalAssigneeIdsDraft = new Set(team.map((u) => u.id));
+    renderTaskAssigneeChips();
+  };
+
+  window.clearTaskAssignees = function () {
+    modalAssigneeIdsDraft = new Set();
+    renderTaskAssigneeChips();
+  };
+
   window.openTaskModal = function (taskId) {
     const st = ensureTasksState();
     if (!st) return;
     editingTaskId = taskId || null;
-
-    const assigneeSel = document.getElementById('tskAssignee');
-    if (assigneeSel) {
-      const team = Array.isArray(st.team) ? st.team.filter((u) => u.active !== false) : [];
-      assigneeSel.innerHTML = `<option value="">Sem responsável definido</option>` +
-        team.map((u) => `<option value="${esc(u.id)}">${u.isAdmin ? '👑 ' : '👤 '}${esc(u.name)}</option>`).join('');
-    }
 
     const titleEl = document.getElementById('taskModalTitle');
     const nameEl = document.getElementById('tskTitle');
@@ -188,7 +278,7 @@
       if (titleEl) titleEl.textContent = '✏️ Editar Tarefa';
       if (nameEl) nameEl.value = t.title || '';
       if (descEl) descEl.value = t.description || '';
-      if (assigneeSel) assigneeSel.value = t.assigneeId || '';
+      modalAssigneeIdsDraft = new Set(getTaskAssigneeIds(t));
       if (prioEl) prioEl.value = t.priority || 'medium';
       if (catEl) catEl.value = t.category || 'Geral';
       if (dueEl) dueEl.value = t.dueDate || '';
@@ -200,7 +290,7 @@
       if (titleEl) titleEl.textContent = '📋 Nova Tarefa';
       if (nameEl) nameEl.value = '';
       if (descEl) descEl.value = '';
-      if (assigneeSel) assigneeSel.value = op ? op.id : '';
+      modalAssigneeIdsDraft = new Set(op && op.id ? [op.id] : []);
       if (prioEl) prioEl.value = 'medium';
       if (catEl) catEl.value = 'Geral';
       if (dueEl) dueEl.value = formatLocalIso(new Date());
@@ -209,6 +299,7 @@
       modalChecklistDraft = [];
     }
 
+    renderTaskAssigneeChips();
     renderModalChecklist();
     const modal = document.getElementById('taskModal');
     if (modal) modal.classList.remove('hidden');
@@ -218,6 +309,7 @@
   window.closeTaskModal = function () {
     editingTaskId = null;
     modalChecklistDraft = [];
+    modalAssigneeIdsDraft = new Set();
     const modal = document.getElementById('taskModal');
     if (modal) modal.classList.add('hidden');
   };
@@ -232,10 +324,11 @@
       return;
     }
     const description = (document.getElementById('tskDesc')?.value || '').trim();
-    const assigneeId = document.getElementById('tskAssignee')?.value || '';
     const team = Array.isArray(st.team) ? st.team : [];
-    const assigneeObj = team.find((u) => u.id === assigneeId);
-    const assigneeName = assigneeObj ? assigneeObj.name : '';
+    const assigneeIds = [...modalAssigneeIdsDraft].filter((id) => team.some((u) => u.id === id));
+    const assigneeNames = assigneeIds.map((id) => (team.find((u) => u.id === id)?.name || '')).filter(Boolean);
+    const assigneeId = assigneeIds[0] || '';
+    const assigneeName = assigneeNames.join(', ');
     const priority = document.getElementById('tskPriority')?.value || 'medium';
     const category = document.getElementById('tskCategory')?.value || 'Geral';
     const dueDate = document.getElementById('tskDueDate')?.value || '';
@@ -243,15 +336,18 @@
     const status = document.getElementById('tskStatus')?.value || 'todo';
     const checklist = modalChecklistDraft.filter((c) => c.text && c.text.trim());
     const op = window.getActiveOperator ? window.getActiveOperator() : null;
-    const findMember = (id) => (st.team || []).find((m) => m.id === id);
+    const respLabel = assigneeIds.length > 1 ? 'Responsáveis' : 'Responsável';
 
     if (editingTaskId) {
       const existing = st.tasks.find((x) => x.id === editingTaskId);
       if (!existing) return;
       const wasDone = existing.status === 'done';
-      const prevAssigneeId = existing.assigneeId || '';
+      const prevIdsKey = getTaskAssigneeIds(existing).slice().sort().join(',');
+      const nextIdsKey = assigneeIds.slice().sort().join(',');
       existing.title = title;
       existing.description = description;
+      existing.assigneeIds = assigneeIds;
+      existing.assigneeNames = assigneeNames;
       existing.assigneeId = assigneeId;
       existing.assigneeName = assigneeName;
       existing.priority = priority;
@@ -268,25 +364,21 @@
       if (window.logAudit) {
         window.logAudit('update', 'Tarefas', `Atualizou tarefa "${title}"${assigneeName ? ` (resp.: ${assigneeName})` : ''}`);
       }
-      if (window.pushSystemNotification && assigneeId) {
-        const targetMember = findMember(assigneeId);
-        const reassigned = prevAssigneeId !== assigneeId;
+      if (window.pushSystemNotification && assigneeIds.length > 0) {
+        const reassigned = prevIdsKey !== nextIdsKey;
+        const privMsg = `📋 *${reassigned ? 'Nova Tarefa Atribuída' : 'Sua Tarefa foi Atualizada'} — 3DEMIX*\n*${title}* (${category})\n👥 ${respLabel}: *${assigneeName}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`;
         window.pushSystemNotification({
-          eventKey: reassigned ? `task_assign_${existing.id}_${assigneeId}` : `task_update_${existing.id}_${Date.now().toString(36)}`,
+          eventKey: reassigned ? `task_assign_${existing.id}_${nextIdsKey}` : `task_update_${existing.id}_${Date.now().toString(36)}`,
           severity: reassigned ? 'important' : 'info',
           category: 'tarefa',
-          title: reassigned ? `Tarefa atribuída a você: ${title}` : `Tarefa atualizada: ${title}`,
-          body: `${reassigned ? 'Transferida para' : 'Responsável:'} ${assigneeName || 'Equipe'}${dueDate ? ` • Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}`,
-          targetAudience: `member:${assigneeId}`,
+          title: reassigned ? `Tarefa atribuída: ${title}` : `Tarefa atualizada: ${title}`,
+          body: `${reassigned ? 'Atribuída para' : `${respLabel}:`} ${assigneeName || 'Equipe'}${dueDate ? ` • Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}`,
+          targetAudience: buildTaskAudience(assigneeIds),
           entityType: 'task',
           entityId: existing.id,
           origin: op ? op.name : 'Equipe',
-          whatsappGroupMessage: `📋 *Tarefa Atualizada — 3DEMIX*\n*${title}* (${category})\n👤 Responsável: *${assigneeName || 'Sem responsável'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
-          whatsappTargets: targetMember && targetMember.whatsapp ? [{
-            name: targetMember.name,
-            phone: targetMember.whatsapp,
-            message: `📋 *${reassigned ? 'Nova Tarefa Atribuída' : 'Sua Tarefa foi Atualizada'} — 3DEMIX*\n*${title}* (${category})${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`
-          }] : [],
+          whatsappGroupMessage: `📋 *Tarefa Atualizada — 3DEMIX*\n*${title}* (${category})\n👥 ${respLabel}: *${assigneeName || 'Sem responsável'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
+          whatsappTargets: buildTaskWhatsAppTargets(assigneeIds, team, privMsg),
         });
       }
       if (window.toast) window.toast(`Tarefa "${title}" atualizada!`);
@@ -296,6 +388,8 @@
         title,
         description,
         status,
+        assigneeIds,
+        assigneeNames,
         assigneeId,
         assigneeName,
         priority,
@@ -314,25 +408,19 @@
         window.logAudit('create', 'Tarefas', `Criou tarefa "${title}"${assigneeName ? ` para ${assigneeName}` : ''} (${category})`);
       }
       if (window.pushSystemNotification) {
-        const targetMember = assigneeId ? findMember(assigneeId) : null;
-        const waTargets = targetMember && targetMember.active !== false && targetMember.whatsapp ? [{
-          name: targetMember.name || 'Equipe 3DEMIX',
-          phone: targetMember.whatsapp,
-          message: `📋 *Nova Tarefa Atribuída a Você — 3DEMIX*\n*${title}* (${category})${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`
-        }] : [];
-
+        const privMsg = `📋 *Nova Tarefa Atribuída a Você — 3DEMIX*\n*${title}* (${category})\n👥 ${respLabel}: *${assigneeName || 'Equipe'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`;
         window.pushSystemNotification({
-          eventKey: `task_assign_${newTask.id}_${assigneeId || 'none'}`,
+          eventKey: `task_assign_${newTask.id}_${assigneeIds.join('_') || 'none'}`,
           severity: priority === 'high' ? 'urgent' : 'important',
           category: 'tarefa',
-          title: assigneeId ? `Nova tarefa atribuída: ${title}` : `Nova tarefa criada: ${title}`,
-          body: `Responsável: ${assigneeName || 'Sem responsável'} • ${category}${dueDate ? ` • Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}`,
-          targetAudience: assigneeId ? `member:${assigneeId}` : 'admins',
+          title: assigneeIds.length > 0 ? `Nova tarefa atribuída: ${title}` : `Nova tarefa criada: ${title}`,
+          body: `${respLabel}: ${assigneeName || 'Sem responsável'} • ${category}${dueDate ? ` • Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}`,
+          targetAudience: buildTaskAudience(assigneeIds),
           entityType: 'task',
           entityId: newTask.id,
           origin: op ? op.name : 'Equipe',
-          whatsappGroupMessage: `📋 *Nova Tarefa — 3DEMIX*\n*${title}* (${category})\n👤 Responsável: *${assigneeName || 'Sem responsável'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
-          whatsappTargets: waTargets,
+          whatsappGroupMessage: `📋 *Nova Tarefa — 3DEMIX*\n*${title}* (${category})\n👥 ${respLabel}: *${assigneeName || 'Sem responsável'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
+          whatsappTargets: buildTaskWhatsAppTargets(assigneeIds, team, privMsg),
         });
       }
       if (window.toast) window.toast(`Tarefa "${title}" criada!`);
@@ -358,6 +446,8 @@
       title: `Produzir Pedido ${codeLabel}— ${order.client}`,
       description: `${order.qty || 1}x ${order.prodName}${order.notes ? `\n${order.notes}` : ''}`,
       status: 'todo',
+      assigneeIds: order.assigneeId ? [order.assigneeId] : [],
+      assigneeNames: order.assigneeName ? [order.assigneeName] : [],
       assigneeId: order.assigneeId || '',
       assigneeName: order.assigneeName || '',
       priority: 'high',
@@ -384,13 +474,17 @@
     if (!task.recurrence || task.recurrence === 'none' || task.recurrenceSpawned) return false;
     task.recurrenceSpawned = true;
     const nextDue = addRecurrenceDate(task.dueDate, task.recurrence);
+    const ids = getTaskAssigneeIds(task);
+    const names = getTaskAssigneeNames(task, st.team);
     st.tasks.unshift({
       id: 'tsk_' + (Date.now() + 1) + '_' + Math.random().toString(36).slice(2, 5),
       title: task.title,
       description: task.description || '',
       status: 'todo',
-      assigneeId: task.assigneeId || '',
-      assigneeName: task.assigneeName || '',
+      assigneeIds: ids,
+      assigneeNames: names,
+      assigneeId: ids[0] || '',
+      assigneeName: names.join(', '),
       priority: task.priority || 'medium',
       category: task.category || 'Geral',
       dueDate: nextDue,
@@ -541,8 +635,9 @@
     const titleEl = document.getElementById('taskCompleteTitle');
     const subEl = document.getElementById('taskCompleteSubtitle');
     const sumEl = document.getElementById('taskCompleteSummary');
+    const namesLabel = getTaskAssigneeNames(task, st && st.team).join(', ');
     if (titleEl) titleEl.textContent = `✅ Concluir: ${task.title}`;
-    if (subEl) subEl.textContent = `Responsável: ${task.assigneeName || 'Sem responsável'} • ${task.category || 'Geral'}`;
+    if (subEl) subEl.textContent = `${getTaskAssigneeIds(task).length > 1 ? 'Responsáveis' : 'Responsável'}: ${namesLabel || 'Sem responsável'} • ${task.category || 'Geral'}`;
     if (sumEl) sumEl.value = task.completionSummary || '';
     document.getElementById('taskCompleteModal')?.classList.remove('hidden');
     setTimeout(() => sumEl && sumEl.focus(), 40);
@@ -622,29 +717,22 @@
     }
     if (window.pushSystemNotification) {
       const teamList = Array.isArray(st.team) ? st.team : [];
+      const assigneeIds = getTaskAssigneeIds(task);
+      const assigneeNamesStr = getTaskAssigneeNames(task, teamList).join(', ');
+      const respLabel = assigneeIds.length > 1 ? 'Responsáveis' : 'Responsável';
       const icon = targetStageId === 'done' ? '✅' : '📋';
       const header = targetStageId === 'done' ? 'Tarefa Concluída — 3DEMIX' : 'Tarefa Atualizada — 3DEMIX';
       const resumoLinha = summaryText ? `\n📝 *Resumo:* ${summaryText.slice(0, 350)}` : '';
-      const moveMsg = `${icon} *${header}*\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${task.assigneeName ? `\n👤 Responsável: ${task.assigneeName}` : '\n👤 Sem responsável'}${resumoLinha}\n✍️ Por: ${actorName}`;
-      const waTargets = [];
-      if (task.assigneeId) {
-        const assigneeMember = teamList.find((m) => m.id === task.assigneeId && m.active !== false && m.whatsapp);
-        if (assigneeMember && String(assigneeMember.whatsapp).replace(/\D/g, '').length >= 10) {
-          waTargets.push({
-            name: assigneeMember.name || 'Equipe 3DEMIX',
-            phone: assigneeMember.whatsapp,
-            message: moveMsg,
-          });
-        }
-      }
+      const moveMsg = `${icon} *${header}*\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${assigneeNamesStr ? `\n👥 ${respLabel}: ${assigneeNamesStr}` : '\n👤 Sem responsável'}${resumoLinha}\n✍️ Por: ${actorName}`;
+      const waTargets = buildTaskWhatsAppTargets(assigneeIds, teamList, moveMsg);
 
       window.pushSystemNotification({
         eventKey: `task_move_${task.id}_${targetStageId}_m${task.moveCount}`,
         severity: 'info',
         category: 'tarefa',
         title: targetStageId === 'done' ? `Tarefa concluída: ${task.title}` : `Tarefa movida: ${task.title}`,
-        body: `${prevStage ? prevStage.label : ''} → ${targetStage.label}${summaryText ? ` • "${summaryText.slice(0, 100)}"` : (task.assigneeName ? ` • Resp.: ${task.assigneeName}` : '')}`,
-        targetAudience: targetStageId === 'done' ? 'admins' : (task.assigneeId ? `member:${task.assigneeId}` : 'all'),
+        body: `${prevStage ? prevStage.label : ''} → ${targetStage.label}${summaryText ? ` • "${summaryText.slice(0, 100)}"` : (assigneeNamesStr ? ` • Resp.: ${assigneeNamesStr}` : '')}`,
+        targetAudience: assigneeIds.length > 0 ? buildTaskAudience(assigneeIds) : (targetStageId === 'done' ? 'admins' : 'all'),
         entityType: 'task',
         entityId: task.id,
         origin: actorName,
@@ -931,13 +1019,17 @@
     const selPrio = document.getElementById('tasksPriorityFilter')?.value || 'ALL';
 
     return st.tasks.filter((t) => {
+      const ids = getTaskAssigneeIds(t);
+      const names = getTaskAssigneeNames(t, st.team);
       if (onlyMyTasks && op) {
-        if (t.assigneeId !== op.id && (t.assigneeName || '').toLowerCase() !== (op.name || '').toLowerCase()) return false;
+        const opNameLow = (op.name || '').toLowerCase();
+        const matchesMe = ids.includes(op.id) || names.some((n) => n.toLowerCase() === opNameLow);
+        if (!matchesMe) return false;
       }
-      if (selAssignee !== 'ALL' && t.assigneeId !== selAssignee) return false;
+      if (selAssignee !== 'ALL' && !ids.includes(selAssignee)) return false;
       if (selCat !== 'ALL' && t.category !== selCat) return false;
       if (selPrio !== 'ALL' && t.priority !== selPrio) return false;
-      if (q && !(`${t.title} ${t.description || ''} ${t.assigneeName || ''} ${t.category || ''}`).toLowerCase().includes(q)) return false;
+      if (q && !(`${t.title} ${t.description || ''} ${names.join(' ')} ${t.category || ''}`).toLowerCase().includes(q)) return false;
       return true;
     });
   }
@@ -967,8 +1059,13 @@
       if (t.status === 'done') {
         if ((t.completedAt || t.createdAt || 0) >= thirtyDaysAgo) {
           totalDone30++;
-          const who = t.assigneeName || t.completedBy || 'Equipe';
-          counts[who] = (counts[who] || 0) + 1;
+          const names = getTaskAssigneeNames(t, st.team);
+          if (names.length > 0) {
+            names.forEach((who) => { counts[who] = (counts[who] || 0) + 1; });
+          } else {
+            const who = t.completedBy || 'Equipe';
+            counts[who] = (counts[who] || 0) + 1;
+          }
         }
       } else {
         totalPending++;
@@ -1005,14 +1102,16 @@
     const tabsEl = document.getElementById('tasksMobTabs');
     const listEl = document.getElementById('tasksMobileList');
     if (!tabsEl || !listEl) return;
+    const st = ensureTasksState();
+    const teamList = st ? st.team : [];
 
     const shortLabels = { todo: 'A Fazer', doing: 'Fazendo', review: 'Revisão', done: 'Feito' };
-    tabsEl.innerHTML = TASK_STAGES.map((st) => {
-      const cnt = filtered.filter((t) => t.status === st.id).length;
-      const active = st.id === activeMobileStage;
+    tabsEl.innerHTML = TASK_STAGES.map((stStage) => {
+      const cnt = filtered.filter((t) => t.status === stStage.id).length;
+      const active = stStage.id === activeMobileStage;
       return `
-        <button type="button" onclick="selectMobileTaskStage('${st.id}')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition ${active ? 'bg-[var(--foreground)] text-[var(--background)]' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">
-          ${shortLabels[st.id]} (${cnt})
+        <button type="button" onclick="selectMobileTaskStage('${stStage.id}')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition ${active ? 'bg-[var(--foreground)] text-[var(--background)]' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">
+          ${shortLabels[stStage.id]} (${cnt})
         </button>
       `;
     }).join('');
@@ -1033,6 +1132,7 @@
       const isOpen = expandedTaskIds.has(t.id);
       const isDone = t.status === 'done';
       const dueColor = dm.level === 'late' ? 'text-red-600 dark:text-red-400 font-bold' : dm.level === 'today' ? 'text-amber-600 dark:text-amber-400 font-bold' : '';
+      const shortAssignees = formatTaskAssigneesShort(t, teamList);
 
       return `
         <div class="py-2.5 space-y-2">
@@ -1046,7 +1146,7 @@
             <div class="flex-1 min-w-0">
               <div class="text-xs font-bold leading-snug ${isDone ? 'line-through opacity-60' : 'text-[var(--foreground)]'}">${esc(t.title)}</div>
               <div class="text-[11px] text-[var(--muted-foreground)] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                <span>${esc(t.assigneeName ? t.assigneeName.split(' ')[0] : 'Sem resp.')}</span>
+                <span>${esc(shortAssignees)}</span>
                 ${t.dueDate ? `<span class="${dueColor}">• ${dm.label.replace(/^[^\s]+\s/, '')}</span>` : ''}
                 ${ck.length > 0 ? `<span class="text-[var(--primary)] font-semibold">• ☑️ ${ckDone}/${ck.length}</span>` : ''}
                 ${t.recurrence && t.recurrence !== 'none' ? `<span>• 🔁</span>` : ''}
@@ -1075,7 +1175,7 @@
                 <button type="button" onclick="openTaskObservationsModal('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${(Array.isArray(t.observations) && t.observations.length > 0) ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)]'} cursor-pointer">📝 Obs${(Array.isArray(t.observations) && t.observations.length > 0) ? ` (${t.observations.length})` : ''}</button>
                 <button type="button" onclick="shareTaskWhatsApp('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#25D366] text-white cursor-pointer">💬 Zap</button>
                 <button type="button" onclick="openTaskModal('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] cursor-pointer">✏️ Editar</button>
-                <button type="button" onclick="deleteTask('${esc(t.id)}')" class="px-2 py-1 rounded-lg text-[11px] font-bold text-[var(--error)] cursor-pointer">🗑️</button>
+                <button type="button" onclick="deleteTask('${esc(t.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[var(--error)] cursor-pointer">🗑️</button>
               </div>
             </div>
           ` : ''}
@@ -1134,6 +1234,8 @@
                   const isOpen = expandedTaskIds.has(t.id);
                   const isDone = t.status === 'done';
                   const hasExtra = Boolean(t.description) || ck.length > 0;
+                  const multiCount = getTaskAssigneeIds(t).length;
+                  const shortAssignees = formatTaskAssigneesShort(t, st.team);
 
                   return `
                     <div draggable="true"
@@ -1150,7 +1252,7 @@
                       </div>
 
                       <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--muted-foreground)]">
-                        <span class="font-semibold text-[var(--primary)]">👤 ${esc(t.assigneeName ? t.assigneeName.split(' ')[0] : 'Sem resp.')}</span>
+                        <span class="font-semibold text-[var(--primary)]">${multiCount > 1 ? '👥' : '👤'} ${esc(shortAssignees)}</span>
                         ${t.dueDate ? `<span class="px-1.5 py-0.5 rounded-full font-bold text-[10px] ${dm.cls}">${dm.label}</span>` : ''}
                         ${ck.length > 0 ? `<span class="px-1.5 py-0.5 rounded-full font-bold text-[10px] bg-blue-500/15 text-blue-700 dark:text-blue-300">☑️ ${ckDone}/${ck.length} ${isOpen ? '▴' : '▾'}</span>` : ''}
                         ${t.recurrence && t.recurrence !== 'none' ? `<span title="${esc(RECURRENCE_LABELS[t.recurrence])}">🔁</span>` : ''}

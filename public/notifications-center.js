@@ -57,6 +57,12 @@
       const op = window.getActiveOperator ? window.getActiveOperator() : null;
       return Boolean(op && op.id === targetId);
     }
+    if (aud.startsWith('members:')) {
+      if (isCurrentUserAdmin()) return true;
+      const ids = aud.slice('members:'.length).split(',').filter(Boolean);
+      const op = window.getActiveOperator ? window.getActiveOperator() : null;
+      return Boolean(op && ids.includes(op.id));
+    }
     return true;
   }
 
@@ -472,43 +478,58 @@
     const activeTasksByMember = {};
     tasks.forEach((t) => {
       if (!t || t.status === 'done' || t.status === 'concluido') return;
-      if (t.assigneeId) {
-        activeTasksByMember[t.assigneeId] = (activeTasksByMember[t.assigneeId] || 0) + 1;
-      }
+      const ids = Array.isArray(t.assigneeIds) && t.assigneeIds.length > 0
+        ? t.assigneeIds.filter(Boolean)
+        : (t.assigneeId ? [t.assigneeId] : []);
+      ids.forEach((id) => {
+        activeTasksByMember[id] = (activeTasksByMember[id] || 0) + 1;
+      });
       if (!t.dueDate) return;
-      const assignee = t.assigneeId ? team.find((m) => m.id === t.assigneeId) : null;
+      const assignees = ids.map((id) => team.find((m) => m.id === id)).filter(Boolean);
+      const namesLabel = assignees.length > 0 ? assignees.map((m) => m.name).join(', ') : '';
+      const audience = ids.length > 1 ? `members:${ids.join(',')}` : (ids.length === 1 ? `member:${ids[0]}` : 'admins');
+      const buildTargets = (msg) => {
+        const seen = new Set();
+        return assignees
+          .filter((m) => m.active !== false && m.whatsapp && String(m.whatsapp).replace(/\D/g, '').length >= 10)
+          .filter((m) => {
+            const k = String(m.whatsapp).replace(/\D/g, '');
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          })
+          .map((m) => ({ name: m.name, phone: m.whatsapp, message: msg }));
+      };
 
       if (t.dueDate < today) {
-        const overdueMsg = `⏰ *Tarefa Atrasada — 3DEMIX*\n"${t.title}" venceu em ${t.dueDate.split('-').reverse().join('/')}${assignee ? `\n👤 Responsável: ${assignee.name}` : '\n👤 Sem responsável'}.`;
-        const waTargets = assignee && assignee.whatsapp ? [{ name: assignee.name, phone: assignee.whatsapp, message: overdueMsg }] : [];
+        const overdueMsg = `⏰ *Tarefa Atrasada — 3DEMIX*\n"${t.title}" venceu em ${t.dueDate.split('-').reverse().join('/')}${namesLabel ? `\n👥 Responsáveis: ${namesLabel}` : '\n👤 Sem responsável'}.`;
         window.pushSystemNotification({
           eventKey: `task_overdue_${t.id}_${today}`,
           severity: 'urgent',
           category: 'tarefa',
           title: `Tarefa atrasada: ${t.title}`,
-          body: `Prazo era ${t.dueDate.split('-').reverse().join('/')}${assignee ? ` • Responsável: ${assignee.name}` : ' • Sem responsável'}.`,
-          targetAudience: assignee ? `member:${assignee.id}` : 'admins',
+          body: `Prazo era ${t.dueDate.split('-').reverse().join('/')}${namesLabel ? ` • Responsáveis: ${namesLabel}` : ' • Sem responsável'}.`,
+          targetAudience: audience,
           entityType: 'task',
           entityId: t.id,
           origin: 'Monitor de Tarefas',
           whatsappGroupMessage: overdueMsg,
-          whatsappTargets: waTargets,
+          whatsappTargets: buildTargets(overdueMsg),
         });
       } else if (t.dueDate === today) {
-        const dueTodayMsg = `📅 *Tarefa Vence Hoje — 3DEMIX*\n"${t.title}"${assignee ? `\n👤 Responsável: ${assignee.name}` : '\n👤 Sem responsável'}.`;
-        const waTargets = assignee && assignee.whatsapp ? [{ name: assignee.name, phone: assignee.whatsapp, message: dueTodayMsg }] : [];
+        const dueTodayMsg = `📅 *Tarefa Vence Hoje — 3DEMIX*\n"${t.title}"${namesLabel ? `\n👥 Responsáveis: ${namesLabel}` : '\n👤 Sem responsável'}.`;
         window.pushSystemNotification({
           eventKey: `task_duetoday_${t.id}_${today}`,
           severity: 'important',
           category: 'tarefa',
           title: `Tarefa vence hoje: ${t.title}`,
-          body: `${assignee ? `Responsável: ${assignee.name}` : 'Sem responsável definido'} — conclua ainda hoje.`,
-          targetAudience: assignee ? `member:${assignee.id}` : 'admins',
+          body: `${namesLabel ? `Responsáveis: ${namesLabel}` : 'Sem responsável definido'} — conclua ainda hoje.`,
+          targetAudience: audience,
           entityType: 'task',
           entityId: t.id,
           origin: 'Lembrete de Prazo',
           whatsappGroupMessage: dueTodayMsg,
-          whatsappTargets: waTargets,
+          whatsappTargets: buildTargets(dueTodayMsg),
         });
       }
     });

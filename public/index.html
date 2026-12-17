@@ -2600,20 +2600,25 @@
           <textarea id="tskDesc" rows="2" placeholder="Observações, links, medidas ou instruções..." class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] resize-none"></textarea>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-[var(--muted-foreground)] mb-1">Responsável</label>
-            <select id="tskAssignee" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] cursor-pointer"></select>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="block text-[var(--muted-foreground)] font-semibold">Responsáveis (pode marcar mais de um)</label>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="selectAllTaskAssignees()" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-85 cursor-pointer">👥 Todos</button>
+              <button type="button" onclick="clearTaskAssignees()" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Limpar</button>
+            </div>
           </div>
-          <div>
-            <label class="block text-[var(--muted-foreground)] mb-1">Coluna / Etapa</label>
-            <select id="tskStatus" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] cursor-pointer">
-              <option value="todo">📝 A Fazer</option>
-              <option value="doing">⚡ Em Andamento</option>
-              <option value="review">👀 Revisão / Aguardando</option>
-              <option value="done">✅ Concluído</option>
-            </select>
-          </div>
+          <div id="tskAssigneesList" class="flex flex-wrap gap-1.5 p-2 rounded-xl bg-[var(--background)] border border-[var(--border)] min-h-[42px]"></div>
+        </div>
+
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">Coluna / Etapa</label>
+          <select id="tskStatus" class="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] cursor-pointer">
+            <option value="todo">📝 A Fazer</option>
+            <option value="doing">⚡ Em Andamento</option>
+            <option value="review">👀 Revisão / Aguardando</option>
+            <option value="done">✅ Concluído</option>
+          </select>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">

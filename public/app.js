@@ -1,17 +1,28 @@
-// 3DEMIX — Core Application Engine (v2.29.1)
+// 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.29.1';
+const APP_VERSION = 'v2.30.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.30.0',
+    date: '17/12/2026',
+    title: 'Múltiplos Responsáveis em Tarefas + Notificação Automática para Todos',
+    current: true,
+    changes: [
+      'Modal de Tarefas agora permite marcar 1, vários ou 👥 Todos os responsáveis em 1 clique com botões selecionáveis.',
+      'Ao criar, editar, mover ou concluir uma tarefa com vários responsáveis, todos os marcados recebem a notificação no privado (WhatsApp) e na Central de Notificações, além do grupo da empresa.',
+      'Filtros (👤 Minhas e por responsável), Placar 30d, alertas de prazo e Visão do Gerente atualizados para contabilizar tarefas compartilhadas.'
+    ]
+  },
+  {
     version: 'v2.29.1',
     date: '17/12/2026',
     title: 'Donos Oficiais (Demetrios + Mônica) e Limpeza Automática de Contas Paralelas',
-    current: true,
+    current: false,
     changes: [
       'Apenas demetriosmiguel@gmail.com e monicadeandradealves@gmail.com são autorizados automaticamente como Donos (Admin) da 3DEMIX no Painel e nas regras do Firestore.',
       'Ao abrir o Painel, é executada automaticamente uma limpeza única que apaga as lojas/vitrines paralelas criadas pelas contas antigas e remove qualquer outro acesso não autorizado.'
