@@ -10,8 +10,20 @@ export const CATEGORIAS = [
   { id: 'gamer', rotulo: 'Gamer' },
   { id: 'casa', rotulo: 'Casa & Organização' },
   { id: 'tech', rotulo: 'Tech & Escritório' },
+  { id: 'ferramentas', rotulo: 'Ferramentas & Oficina' },
   { id: 'presentes', rotulo: 'Chaveiros & Presentes' },
 ];
+
+const IDS_CATEGORIAS = new Set(CATEGORIAS.filter((categoria) => categoria.id !== 'ALL').map((categoria) => categoria.id));
+
+export function categoriaValida(id) {
+  return IDS_CATEGORIAS.has(String(id || ''));
+}
+
+export function rotuloCategoria(id) {
+  const achada = CATEGORIAS.find((categoria) => categoria.id === id);
+  return achada ? achada.rotulo : 'Casa & Organização';
+}
 
 // Usadas quando o payload chega sem nenhuma cor.
 export const CORES_GENERICAS = [
@@ -56,13 +68,21 @@ export function montarLinkWhatsapp(whatsapp, mensagem) {
   return `https://wa.me/${limparWhatsapp(whatsapp)}?text=${encodeURIComponent(mensagem)}`;
 }
 
-// A ordem importa: gamer vence tech, que vence presentes. O resto é casa.
+// A ordem importa: gamer vence tech, que vence ferramentas, que vence presentes. O resto é casa.
+// "fio dental" não é tech: só "fios", "cabo(s)" e "filtro de linha" contam como eletrônica.
 export function inferirCategoria(nome) {
   const minusculo = (nome || '').toLowerCase();
-  if (/gamer|controle|headset|fone|xbox|ps5|ps4/.test(minusculo)) return 'gamer';
-  if (/alexa|echo|celular|tomada|régua|regua|notebook|tablet/.test(minusculo)) return 'tech';
-  if (/chaveiro|drag[aã]o|drag[oõ]es|presente|miniatura|boneco/.test(minusculo)) return 'presentes';
+  if (/gamer|controle|headset|\bfones?\b|xbox|ps5|ps4|playstation|nintendo|joystick/.test(minusculo)) return 'gamer';
+  if (/alexa|echo|celular|smartphone|tomada|régua|regua|notebook|tablet|filtro de linha|\bfios\b|\bcabos?\b|carregador|monitor|teclado|mouse|webcam|roteador/.test(minusculo)) return 'tech';
+  if (/ferrament|furadeira|parafus|broca|esp[aá]tula|raspador|coletor de p[oó]|chave de fenda|chave allen|oficina|gabarito|bambu|impressora 3d|\ba1\b|nozzle/.test(minusculo)) return 'ferramentas';
+  if (/chaveiro|drag[aã]o|drag[oõ]es|presente|miniatura|boneco|lembrancinha|topo de bolo|estatueta|personalizad/.test(minusculo)) return 'presentes';
   return 'casa';
+}
+
+// Categoria escolhida à mão no Painel (produto.category) vence a automática pelo nome.
+export function categoriaDoProduto(produto) {
+  const manual = produto && produto.category;
+  return categoriaValida(manual) ? manual : inferirCategoria(produto && produto.name);
 }
 
 // Lê o payload de um link antigo no formato #d=<base64url de JSON em UTF-8>.
@@ -140,6 +160,7 @@ export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) 
         };
         if (produto.featured) item.featured = true;
         if (Number(produto.comparePrice) > 0) item.comparePrice = Math.round(Number(produto.comparePrice) * 100) / 100;
+        if (categoriaValida(produto.category)) item.category = produto.category;
         return item;
       }),
     };
@@ -182,6 +203,7 @@ export function normalizarPayload(bruto) {
       if (de > 0) item.comparePrice = de;
       const peso = numero(produto.weightGrams);
       if (peso > 0) item.weightGrams = Math.round(peso);
+      if (categoriaValida(produto.category)) item.category = produto.category;
       if (Array.isArray(produto.images)) {
         const imgs = produto.images.map((u) => texto(u).trim()).filter(Boolean).slice(0, 6);
         if (imgs.length > 0) item.images = imgs;
@@ -294,7 +316,7 @@ export function corDoProduto(produto, cores, nomeEscolhido) {
 export function filtrarProdutos(produtos, categoria, busca) {
   const termo = (busca || '').trim().toLowerCase();
   return produtos.filter((produto) => {
-    if (categoria !== 'ALL' && inferirCategoria(produto.name) !== categoria) return false;
+    if (categoria !== 'ALL' && categoriaDoProduto(produto) !== categoria) return false;
     if (termo && !(produto.name || '').toLowerCase().includes(termo)) return false;
     return true;
   });

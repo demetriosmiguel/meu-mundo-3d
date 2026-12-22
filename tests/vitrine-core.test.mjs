@@ -17,6 +17,9 @@ import {
   filtrarProdutos,
   formatarBrl,
   inferirCategoria,
+  categoriaDoProduto,
+  categoriaValida,
+  rotuloCategoria,
   limparCep,
   limparWhatsapp,
   mensagemPedido,
@@ -68,8 +71,37 @@ test('inferirCategoria: termos, ordem e padrão', () => {
   for (const nome of ['Boneco', 'Miniatura', 'Presente', 'Chaveiro']) assert.equal(inferirCategoria(nome), 'presentes', nome);
   // gamer vem antes de tech
   assert.equal(inferirCategoria('Suporte de celular gamer'), 'gamer');
-  // "fone" casa dentro de "telefone": comportamento atual, preservado.
-  assert.equal(inferirCategoria('Suporte de telefone'), 'gamer');
+  // "fone" só vale como palavra inteira: "telefone" não é gamer.
+  assert.equal(inferirCategoria('Suporte de telefone'), 'casa');
+});
+
+test('inferirCategoria: catálogo real da 3DEMIX vai para a categoria certa', () => {
+  const esperado = {
+    'Suporte para filtro de Linha': 'tech',
+    'Organizador de Fios': 'tech',
+    'Vaso boho para plantas 4 polegadas': 'casa',
+    'Suporte de toalha com trava automática 3 Unidades  (fita adesiva)': 'casa',
+    'Suporte de celular': 'tech',
+    'Prendedor de lençol V2': 'casa',
+    'Palito de fio dental reutilizável S607 001': 'casa',
+    'Gancho V3 para tubo de 19 a 22 mm': 'casa',
+    'Espátula raspadora Bambu V2 2 cores': 'ferramentas',
+    'Coletor de pó para furadeira V3 escudo protetor': 'ferramentas',
+    'Caixa de ferramentas Bambu A1 e A1 mini': 'ferramentas',
+  };
+  for (const [nome, categoria] of Object.entries(esperado)) assert.equal(inferirCategoria(nome), categoria, nome);
+});
+
+test('categoriaDoProduto: manual válida vence a automática', () => {
+  assert.equal(categoriaDoProduto({ name: 'Suporte Gamer', category: 'casa' }), 'casa');
+  assert.equal(categoriaDoProduto({ name: 'Suporte Gamer', category: 'inventada' }), 'gamer');
+  assert.equal(categoriaDoProduto({ name: 'Suporte Gamer' }), 'gamer');
+  assert.equal(categoriaValida('ferramentas'), true);
+  assert.equal(categoriaValida('ALL'), false);
+  assert.equal(rotuloCategoria('ferramentas'), 'Ferramentas & Oficina');
+  assert.deepEqual(filtrarProdutos([{ name: 'Suporte Gamer', category: 'presentes' }], 'presentes', '').length, 1);
+  assert.equal(normalizarPayload({ products: [{ name: 'x', category: 'tech' }] }).products[0].category, 'tech');
+  assert.equal(normalizarPayload({ products: [{ name: 'x', category: 'hack' }] }).products[0].category, undefined);
 });
 
 function paraHash(objeto) {

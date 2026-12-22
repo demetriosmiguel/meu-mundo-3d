@@ -1,17 +1,28 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.30.0';
+const APP_VERSION = 'v2.31.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.31.0',
+    date: '22/12/2026',
+    title: 'Catálogo & Vendas separados por Categoria (igual à Vitrine)',
+    current: true,
+    changes: [
+      'Meu Catálogo agora mostra os produtos agrupados por categoria (🎮 Gamer, 🏠 Casa, 💻 Tech, 🛠️ Ferramentas & Oficina, 🎁 Presentes) com botões de filtro e contagem.',
+      'Cada produto recebe a categoria automaticamente pelo nome (mesmas regras da Vitrine 3demix.com.br) e pode ser corrigido no seletor do card — a correção vai também para a Vitrine.',
+      'Histórico de Vendas com filtro por categoria, resumo de unidades/faturamento/lucro por categoria e coluna Categoria no CSV.',
+      'Nova categoria 🛠️ Ferramentas & Oficina e regras automáticas mais precisas (filtro de linha e organizador de fios → Tech).'
+    ]
+  },
+  {
     version: 'v2.30.0',
     date: '17/12/2026',
     title: 'Múltiplos Responsáveis em Tarefas + Notificação Automática para Todos',
-    current: true,
     changes: [
       'Modal de Tarefas agora permite marcar 1, vários ou 👥 Todos os responsáveis em 1 clique com botões selecionáveis.',
       'Ao criar, editar, mover ou concluir uma tarefa com vários responsáveis, todos os marcados recebem a notificação no privado (WhatsApp) e na Central de Notificações, além do grupo da empresa.',
@@ -2454,6 +2465,7 @@ window._buildVitrinePayload = function (compactForHash) {
       if (totalWeightGrams > 0) entry.weightGrams = totalWeightGrams;
       if (p.featured) entry.featured = true;
       if (Number(p.comparePrice) > 0) entry.comparePrice = Math.round(Number(p.comparePrice) * 100) / 100;
+      if (isManualCategoryValid(p.category)) entry.category = p.category;
       if (!compactForHash) {
         const galleryUrls = Array.isArray(p.gallery)
           ? p.gallery.map((g) => (g && g.url ? String(g.url) : '')).filter(Boolean)
@@ -2614,6 +2626,70 @@ function toggleCatalogMenu(menuId, ev) {
   if (wasHidden) target.classList.remove('hidden');
 }
 
+// ===== Categorias do Catálogo (mesmas regras da Vitrine: public/vitrine-core.js) =====
+const PANEL_CATEGORY_FALLBACK = [
+  { id: 'gamer', rotulo: 'Gamer' },
+  { id: 'casa', rotulo: 'Casa & Organização' },
+  { id: 'tech', rotulo: 'Tech & Escritório' },
+  { id: 'ferramentas', rotulo: 'Ferramentas & Oficina' },
+  { id: 'presentes', rotulo: 'Chaveiros & Presentes' },
+];
+const PANEL_CATEGORY_ICONS = { gamer: '🎮', casa: '🏠', tech: '💻', ferramentas: '🛠️', presentes: '🎁' };
+let catalogCategoryFilter = 'ALL';
+
+function getPanelCategories() {
+  const core = window.__vitrineCore;
+  return core && Array.isArray(core.CATEGORIAS)
+    ? core.CATEGORIAS.filter((c) => c.id !== 'ALL')
+    : PANEL_CATEGORY_FALLBACK;
+}
+
+function getPanelCategoryLabel(id) {
+  const found = getPanelCategories().find((c) => c.id === id);
+  return `${PANEL_CATEGORY_ICONS[id] || '📦'} ${found ? found.rotulo : 'Casa & Organização'}`;
+}
+
+function getAutoProductCategory(p) {
+  const core = window.__vitrineCore;
+  return core ? core.inferirCategoria(p && p.name) : 'casa';
+}
+
+function isManualCategoryValid(id) {
+  return getPanelCategories().some((c) => c.id === id);
+}
+
+function getProductCategoryId(p) {
+  if (p && isManualCategoryValid(p.category)) return p.category;
+  return getAutoProductCategory(p);
+}
+
+function getSaleCategoryId(s) {
+  const prod = state.catalog.find((x) => x.id === s.prodId);
+  return getProductCategoryId(prod || { name: s.prodName });
+}
+
+function setCatalogCategoryFilter(id) {
+  catalogCategoryFilter = id || 'ALL';
+  renderCatalogAndSales();
+}
+
+function setProductCategory(prodId, value) {
+  const p = state.catalog.find((x) => x.id === prodId);
+  if (!p) return;
+  if (value === 'auto' || !isManualCategoryValid(value)) delete p.category;
+  else p.category = value;
+  const finalId = getProductCategoryId(p);
+  if (window.logAudit) {
+    window.logAudit('update', 'Catálogo', `Categoria de "${p.name}" → ${getPanelCategoryLabel(finalId)}${p.category ? ' (manual)' : ' (automática)'}`);
+  }
+  persist();
+  renderAll();
+  if (window._isSignedIn && window._saveVitrineToCloud && window._buildVitrinePayload) {
+    window._saveVitrineToCloud(window._buildVitrinePayload(false));
+  }
+  toast(`"${p.name}" agora está em ${getPanelCategoryLabel(finalId)}${p.category ? '' : ' (automático)'}.`);
+}
+
 function renderCatalogAndSales() {
   const pixCh = state.config.channels.find((c) => c.id === 'pix') || state.config.channels[0];
   const cardCh = state.config.channels.find((c) => c.id === 'card') || state.config.channels[1] || pixCh;
@@ -2644,7 +2720,9 @@ function renderCatalogAndSales() {
     const pShopee = computeChannelPrice(c.total, shopeeCh, p.margin);
     const pMl = computeChannelPrice(c.total, mlCh, p.margin);
     const profitHr = c.totalHours > 0 ? pShopee.profit / c.totalHours : 0;
-    return { p, fils, primary, c, pPix, pCard, pShopee, pMl, profitHr };
+    const catId = getProductCategoryId(p);
+    const catManual = isManualCategoryValid(p.category);
+    return { p, fils, primary, c, pPix, pCard, pShopee, pMl, profitHr, catId, catManual };
   });
 
   if (q) {
@@ -2652,6 +2730,23 @@ function renderCatalogAndSales() {
   }
   if (matFilter !== 'ALL') {
     enriched = enriched.filter((x) => x.fils.some((f) => getFilament(f.filId).type === matFilter));
+  }
+
+  // Chips de categoria (contagem respeita busca + material)
+  const categories = getPanelCategories();
+  if (catalogCategoryFilter !== 'ALL' && !categories.some((c) => c.id === catalogCategoryFilter)) catalogCategoryFilter = 'ALL';
+  const chipsEl = document.getElementById('catCategoryChips');
+  if (chipsEl) {
+    const countFor = (id) => enriched.filter((x) => x.catId === id).length;
+    const chip = (id, label, count) => {
+      const active = catalogCategoryFilter === id;
+      return `<button type="button" onclick="setCatalogCategoryFilter('${id}')" aria-pressed="${active}" class="px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer whitespace-nowrap ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'}">${label} <span class="opacity-75">${count}</span></button>`;
+    };
+    chipsEl.innerHTML = chip('ALL', '📦 Todas', enriched.length)
+      + categories.map((c) => chip(c.id, getPanelCategoryLabel(c.id), countFor(c.id))).join('');
+  }
+  if (catalogCategoryFilter !== 'ALL') {
+    enriched = enriched.filter((x) => x.catId === catalogCategoryFilter);
   }
 
   if (sortMode === 'profit_hr') enriched.sort((a, b) => b.profitHr - a.profitHr);
@@ -2663,7 +2758,7 @@ function renderCatalogAndSales() {
   if (enriched.length === 0) {
     grid.innerHTML = `<div class="col-span-full py-10 text-center text-xs text-[var(--muted-foreground)] friendly-card">Nenhum produto encontrado com esses filtros.</div>`;
   } else {
-    grid.innerHTML = enriched.map(({ p, fils, primary, c, pPix, pCard, pShopee, pMl, profitHr }) => {
+    const renderCatalogCard = ({ p, fils, primary, c, pPix, pCard, pShopee, pMl, profitHr, catId, catManual }) => {
       const imgSrc = getProductImage(p);
       const colorDots = fils.map((f) => `<span class="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0" style="background:${getFilament(f.filId).color}"></span>`).join('');
       const amsTag = fils.length > 1 ? ` • ${fils.length} cores` : '';
@@ -2713,6 +2808,10 @@ function renderCatalogAndSales() {
                 </span>
                 <span class="text-[var(--success)] font-bold shrink-0">${brl(profitHr)}/h</span>
               </div>
+              <select onchange="setProductCategory('${p.id}', this.value)" title="Categoria (usada no Painel e na Vitrine 3demix.com.br)" class="w-full mt-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] border ${catManual ? 'border-[var(--primary)]' : 'border-[var(--border)]'} text-[var(--foreground)] cursor-pointer">
+                <option value="auto" ${catManual ? '' : 'selected'}>🤖 Automático: ${escapeHtml(getPanelCategoryLabel(getAutoProductCategory(p)))}</option>
+                ${getPanelCategories().map((cat) => `<option value="${cat.id}" ${catManual && catId === cat.id ? 'selected' : ''}>✋ ${escapeHtml(getPanelCategoryLabel(cat.id))}</option>`).join('')}
+              </select>
             </div>
 
             <!-- Bloco de Preço enxuto: Pix em destaque + linha compacta dos canais -->
@@ -2752,7 +2851,24 @@ function renderCatalogAndSales() {
           </div>
         </div>
       `;
-    }).join('');
+    };
+
+    if (catalogCategoryFilter !== 'ALL') {
+      grid.innerHTML = enriched.map(renderCatalogCard).join('');
+    } else {
+      // "Todas": seções separadas por categoria, na ordem da Vitrine
+      grid.innerHTML = categories.map((cat) => {
+        const items = enriched.filter((x) => x.catId === cat.id);
+        if (items.length === 0) return '';
+        return `
+          <div class="col-span-full flex items-center gap-2 pt-2">
+            <h3 class="text-sm font-extrabold">${escapeHtml(getPanelCategoryLabel(cat.id))}</h3>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--secondary)] text-[var(--primary)]">${items.length}</span>
+            <div class="flex-1 border-t border-[var(--border)]"></div>
+          </div>
+        ` + items.map(renderCatalogCard).join('');
+      }).join('');
+    }
   }
 
   // Sales Channel Filter
@@ -2761,9 +2877,43 @@ function renderCatalogAndSales() {
   chFilterEl.innerHTML = `<option value="ALL">Todos os canais</option>` + state.config.channels.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   if (prevCh) chFilterEl.value = prevCh;
 
-  const filteredSales = chFilterEl.value === 'ALL'
+  // Sales Category Filter
+  const salesCatEl = document.getElementById('salesCategoryFilter');
+  const prevSalesCat = salesCatEl ? salesCatEl.value : 'ALL';
+  if (salesCatEl) {
+    salesCatEl.innerHTML = `<option value="ALL">Todas as categorias</option>` + categories.map((c) => `<option value="${c.id}">${escapeHtml(getPanelCategoryLabel(c.id))}</option>`).join('');
+    salesCatEl.value = prevSalesCat && (prevSalesCat === 'ALL' || categories.some((c) => c.id === prevSalesCat)) ? prevSalesCat : 'ALL';
+  }
+  const salesCatFilter = salesCatEl ? salesCatEl.value : 'ALL';
+
+  const salesByChannel = chFilterEl.value === 'ALL'
     ? state.sales
     : state.sales.filter((s) => s.channelId === chFilterEl.value);
+  const filteredSales = salesCatFilter === 'ALL'
+    ? salesByChannel
+    : salesByChannel.filter((s) => getSaleCategoryId(s) === salesCatFilter);
+
+  // Resumo por categoria (respeita o filtro de canal)
+  const salesSummaryEl = document.getElementById('salesCategorySummary');
+  if (salesSummaryEl) {
+    const totals = categories.map((cat) => {
+      const list = salesByChannel.filter((s) => getSaleCategoryId(s) === cat.id);
+      return {
+        cat,
+        qty: list.reduce((sum, s) => sum + (Number(s.qty) || 0), 0),
+        rev: list.reduce((sum, s) => sum + (Number(s.totalRev) || 0), 0),
+        profit: list.reduce((sum, s) => sum + (Number(s.profit) || 0), 0),
+      };
+    }).filter((t) => t.qty > 0);
+    salesSummaryEl.innerHTML = totals.length === 0 ? '' : totals.map((t) => {
+      const active = salesCatFilter === t.cat.id;
+      return `<button type="button" onclick="document.getElementById('salesCategoryFilter').value='${active ? 'ALL' : t.cat.id}'; renderCatalogAndSales()" class="text-left p-2.5 rounded-xl border ${active ? 'border-[var(--primary)] bg-[var(--secondary)]' : 'border-[var(--border)] bg-[var(--background)]'} hover:border-[var(--primary)] transition cursor-pointer tabular-nums">
+        <div class="text-[11px] font-bold truncate">${escapeHtml(getPanelCategoryLabel(t.cat.id))}</div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">${t.qty} un • ${brl(t.rev)}</div>
+        <div class="text-xs font-extrabold text-[var(--success)]">Lucro ${brl(t.profit)}</div>
+      </button>`;
+    }).join('');
+  }
 
   const salesBadge = document.getElementById('salesCountBadge');
   if (salesBadge) salesBadge.textContent = `(${state.sales.length})`;
@@ -2775,7 +2925,7 @@ function renderCatalogAndSales() {
     salesBody.innerHTML = filteredSales.map((s) => `
       <tr>
         <td class="py-2.5 pr-3 text-[var(--muted-foreground)]">${escapeHtml(s.date)}</td>
-        <td class="py-2.5 px-2 font-semibold">${escapeHtml(s.prodName)}</td>
+        <td class="py-2.5 px-2 font-semibold">${escapeHtml(s.prodName)}<div class="text-[10px] font-semibold text-[var(--muted-foreground)]">${escapeHtml(getPanelCategoryLabel(getSaleCategoryId(s)))}</div></td>
         <td class="py-2.5 px-2">${escapeHtml(s.channelName)}</td>
         <td class="py-2.5 px-2 text-right">${s.qty}</td>
         <td class="py-2.5 px-2 text-right font-semibold">${brl(s.totalRev)}</td>
@@ -2796,10 +2946,11 @@ function exportSalesCSV() {
     toast('Não há vendas para exportar ainda.');
     return;
   }
-  const header = ['Data', 'Produto', 'Canal', 'Quantidade', 'Total Venda (R$)', 'Lucro Liquido (R$)', 'Filamento Usado (g)'];
+  const header = ['Data', 'Produto', 'Categoria', 'Canal', 'Quantidade', 'Total Venda (R$)', 'Lucro Liquido (R$)', 'Filamento Usado (g)'];
   const rows = state.sales.map((s) => [
     s.date,
     `"${String(s.prodName || '').replace(/"/g, '""')}"`,
+    `"${getPanelCategoryLabel(getSaleCategoryId(s)).replace(/^\S+\s/, '')}"`,
     `"${String(s.channelName || '').replace(/"/g, '""')}"`,
     s.qty,
     (s.totalRev || 0).toFixed(2).replace('.', ','),
