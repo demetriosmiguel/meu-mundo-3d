@@ -1,17 +1,26 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.32.1';
+const APP_VERSION = 'v2.32.2';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.32.2',
+    date: '22/12/2026',
+    title: 'Correção da categoria automática (arquivos com "A1" / "Bambu")',
+    current: true,
+    changes: [
+      'Removido "A1" e "Bambu" da regra de Ferramentas para não puxar peças de Cozinha, Casa e Banheiro que levam o nome da impressora no arquivo.',
+      'Adicionadas palavras-chave de Cozinha (ovos, claras, despensa), Banheiro (barbear, pasta de dente, desentupidor, ralo) e Brinquedos (avião, planador, lançador).'
+    ]
+  },
+  {
     version: 'v2.32.1',
     date: '22/12/2026',
     title: 'Seletor de Categoria direto na Calculadora',
-    current: true,
     changes: [
       'Ao carregar um arquivo (.3mf/.gcode) ou editar uma peça na Calculadora, o campo "Categoria (Painel e Vitrine)" já mostra a categoria detectada automaticamente e permite corrigir antes de salvar.'
     ]

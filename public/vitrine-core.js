@@ -79,17 +79,17 @@ export function montarLinkWhatsapp(whatsapp, mensagem) {
   return `https://wa.me/${limparWhatsapp(whatsapp)}?text=${encodeURIComponent(mensagem)}`;
 }
 
-// A ordem importa: games vence escritório, ferramentas vence cozinha, etc. O resto é casa e organização.
+// A ordem importa: cada categoria verifica termos específicos da peça (não o modelo da impressora como "A1" ou "Bambu").
 export function inferirCategoria(nome) {
   const minusculo = (nome || '').toLowerCase();
-  if (/gamer|games?|controle|headset|\bfones?\b|xbox|ps5|ps4|playstation|nintendo|joystick/.test(minusculo)) return 'games';
-  if (/alexa|echo|celular|smartphone|tomada|régua|regua|notebook|tablet|filtro de linha|\bfios\b|\bcabos?\b|carregador|monitor|teclado|mouse|webcam|roteador|escrit[oó]rio|caneta|l[aá]pis/.test(minusculo)) return 'escritorio';
-  if (/ferrament|furadeira|parafus|broca|esp[aá]tula|raspador|coletor de p[oó]|chave de fenda|chave allen|oficina|gabarito|bambu|impressora 3d|\ba1\b|nozzle/.test(minusculo)) return 'ferramentas';
-  if (/banheiro|toalha|fio dental|escova de dente|sabonete|pasta de dente|papel higi[eê]nico|chuveiro|barbeador/.test(minusculo)) return 'banheiro';
-  if (/cozinha|talher|garfo|faca|colher|prato|copo|x[ií]cara|caneca|caf[eé]|tempero|pote|geladeira|airfryer|escorredor|funil/.test(minusculo)) return 'cozinha';
-  if (/decora[çc][aã]o|vaso|planta|suculenta|flor|quadro|lumin[aá]ria|abajur|porta-retrato|estatueta|boho|escultura/.test(minusculo)) return 'decoracao';
-  if (/brinquedo|chaveiro|drag[aã]o|drag[oõ]es|presente|miniatura|boneco|lembrancinha|topo de bolo|articulad|action figure|\bdado\b|\brpg\b/.test(minusculo)) return 'brinquedos';
-  if (/m[uú]sica|viol[aã]o|guitarra|palheta|ukulele|microfone|hobby|hobbies|aeromodel|drones?|pesca|bicicleta|\bbike\b/.test(minusculo)) return 'musica';
+  if (/gamer|games?|controle|headset|\bfones?\b|xbox|ps5|ps4|playstation|nintendo|switch|joystick|steam deck/.test(minusculo)) return 'games';
+  if (/banheiro|toalha|fio dental|escova de dente|sabonete|pasta (?:de )?dente|espremedor.*pasta|creme dental|papel higi[eê]nico|chuveiro|barbeador|barbear|prestobarba|gilete|gillette|desentupidor|ralos?|vaso sanit[aá]rio|secador|chapinha|maquiagem/.test(minusculo)) return 'banheiro';
+  if (/cozinha|talher|garfo|faca|colher|prato|copo|x[ií]cara|caneca|caf[eé]|tempero|pote|geladeira|despensa|ovos?|claras?|separador de claras|airfryer|escorredor|funil|ralador|t[aá]bua|medidor|vedador/.test(minusculo)) return 'cozinha';
+  if (/alexa|echo|celular|smartphone|tomada|r[eé]gua|notebook|tablet|filtro de linha|\bfios\b|\bcabos?\b|carregador|monitor|teclado|mouse|webcam|roteador|escrit[oó]rio|caneta|l[aá]pis|crach[aá]|cart[aã]o|post-it|pendrive|sd card|power ?bank/.test(minusculo)) return 'escritorio';
+  if (/ferrament|furadeira|parafus|broca|esp[aá]tula|raspador|coletor de p[oó]|chave de fenda|chave allen|oficina|gabarito|nozzle|paqu[ií]metro|alicate|martelo|serra|morsa|suporte de bico/.test(minusculo)) return 'ferramentas';
+  if (/decora[çc][aã]o|vaso|planta|suculenta|cactos?|flor|quadro|lumin[aá]ria|abajur|porta-retrato|estatueta|boho|escultura|cachep[oô]|cachepot|incens[aá]rio/.test(minusculo)) return 'decoracao';
+  if (/brinquedo|chaveiro|drag[aã]o|drag[oõ]es|presente|miniatura|boneco|lembrancinha|topo de bolo|articulad|action figure|avi[aã]o|planador|lan[çc]ador|lancador|fidget|pi[aã]o|carrinho|dinossauro|quebra-cabe[çc]a|\bdado\b|\brpg\b/.test(minusculo)) return 'brinquedos';
+  if (/m[uú]sica|viol[aã]o|guitarra|palheta|ukulele|microfone|capotraste|baqueta|hobby|hobbies|aeromodel|drones?|pesca|bicicleta|\bbike\b|camping/.test(minusculo)) return 'musica';
   return 'casa';
 }
 

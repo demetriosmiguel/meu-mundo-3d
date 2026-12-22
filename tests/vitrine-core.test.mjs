@@ -91,6 +91,18 @@ test('inferirCategoria: catálogo real da 3DEMIX vai para a categoria certa', ()
     'Espátula raspadora Bambu V2 2 cores': 'ferramentas',
     'Coletor de pó para furadeira V3 escudo protetor': 'ferramentas',
     'Caixa de ferramentas Bambu A1 e A1 mini': 'ferramentas',
+    'Separador de claras A1': 'cozinha',
+    'Cesto organizador despensa geladeira A1': 'cozinha',
+    'Caixa armazenamento ovos A1': 'cozinha',
+    'Apoio colheres cozinha A1': 'cozinha',
+    'Suporte vassouras mecanico 3 x 22mm A1': 'casa',
+    'Suporte cortina japandi A1': 'casa',
+    'Prendedor cortina gato A1': 'casa',
+    'Prateleira com ganchos A1': 'casa',
+    'Aviao planador com lancador': 'brinquedos',
+    'Suporte aparelho barbear': 'banheiro',
+    'Espremedor pasta dente A1': 'banheiro',
+    'Desentupidor ralos cabelos': 'banheiro',
   };
   for (const [nome, categoria] of Object.entries(esperado)) assert.equal(inferirCategoria(nome), categoria, nome);
 });
