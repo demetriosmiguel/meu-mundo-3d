@@ -1,17 +1,25 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.32.0';
+const APP_VERSION = 'v2.32.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.32.1',
+    date: '22/12/2026',
+    title: 'Seletor de Categoria direto na Calculadora',
+    current: true,
+    changes: [
+      'Ao carregar um arquivo (.3mf/.gcode) ou editar uma peça na Calculadora, o campo "Categoria (Painel e Vitrine)" já mostra a categoria detectada automaticamente e permite corrigir antes de salvar.'
+    ]
+  },
+  {
     version: 'v2.32.0',
     date: '22/12/2026',
     title: 'Categorias iguais às pastas de arquivos (Painel + Vitrine)',
-    current: true,
     changes: [
       'Painel e Vitrine 3demix.com.br agora usam exatamente as mesmas 9 categorias das suas pastas: Banheiro, Brinquedos, Casa e organização, Cozinha, Decoração e plantas, Escritório, Ferramentas, Games e Música e hobbies.',
       'Na Vitrine, a seleção padrão continua em "Todos" para o cliente ver todo o catálogo logo ao abrir.'
@@ -1478,7 +1486,9 @@ function getCalcItem() {
   const showVitEl = document.getElementById('cShowVitrine');
   const featEl = document.getElementById('cFeatured');
   const compEl = document.getElementById('cComparePrice');
-  return {
+  const catEl = document.getElementById('cCategory');
+  const rawCat = catEl ? catEl.value : 'auto';
+  const item = {
     name: document.getElementById('cName').value.trim() || 'Peça sem nome',
     filId: validRows[0].filId,
     weight: totalWeight,
@@ -1493,9 +1503,14 @@ function getCalcItem() {
     featured: featEl ? Boolean(featEl.checked) : false,
     comparePrice: compEl ? (parseFloat(compEl.value) || 0) : 0
   };
+  if (rawCat !== 'auto' && isManualCategoryValid(rawCat)) {
+    item.category = normalizePanelCategoryId(rawCat);
+  }
+  return item;
 }
 
 function recalc() {
+  if (typeof syncCalcCategoryUI === 'function') syncCalcCategoryUI();
   const item = getCalcItem();
   document.getElementById('cMarginLabel').textContent = item.margin + '%';
   document.getElementById('cTotalWeightLabel').textContent = `${Math.round(item.weight * 10) / 10} g`;
@@ -1979,6 +1994,18 @@ function clearCalcPhoto() {
   updateCalcPhotoPreviewUI('');
 }
 
+function syncCalcCategoryUI(forceValue) {
+  const sel = document.getElementById('cCategory');
+  if (!sel) return;
+  const nameVal = (document.getElementById('cName')?.value || '').trim();
+  const autoId = getAutoProductCategory({ name: nameVal });
+  const prev = forceValue !== undefined ? forceValue : (sel.value || 'auto');
+  const next = prev !== 'auto' && isManualCategoryValid(prev) ? normalizePanelCategoryId(prev) : 'auto';
+  sel.innerHTML = `<option value="auto">🤖 Automático: ${escapeHtml(getPanelCategoryLabel(autoId))}</option>`
+    + getPanelCategories().map((cat) => `<option value="${cat.id}">✋ ${escapeHtml(getPanelCategoryLabel(cat.id))}</option>`).join('');
+  sel.value = next;
+}
+
 function cancelEditMode() {
   editingProductId = null;
   pendingRemovedStoragePaths = [];
@@ -1989,6 +2016,7 @@ function cancelEditMode() {
   if (showVitEl) showVitEl.checked = true;
   if (featEl) featEl.checked = false;
   if (compEl) compEl.value = '';
+  syncCalcCategoryUI('auto');
   updateEditModeUI();
 }
 
@@ -1997,6 +2025,7 @@ function loadToCalc(prodId) {
   if (!p) return;
   editingProductId = p.id;
   document.getElementById('cName').value = p.name;
+  syncCalcCategoryUI(isManualCategoryValid(p.category) ? normalizePanelCategoryId(p.category) : 'auto');
   calcFilamentRows = getProductFilaments(p).map((x) => ({ ...x }));
   renderCalcFilamentsUI();
   document.getElementById('cHours').value = p.hours;
@@ -2123,7 +2152,9 @@ async function saveCalcToCatalog(forceNew) {
   }
 
   if (isUpdate && existingIdx !== -1) {
-    state.catalog[existingIdx] = { ...state.catalog[existingIdx], ...productPayload, id: targetId };
+    const merged = { ...state.catalog[existingIdx], ...productPayload, id: targetId };
+    if (!productPayload.category) delete merged.category;
+    state.catalog[existingIdx] = merged;
   } else {
     state.catalog.unshift({ id: targetId, ...productPayload });
   }
@@ -2234,6 +2265,7 @@ function resetCalcFormForNewImport() {
 
   setCalcMediaStatus('');
   updateCalcPhotoPreviewUI('');
+  syncCalcCategoryUI('auto');
   updateEditModeUI();
 }
 
@@ -2261,6 +2293,7 @@ async function processBambuFile(file) {
     resetCalcFormForNewImport();
 
     if (parsed.name) document.getElementById('cName').value = parsed.name;
+    syncCalcCategoryUI('auto');
     document.getElementById('cHours').value = parsed.hours;
     document.getElementById('cMins').value = parsed.mins;
 
