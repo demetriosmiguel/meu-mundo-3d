@@ -56,34 +56,37 @@ test('formatarBrl: moeda em pt-BR com espaço não separável', () => {
   for (const vazio of [undefined, 0, NaN, null]) assert.equal(formatarBrl(vazio), `R$${NBSP}0,00`);
 });
 
-test('inferirCategoria: termos, ordem e padrão', () => {
-  assert.equal(inferirCategoria('Suporte Gamer de Mesa'), 'gamer');
-  assert.equal(inferirCategoria('Base para Controle'), 'gamer');
-  assert.equal(inferirCategoria('Suporte de Tomada Alexa'), 'tech');
-  assert.equal(inferirCategoria('Régua organizadora'), 'tech');
-  assert.equal(inferirCategoria('Kit Chaveiros Dragões'), 'presentes');
-  assert.equal(inferirCategoria('Dragão articulado'), 'presentes');
-  assert.equal(inferirCategoria('Suporte de Toalha'), 'casa');
+test('inferirCategoria: termos, ordem e padrão (9 pastas)', () => {
+  assert.equal(inferirCategoria('Suporte Gamer de Mesa'), 'games');
+  assert.equal(inferirCategoria('Base para Controle'), 'games');
+  assert.equal(inferirCategoria('Suporte de Tomada Alexa'), 'escritorio');
+  assert.equal(inferirCategoria('Régua organizadora'), 'escritorio');
+  assert.equal(inferirCategoria('Kit Chaveiros Dragões'), 'brinquedos');
+  assert.equal(inferirCategoria('Dragão articulado'), 'brinquedos');
+  assert.equal(inferirCategoria('Suporte de Toalha'), 'banheiro');
+  assert.equal(inferirCategoria('Porta temperos cozinha'), 'cozinha');
+  assert.equal(inferirCategoria('Vaso de planta'), 'decoracao');
+  assert.equal(inferirCategoria('Palheta de violão'), 'musica');
   assert.equal(inferirCategoria(''), 'casa');
   assert.equal(inferirCategoria(undefined), 'casa');
-  for (const nome of ['Base PS4', 'Fone', 'Headset', 'Xbox', 'PS5']) assert.equal(inferirCategoria(nome), 'gamer', nome);
-  for (const nome of ['Suporte Echo', 'Apoio de tablet', 'Base de notebook', 'Dock de celular', 'Regua']) assert.equal(inferirCategoria(nome), 'tech', nome);
-  for (const nome of ['Boneco', 'Miniatura', 'Presente', 'Chaveiro']) assert.equal(inferirCategoria(nome), 'presentes', nome);
-  // gamer vem antes de tech
-  assert.equal(inferirCategoria('Suporte de celular gamer'), 'gamer');
-  // "fone" só vale como palavra inteira: "telefone" não é gamer.
+  for (const nome of ['Base PS4', 'Fone', 'Headset', 'Xbox', 'PS5']) assert.equal(inferirCategoria(nome), 'games', nome);
+  for (const nome of ['Suporte Echo', 'Apoio de tablet', 'Base de notebook', 'Dock de celular', 'Regua']) assert.equal(inferirCategoria(nome), 'escritorio', nome);
+  for (const nome of ['Boneco', 'Miniatura', 'Presente', 'Chaveiro']) assert.equal(inferirCategoria(nome), 'brinquedos', nome);
+  // games vem antes de escritorio
+  assert.equal(inferirCategoria('Suporte de celular gamer'), 'games');
+  // "fone" só vale como palavra inteira: "telefone" não é games.
   assert.equal(inferirCategoria('Suporte de telefone'), 'casa');
 });
 
 test('inferirCategoria: catálogo real da 3DEMIX vai para a categoria certa', () => {
   const esperado = {
-    'Suporte para filtro de Linha': 'tech',
-    'Organizador de Fios': 'tech',
-    'Vaso boho para plantas 4 polegadas': 'casa',
-    'Suporte de toalha com trava automática 3 Unidades  (fita adesiva)': 'casa',
-    'Suporte de celular': 'tech',
+    'Suporte para filtro de Linha': 'escritorio',
+    'Organizador de Fios': 'escritorio',
+    'Vaso boho para plantas 4 polegadas': 'decoracao',
+    'Suporte de toalha com trava automática 3 Unidades  (fita adesiva)': 'banheiro',
+    'Suporte de celular': 'escritorio',
     'Prendedor de lençol V2': 'casa',
-    'Palito de fio dental reutilizável S607 001': 'casa',
+    'Palito de fio dental reutilizável S607 001': 'banheiro',
     'Gancho V3 para tubo de 19 a 22 mm': 'casa',
     'Espátula raspadora Bambu V2 2 cores': 'ferramentas',
     'Coletor de pó para furadeira V3 escudo protetor': 'ferramentas',
@@ -92,15 +95,18 @@ test('inferirCategoria: catálogo real da 3DEMIX vai para a categoria certa', ()
   for (const [nome, categoria] of Object.entries(esperado)) assert.equal(inferirCategoria(nome), categoria, nome);
 });
 
-test('categoriaDoProduto: manual válida vence a automática', () => {
+test('categoriaDoProduto: manual válida vence a automática (inclui legado)', () => {
   assert.equal(categoriaDoProduto({ name: 'Suporte Gamer', category: 'casa' }), 'casa');
-  assert.equal(categoriaDoProduto({ name: 'Suporte Gamer', category: 'inventada' }), 'gamer');
-  assert.equal(categoriaDoProduto({ name: 'Suporte Gamer' }), 'gamer');
+  assert.equal(categoriaDoProduto({ name: 'Suporte Gamer', category: 'inventada' }), 'games');
+  assert.equal(categoriaDoProduto({ name: 'Suporte Gamer' }), 'games');
+  assert.equal(categoriaDoProduto({ name: 'X', category: 'gamer' }), 'games');
   assert.equal(categoriaValida('ferramentas'), true);
   assert.equal(categoriaValida('ALL'), false);
-  assert.equal(rotuloCategoria('ferramentas'), 'Ferramentas & Oficina');
-  assert.deepEqual(filtrarProdutos([{ name: 'Suporte Gamer', category: 'presentes' }], 'presentes', '').length, 1);
-  assert.equal(normalizarPayload({ products: [{ name: 'x', category: 'tech' }] }).products[0].category, 'tech');
+  assert.equal(rotuloCategoria('ferramentas'), 'Ferramentas');
+  assert.equal(rotuloCategoria('decoracao'), 'Decoração e plantas');
+  assert.deepEqual(filtrarProdutos([{ name: 'Suporte Gamer', category: 'brinquedos' }], 'brinquedos', '').length, 1);
+  assert.equal(normalizarPayload({ products: [{ name: 'x', category: 'escritorio' }] }).products[0].category, 'escritorio');
+  assert.equal(normalizarPayload({ products: [{ name: 'x', category: 'tech' }] }).products[0].category, 'escritorio');
   assert.equal(normalizarPayload({ products: [{ name: 'x', category: 'hack' }] }).products[0].category, undefined);
 });
 
@@ -301,8 +307,8 @@ test('filtrarProdutos: categoria e busca juntas', () => {
   const produtos = [{ name: 'Suporte Gamer' }, { name: 'Suporte de Toalha' }, { name: 'Chaveiro Dragão' }];
   assert.equal(filtrarProdutos(produtos, 'ALL', '').length, 3);
   assert.deepEqual(filtrarProdutos(produtos, 'ALL', '  SUPORTE ').map((p) => p.name), ['Suporte Gamer', 'Suporte de Toalha']);
-  assert.deepEqual(filtrarProdutos(produtos, 'casa', 'suporte').map((p) => p.name), ['Suporte de Toalha']);
-  assert.deepEqual(filtrarProdutos(produtos, 'presentes', 'suporte'), []);
+  assert.deepEqual(filtrarProdutos(produtos, 'banheiro', 'suporte').map((p) => p.name), ['Suporte de Toalha']);
+  assert.deepEqual(filtrarProdutos(produtos, 'brinquedos', 'suporte'), []);
   // a busca não ignora acento: comportamento atual
   assert.deepEqual(filtrarProdutos(produtos, 'ALL', 'dragao'), []);
 });

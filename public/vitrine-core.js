@@ -7,22 +7,33 @@
 
 export const CATEGORIAS = [
   { id: 'ALL', rotulo: 'Todos' },
-  { id: 'gamer', rotulo: 'Gamer' },
-  { id: 'casa', rotulo: 'Casa & Organização' },
-  { id: 'tech', rotulo: 'Tech & Escritório' },
-  { id: 'ferramentas', rotulo: 'Ferramentas & Oficina' },
-  { id: 'presentes', rotulo: 'Chaveiros & Presentes' },
+  { id: 'banheiro', rotulo: 'Banheiro' },
+  { id: 'brinquedos', rotulo: 'Brinquedos' },
+  { id: 'casa', rotulo: 'Casa e organização' },
+  { id: 'cozinha', rotulo: 'Cozinha' },
+  { id: 'decoracao', rotulo: 'Decoração e plantas' },
+  { id: 'escritorio', rotulo: 'Escritório' },
+  { id: 'ferramentas', rotulo: 'Ferramentas' },
+  { id: 'games', rotulo: 'Games' },
+  { id: 'musica', rotulo: 'Música e hobbies' },
 ];
 
 const IDS_CATEGORIAS = new Set(CATEGORIAS.filter((categoria) => categoria.id !== 'ALL').map((categoria) => categoria.id));
+const CATEGORIAS_ANTIGAS = { gamer: 'games', tech: 'escritorio', presentes: 'brinquedos' };
+
+export function normalizarCategoriaId(id) {
+  const raw = String(id || '');
+  return CATEGORIAS_ANTIGAS[raw] || raw;
+}
 
 export function categoriaValida(id) {
-  return IDS_CATEGORIAS.has(String(id || ''));
+  return IDS_CATEGORIAS.has(normalizarCategoriaId(id));
 }
 
 export function rotuloCategoria(id) {
-  const achada = CATEGORIAS.find((categoria) => categoria.id === id);
-  return achada ? achada.rotulo : 'Casa & Organização';
+  const normalizada = normalizarCategoriaId(id);
+  const achada = CATEGORIAS.find((categoria) => categoria.id === normalizada);
+  return achada ? achada.rotulo : 'Casa e organização';
 }
 
 // Usadas quando o payload chega sem nenhuma cor.
@@ -68,21 +79,24 @@ export function montarLinkWhatsapp(whatsapp, mensagem) {
   return `https://wa.me/${limparWhatsapp(whatsapp)}?text=${encodeURIComponent(mensagem)}`;
 }
 
-// A ordem importa: gamer vence tech, que vence ferramentas, que vence presentes. O resto é casa.
-// "fio dental" não é tech: só "fios", "cabo(s)" e "filtro de linha" contam como eletrônica.
+// A ordem importa: games vence escritório, ferramentas vence cozinha, etc. O resto é casa e organização.
 export function inferirCategoria(nome) {
   const minusculo = (nome || '').toLowerCase();
-  if (/gamer|controle|headset|\bfones?\b|xbox|ps5|ps4|playstation|nintendo|joystick/.test(minusculo)) return 'gamer';
-  if (/alexa|echo|celular|smartphone|tomada|régua|regua|notebook|tablet|filtro de linha|\bfios\b|\bcabos?\b|carregador|monitor|teclado|mouse|webcam|roteador/.test(minusculo)) return 'tech';
+  if (/gamer|games?|controle|headset|\bfones?\b|xbox|ps5|ps4|playstation|nintendo|joystick/.test(minusculo)) return 'games';
+  if (/alexa|echo|celular|smartphone|tomada|régua|regua|notebook|tablet|filtro de linha|\bfios\b|\bcabos?\b|carregador|monitor|teclado|mouse|webcam|roteador|escrit[oó]rio|caneta|l[aá]pis/.test(minusculo)) return 'escritorio';
   if (/ferrament|furadeira|parafus|broca|esp[aá]tula|raspador|coletor de p[oó]|chave de fenda|chave allen|oficina|gabarito|bambu|impressora 3d|\ba1\b|nozzle/.test(minusculo)) return 'ferramentas';
-  if (/chaveiro|drag[aã]o|drag[oõ]es|presente|miniatura|boneco|lembrancinha|topo de bolo|estatueta|personalizad/.test(minusculo)) return 'presentes';
+  if (/banheiro|toalha|fio dental|escova de dente|sabonete|pasta de dente|papel higi[eê]nico|chuveiro|barbeador/.test(minusculo)) return 'banheiro';
+  if (/cozinha|talher|garfo|faca|colher|prato|copo|x[ií]cara|caneca|caf[eé]|tempero|pote|geladeira|airfryer|escorredor|funil/.test(minusculo)) return 'cozinha';
+  if (/decora[çc][aã]o|vaso|planta|suculenta|flor|quadro|lumin[aá]ria|abajur|porta-retrato|estatueta|boho|escultura/.test(minusculo)) return 'decoracao';
+  if (/brinquedo|chaveiro|drag[aã]o|drag[oõ]es|presente|miniatura|boneco|lembrancinha|topo de bolo|articulad|action figure|\bdado\b|\brpg\b/.test(minusculo)) return 'brinquedos';
+  if (/m[uú]sica|viol[aã]o|guitarra|palheta|ukulele|microfone|hobby|hobbies|aeromodel|drones?|pesca|bicicleta|\bbike\b/.test(minusculo)) return 'musica';
   return 'casa';
 }
 
 // Categoria escolhida à mão no Painel (produto.category) vence a automática pelo nome.
 export function categoriaDoProduto(produto) {
   const manual = produto && produto.category;
-  return categoriaValida(manual) ? manual : inferirCategoria(produto && produto.name);
+  return categoriaValida(manual) ? normalizarCategoriaId(manual) : inferirCategoria(produto && produto.name);
 }
 
 // Lê o payload de um link antigo no formato #d=<base64url de JSON em UTF-8>.
@@ -203,7 +217,7 @@ export function normalizarPayload(bruto) {
       if (de > 0) item.comparePrice = de;
       const peso = numero(produto.weightGrams);
       if (peso > 0) item.weightGrams = Math.round(peso);
-      if (categoriaValida(produto.category)) item.category = produto.category;
+      if (categoriaValida(produto.category)) item.category = normalizarCategoriaId(produto.category);
       if (Array.isArray(produto.images)) {
         const imgs = produto.images.map((u) => texto(u).trim()).filter(Boolean).slice(0, 6);
         if (imgs.length > 0) item.images = imgs;

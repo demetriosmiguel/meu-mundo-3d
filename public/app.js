@@ -1,17 +1,26 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.31.0';
+const APP_VERSION = 'v2.32.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.32.0',
+    date: '22/12/2026',
+    title: 'Categorias iguais às pastas de arquivos (Painel + Vitrine)',
+    current: true,
+    changes: [
+      'Painel e Vitrine 3demix.com.br agora usam exatamente as mesmas 9 categorias das suas pastas: Banheiro, Brinquedos, Casa e organização, Cozinha, Decoração e plantas, Escritório, Ferramentas, Games e Música e hobbies.',
+      'Na Vitrine, a seleção padrão continua em "Todos" para o cliente ver todo o catálogo logo ao abrir.'
+    ]
+  },
+  {
     version: 'v2.31.0',
     date: '22/12/2026',
     title: 'Catálogo & Vendas separados por Categoria (igual à Vitrine)',
-    current: true,
     changes: [
       'Meu Catálogo agora mostra os produtos agrupados por categoria (🎮 Gamer, 🏠 Casa, 💻 Tech, 🛠️ Ferramentas & Oficina, 🎁 Presentes) com botões de filtro e contagem.',
       'Cada produto recebe a categoria automaticamente pelo nome (mesmas regras da Vitrine 3demix.com.br) e pode ser corrigido no seletor do card — a correção vai também para a Vitrine.',
@@ -2465,7 +2474,7 @@ window._buildVitrinePayload = function (compactForHash) {
       if (totalWeightGrams > 0) entry.weightGrams = totalWeightGrams;
       if (p.featured) entry.featured = true;
       if (Number(p.comparePrice) > 0) entry.comparePrice = Math.round(Number(p.comparePrice) * 100) / 100;
-      if (isManualCategoryValid(p.category)) entry.category = p.category;
+      if (isManualCategoryValid(p.category)) entry.category = normalizePanelCategoryId(p.category);
       if (!compactForHash) {
         const galleryUrls = Array.isArray(p.gallery)
           ? p.gallery.map((g) => (g && g.url ? String(g.url) : '')).filter(Boolean)
@@ -2626,16 +2635,36 @@ function toggleCatalogMenu(menuId, ev) {
   if (wasHidden) target.classList.remove('hidden');
 }
 
-// ===== Categorias do Catálogo (mesmas regras da Vitrine: public/vitrine-core.js) =====
+// ===== Categorias do Catálogo (mesmas 9 pastas do usuário e da Vitrine: public/vitrine-core.js) =====
 const PANEL_CATEGORY_FALLBACK = [
-  { id: 'gamer', rotulo: 'Gamer' },
-  { id: 'casa', rotulo: 'Casa & Organização' },
-  { id: 'tech', rotulo: 'Tech & Escritório' },
-  { id: 'ferramentas', rotulo: 'Ferramentas & Oficina' },
-  { id: 'presentes', rotulo: 'Chaveiros & Presentes' },
+  { id: 'banheiro', rotulo: 'Banheiro' },
+  { id: 'brinquedos', rotulo: 'Brinquedos' },
+  { id: 'casa', rotulo: 'Casa e organização' },
+  { id: 'cozinha', rotulo: 'Cozinha' },
+  { id: 'decoracao', rotulo: 'Decoração e plantas' },
+  { id: 'escritorio', rotulo: 'Escritório' },
+  { id: 'ferramentas', rotulo: 'Ferramentas' },
+  { id: 'games', rotulo: 'Games' },
+  { id: 'musica', rotulo: 'Música e hobbies' },
 ];
-const PANEL_CATEGORY_ICONS = { gamer: '🎮', casa: '🏠', tech: '💻', ferramentas: '🛠️', presentes: '🎁' };
+const PANEL_CATEGORY_ICONS = {
+  banheiro: '🚿',
+  brinquedos: '🧸',
+  casa: '🏠',
+  cozinha: '🍳',
+  decoracao: '🪴',
+  escritorio: '💻',
+  ferramentas: '🛠️',
+  games: '🎮',
+  musica: '🎸',
+};
+const LEGACY_PANEL_CATEGORIES = { gamer: 'games', tech: 'escritorio', presentes: 'brinquedos' };
 let catalogCategoryFilter = 'ALL';
+
+function normalizePanelCategoryId(id) {
+  const raw = String(id || '');
+  return LEGACY_PANEL_CATEGORIES[raw] || raw;
+}
 
 function getPanelCategories() {
   const core = window.__vitrineCore;
@@ -2645,8 +2674,9 @@ function getPanelCategories() {
 }
 
 function getPanelCategoryLabel(id) {
-  const found = getPanelCategories().find((c) => c.id === id);
-  return `${PANEL_CATEGORY_ICONS[id] || '📦'} ${found ? found.rotulo : 'Casa & Organização'}`;
+  const norm = normalizePanelCategoryId(id);
+  const found = getPanelCategories().find((c) => c.id === norm);
+  return `${PANEL_CATEGORY_ICONS[norm] || '📦'} ${found ? found.rotulo : 'Casa e organização'}`;
 }
 
 function getAutoProductCategory(p) {
@@ -2655,11 +2685,12 @@ function getAutoProductCategory(p) {
 }
 
 function isManualCategoryValid(id) {
-  return getPanelCategories().some((c) => c.id === id);
+  const norm = normalizePanelCategoryId(id);
+  return getPanelCategories().some((c) => c.id === norm);
 }
 
 function getProductCategoryId(p) {
-  if (p && isManualCategoryValid(p.category)) return p.category;
+  if (p && isManualCategoryValid(p.category)) return normalizePanelCategoryId(p.category);
   return getAutoProductCategory(p);
 }
 
