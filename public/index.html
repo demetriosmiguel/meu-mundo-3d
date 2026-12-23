@@ -1289,6 +1289,21 @@
                   </label>
                 </div>
                 <p class="text-[11px] text-[var(--muted-foreground)]">Modalidades desmarcadas somem automaticamente da Vitrine e do checkout em tempo real. Recomendado manter somente PIX ativo inicialmente.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-[var(--border)]">
+                  <div class="min-w-0">
+                    <label class="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">🔑 Chave PIX (CPF, E-mail, Celular ou Aleatória)</label>
+                    <input id="cfgPixKey" type="text" placeholder="Ex: 07992263600 ou contato@3demix.com.br" onchange="saveConfig()" class="w-full min-w-0 px-2.5 py-1.5 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+                  </div>
+                  <div class="min-w-0">
+                    <label class="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">Nome do Recebedor (PIX)</label>
+                    <input id="cfgPixName" type="text" placeholder="3DEMIX Impressão 3D" onchange="saveConfig()" class="w-full min-w-0 px-2.5 py-1.5 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+                  </div>
+                  <div class="min-w-0">
+                    <label class="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">Cidade (PIX)</label>
+                    <input id="cfgPixCity" type="text" placeholder="Belo Horizonte" onchange="saveConfig()" class="w-full min-w-0 px-2.5 py-1.5 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)]" />
+                  </div>
+                </div>
+                <p id="cfgPixKeyWarn" class="hidden text-[11px] font-semibold text-amber-600 dark:text-amber-300">⚠️ Preencha a Chave PIX acima para gerar o QR Code e o Copia e Cola na Vitrine 3demix.com.br.</p>
               </div>
               <div class="sm:col-span-2 min-w-0">
                 <label class="block text-xs text-[var(--muted-foreground)] mb-1">Impressora Térmica (Bobina)</label>

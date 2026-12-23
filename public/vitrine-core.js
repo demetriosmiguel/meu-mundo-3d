@@ -179,6 +179,8 @@ export function montarDoEstadoLocal(estado, imagensCustomizadas, imagensPadrao) 
       }),
     };
     if (estado.config && estado.config.pixKey) resultado.pixKey = String(estado.config.pixKey);
+    if (estado.config && estado.config.pixName) resultado.pixName = String(estado.config.pixName);
+    if (estado.config && estado.config.pixCity) resultado.pixCity = String(estado.config.pixCity);
     if (estado.config && estado.config.googleReviewUrl) resultado.googleReviewUrl = String(estado.config.googleReviewUrl);
     return resultado;
   } catch {
@@ -231,6 +233,10 @@ export function normalizarPayload(bruto) {
   if (storeUid) normalizado.storeUid = storeUid;
   const pixKey = texto(entrada.pixKey).trim();
   if (pixKey) normalizado.pixKey = pixKey;
+  const pixName = texto(entrada.pixName).trim();
+  if (pixName) normalizado.pixName = pixName;
+  const pixCity = texto(entrada.pixCity).trim();
+  if (pixCity) normalizado.pixCity = pixCity;
   const googleReviewUrl = texto(entrada.googleReviewUrl).trim();
   if (googleReviewUrl) normalizado.googleReviewUrl = googleReviewUrl;
   if (entrada.shipping && typeof entrada.shipping === 'object') {
@@ -490,5 +496,66 @@ export function mensagemSuporteAvaliacao(codigoPedido, nota, comentario) {
     `Olá! Acabei de receber meu pedido *#${codigoPedido}* da 3DEMIX e gostaria de conversar sobre minha experiência (${nota}/5 estrelas).`,
     resumo ? `Detalhes: ${resumo}` : '',
   ].filter(Boolean).join('\n');
+}
+
+function limparTextoPix(valor, maxLen, fallback) {
+  const limpo = String(valor || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9 .,-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+  return limpo || fallback;
+}
+
+function tlvPix(id, valor) {
+  const str = String(valor || '');
+  return `${id}${String(str.length).padStart(2, '0')}${str}`;
+}
+
+function crc16Pix(payload) {
+  let crc = 0xFFFF;
+  for (let i = 0; i < payload.length; i += 1) {
+    crc ^= payload.charCodeAt(i) << 8;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+      crc &= 0xFFFF;
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+// Gera código PIX Copia e Cola (BR Code / EMV Banco Central) já com valor e identificação do pedido.
+export function gerarPixCopiaECola({ chave, nome, cidade, valor, txid } = {}) {
+  const chaveLimpa = String(chave || '').trim();
+  if (!chaveLimpa) return '';
+
+  const nomeLimpo = limparTextoPix(nome, 25, '3DEMIX IMPRESSAO 3D').toUpperCase();
+  const cidadeLimpa = limparTextoPix(cidade, 15, 'BELO HORIZONTE').toUpperCase();
+  const txidLimpo = String(txid || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || '***';
+  const valorNum = Number(valor);
+  const campoValor = Number.isFinite(valorNum) && valorNum > 0 ? tlvPix('54', valorNum.toFixed(2)) : '';
+
+  const gui = tlvPix('00', 'br.gov.bcb.pix') + tlvPix('01', chaveLimpa);
+  const semCrc = [
+    tlvPix('00', '01'),
+    tlvPix('26', gui),
+    tlvPix('52', '0000'),
+    tlvPix('53', '986'),
+    campoValor,
+    tlvPix('58', 'BR'),
+    tlvPix('59', nomeLimpo),
+    tlvPix('60', cidadeLimpa),
+    tlvPix('62', tlvPix('05', txidLimpo)),
+    '6304',
+  ].join('');
+
+  return semCrc + crc16Pix(semCrc);
+}
+
+export function gerarPixQrUrl(brcode) {
+  const codigo = String(brcode || '').trim();
+  if (!codigo) return '';
+  return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&data=${encodeURIComponent(codigo)}`;
 }
 

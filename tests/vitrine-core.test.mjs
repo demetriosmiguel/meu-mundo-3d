@@ -16,6 +16,8 @@ import {
   decodificarPayloadDoHash,
   filtrarProdutos,
   formatarBrl,
+  gerarPixCopiaECola,
+  gerarPixQrUrl,
   inferirCategoria,
   categoriaDoProduto,
   categoriaValida,
@@ -484,4 +486,27 @@ test('Frete Melhor Envio: aplicarFreteGratis e mensagemPedido com frete', () => 
   const msg = mensagemPedido(sacola, 'pix', 'Carlos', { company: 'Correios', name: 'PAC', price: 20, days: 5, cep: '01001000' });
   assert.match(msg, /Correios PAC/);
   assert.match(msg, /70,00/);
+});
+
+test('gerarPixCopiaECola: monta BR Code EMV valido com valor, txid e CRC16', () => {
+  assert.equal(gerarPixCopiaECola({ chave: '' }), '');
+  const code = gerarPixCopiaECola({
+    chave: '07992263600',
+    nome: '3DEMIX Impressão 3D',
+    cidade: 'Belo Horizonte',
+    valor: 49.9,
+    txid: '3DEMIX-ABC123',
+  });
+  assert.ok(code.startsWith('000201'));
+  assert.ok(code.includes('br.gov.bcb.pix'));
+  assert.ok(code.includes('011107992263600'));
+  assert.ok(code.includes('540549.90'));
+  assert.ok(code.includes('59193DEMIX IMPRESSAO 3D'));
+  assert.ok(code.includes('6014BELO HORIZONTE'));
+  assert.ok(code.includes('05123DEMIXABC123'));
+  assert.match(code, /6304[0-9A-F]{4}$/);
+  assert.ok(gerarPixQrUrl(code).startsWith('https://api.qrserver.com/v1/create-qr-code/?'));
+  const norm = normalizarPayload({ pixKey: '07992263600', pixName: '3DEMIX', pixCity: 'BH' });
+  assert.equal(norm.pixName, '3DEMIX');
+  assert.equal(norm.pixCity, 'BH');
 });

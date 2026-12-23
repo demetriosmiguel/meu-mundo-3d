@@ -29,12 +29,14 @@ import {
 import {
   ETAPAS_PEDIDO,
   formatarBrl,
+  gerarPixCopiaECola,
+  gerarPixQrUrl,
   limparCep,
   limparWhatsapp,
   mensagemPedido,
   mensagemSuporteAvaliacao,
   totaisDaSacola,
-} from '/vitrine-core.js?v=2180';
+} from '/vitrine-core.js?v=2330';
 
 const porId = (id) => document.getElementById(id);
 
@@ -432,11 +434,49 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         }
       }
 
-      if (blocoObs) {
-        card.append(topo, trilha, statusDesc, itensLista, blocoObs, rodape);
-      } else {
-        card.append(topo, trilha, statusDesc, itensLista, rodape);
+      let blocoPixPedido = null;
+      const dadosLoja = typeof obterDados === 'function' ? obterDados() : {};
+      if (pedido.paymentMethod === 'pix' && pagStatus === 'aguardando_pagamento' && dadosLoja.pixKey) {
+        const codPedido = pedido.code || pedido.id.slice(-6).toUpperCase();
+        const pixCopiaCola = gerarPixCopiaECola({
+          chave: dadosLoja.pixKey,
+          nome: dadosLoja.pixName,
+          cidade: dadosLoja.pixCity,
+          valor: Number(pedido.total) || 0,
+          txid: `3DEMIX${codPedido}`,
+        });
+        if (pixCopiaCola) {
+          blocoPixPedido = criar('div', 'pix-caixa pix-caixa--pedido');
+          const qrImg = criar('img', 'pix-caixa__qr');
+          qrImg.src = gerarPixQrUrl(pixCopiaCola);
+          qrImg.alt = `QR Code PIX do pedido #${codPedido}`;
+          qrImg.width = 140;
+          qrImg.height = 140;
+          const codeEl = criar('code', 'pix-caixa__chave', pixCopiaCola);
+          const btnCopiar = criar('button', 'botao botao--acao botao--largo', '📋 Copiar código PIX');
+          btnCopiar.type = 'button';
+          btnCopiar.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(pixCopiaCola);
+              avisar('Código PIX Copia e Cola copiado!');
+            } catch {
+              avisar('Copie o código PIX exibido no pedido.');
+            }
+          });
+          blocoPixPedido.append(
+            criar('span', 'pix-caixa__rotulo', 'PIX Copia e Cola + QR Code'),
+            qrImg,
+            codeEl,
+            btnCopiar,
+          );
+        }
       }
+
+      const elementosCard = [topo, trilha, statusDesc, itensLista];
+      if (blocoPixPedido) elementosCard.push(blocoPixPedido);
+      if (blocoObs) elementosCard.push(blocoObs);
+      elementosCard.push(rodape);
+      card.append(...elementosCard);
       elementos.push(card);
     });
 
@@ -588,9 +628,18 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
       const entregaLinha = orderDoc.deliveryMode === 'entrega' && orderDoc.address
         ? `🚚 *Entrega:* ${orderDoc.address.street}, ${orderDoc.address.number}${orderDoc.address.complement ? ' - ' + orderDoc.address.complement : ''} — ${orderDoc.address.neighborhood}, ${orderDoc.address.city}/${orderDoc.address.state} (CEP ${orderDoc.address.cep})`
         : '📍 *Retirada:* Belo Horizonte (combinamos o melhor horário)';
-      const pixLinha = dados.pixKey
-        ? `\n🔑 *Chave PIX:* ${dados.pixKey}`
+      const pixCopiaCola = pagamento === 'pix' && dados.pixKey
+        ? gerarPixCopiaECola({
+          chave: dados.pixKey,
+          nome: dados.pixName,
+          cidade: dados.pixCity,
+          valor: totalFinal,
+          txid: `3DEMIX${code}`,
+        })
         : '';
+      const pixLinha = pixCopiaCola
+        ? `\n🔑 *PIX Copia e Cola (valor já preenchido):*\n${pixCopiaCola}`
+        : (dados.pixKey ? `\n🔑 *Chave PIX:* ${dados.pixKey}` : '');
 
       const msgRobo = [
         `Olá, *${perfilAtual.name}*! 👋`,
@@ -627,6 +676,7 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         total: totalFinal,
         pagamento,
         pixKey: dados.pixKey || '',
+        pixCode: pixCopiaCola || '',
         mensagemWhatsapp: `Olá! Segue o comprovante de pagamento PIX do meu pedido #${code} (${formatarBrl(totalFinal)}) na 3DEMIX:\n\n${mensagemPedido(sacola, pagamento, perfilAtual.name, frete)}`,
       };
 
@@ -650,10 +700,18 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
     }
     const blocoPix = porId('sucessoBlocoPix');
     if (blocoPix) {
-      const mostrarPix = info.pagamento === 'pix' && Boolean(info.pixKey);
+      const codigoPix = info.pixCode || info.pixKey || '';
+      const mostrarPix = info.pagamento === 'pix' && Boolean(codigoPix);
       blocoPix.hidden = !mostrarPix;
       if (mostrarPix && porId('sucessoChavePix')) {
-        porId('sucessoChavePix').textContent = info.pixKey;
+        porId('sucessoChavePix').textContent = codigoPix;
+      }
+      const qrEl = porId('sucessoQrPix');
+      if (qrEl) {
+        const qrUrl = mostrarPix && info.pixCode ? gerarPixQrUrl(info.pixCode) : '';
+        qrEl.hidden = !qrUrl;
+        if (qrUrl) qrEl.src = qrUrl;
+        else qrEl.removeAttribute('src');
       }
     }
     const linkWa = porId('sucessoLinkWhatsapp');
@@ -958,13 +1016,13 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
   porId('finalizarPedidoOficial')?.addEventListener('click', finalizarPedidoOficial);
 
   porId('btnCopiarPixSucesso')?.addEventListener('click', async () => {
-    const chave = ultimoPedidoFinalizado?.pixKey || '';
+    const chave = ultimoPedidoFinalizado?.pixCode || ultimoPedidoFinalizado?.pixKey || '';
     if (!chave) return;
     try {
       await navigator.clipboard.writeText(chave);
-      avisar('Chave Pix copiada!');
+      avisar('Código PIX Copia e Cola copiado!');
     } catch {
-      avisar(`Chave Pix: ${chave}`);
+      avisar(`Código PIX: ${chave}`);
     }
   });
   porId('btnIrMeusPedidos')?.addEventListener('click', () => {

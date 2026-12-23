@@ -2028,6 +2028,27 @@ main {
   color: var(--noite);
 }
 
+.pix-caixa__qr {
+  display: block;
+  width: 180px;
+  height: 180px;
+  margin: 0.25rem auto;
+  padding: 0.4rem;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid var(--linha);
+  object-fit: contain;
+}
+
+.pix-caixa--pedido {
+  margin-top: 0.5rem;
+}
+
+.pix-caixa--pedido .pix-caixa__qr {
+  width: 140px;
+  height: 140px;
+}
+
 /* Estrelas & Avaliações públicas */
 .estrelas-seletor {
   display: flex;

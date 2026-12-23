@@ -1,17 +1,27 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.32.2';
+const APP_VERSION = 'v2.33.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.33.0',
+    date: '23/12/2026',
+    title: 'PIX Copia e Cola + QR Code com valor exato na Vitrine',
+    current: true,
+    changes: [
+      'Configurações do Painel agora têm campos para Chave PIX, Nome do Recebedor e Cidade (sincronizados com a vitrine 3demix.com.br).',
+      'Ao finalizar um pedido no PIX, a Vitrine gera o código PIX Copia e Cola padrão Banco Central (BR Code) já com o valor exato e exibe o QR Code na tela.',
+      'O QR Code e o Copia e Cola também ficam disponíveis em Meus Pedidos enquanto o pagamento estiver pendente.'
+    ]
+  },
+  {
     version: 'v2.32.2',
     date: '22/12/2026',
     title: 'Correção da categoria automática (arquivos com "A1" / "Bambu")',
-    current: true,
     changes: [
       'Removido "A1" e "Bambu" da regra de Ferramentas para não puxar peças de Cozinha, Casa e Banheiro que levam o nome da impressora no arquivo.',
       'Adicionadas palavras-chave de Cozinha (ovos, claras, despensa), Banheiro (barbear, pasta de dente, desentupidor, ralo) e Brinquedos (avião, planador, lançador).'
@@ -2483,6 +2493,8 @@ window._buildVitrinePayload = function (compactForHash) {
     whatsapp: state.config.whatsapp || '',
     instagram: state.config.instagram || DEFAULT_INSTAGRAM_HANDLE,
     pixKey: state.config.pixKey || '',
+    pixName: state.config.pixName || '3DEMIX Impressão 3D',
+    pixCity: state.config.pixCity || 'Belo Horizonte',
     googleReviewUrl: state.config.googleReviewUrl || DEFAULT_GOOGLE_REVIEW_URL,
     paymentMethods: {
       pix: state.config.paymentMethods ? state.config.paymentMethods.pix !== false : true,
@@ -5699,6 +5711,11 @@ function renderConfigView() {
   if (document.getElementById('cfgPayPix')) document.getElementById('cfgPayPix').checked = pmCfg.pix !== false;
   if (document.getElementById('cfgPayCard')) document.getElementById('cfgPayCard').checked = Boolean(pmCfg.card);
   if (document.getElementById('cfgPayCash')) document.getElementById('cfgPayCash').checked = Boolean(pmCfg.cash);
+  if (document.getElementById('cfgPixKey')) document.getElementById('cfgPixKey').value = state.config.pixKey || '';
+  if (document.getElementById('cfgPixName')) document.getElementById('cfgPixName').value = state.config.pixName || '3DEMIX Impressão 3D';
+  if (document.getElementById('cfgPixCity')) document.getElementById('cfgPixCity').value = state.config.pixCity || 'Belo Horizonte';
+  const pixWarnEl = document.getElementById('cfgPixKeyWarn');
+  if (pixWarnEl) pixWarnEl.classList.toggle('hidden', pmCfg.pix === false || Boolean((state.config.pixKey || '').trim()));
   if (document.getElementById('cfgOriginCep')) document.getElementById('cfgOriginCep').value = state.config.originCep || '31525-020';
   if (document.getElementById('cfgPackWeightGrams')) document.getElementById('cfgPackWeightGrams').value = state.config.packWeightGrams ?? 100;
   if (document.getElementById('cfgBoxHeight')) document.getElementById('cfgBoxHeight').value = state.config.boxHeight || 8;
@@ -5774,6 +5791,9 @@ function saveConfig() {
       cash: cashOn,
     };
   }
+  if (document.getElementById('cfgPixKey')) state.config.pixKey = document.getElementById('cfgPixKey').value.trim();
+  if (document.getElementById('cfgPixName')) state.config.pixName = document.getElementById('cfgPixName').value.trim() || '3DEMIX Impressão 3D';
+  if (document.getElementById('cfgPixCity')) state.config.pixCity = document.getElementById('cfgPixCity').value.trim() || 'Belo Horizonte';
   if (document.getElementById('cfgOriginCep')) state.config.originCep = document.getElementById('cfgOriginCep').value.trim() || '31525-020';
   if (document.getElementById('cfgPackWeightGrams')) state.config.packWeightGrams = Math.max(0, parseInt(document.getElementById('cfgPackWeightGrams').value, 10) || 0);
   if (document.getElementById('cfgBoxHeight')) state.config.boxHeight = Math.max(2, parseInt(document.getElementById('cfgBoxHeight').value, 10) || 8);
@@ -5785,6 +5805,9 @@ function saveConfig() {
   if (window.logAudit) window.logAudit('update', 'Configurações', 'Atualizou configurações gerais da loja, A1 e energia');
   persist();
   renderAll();
+  if (window._isSignedIn && window._saveVitrineToCloud && window._buildVitrinePayload) {
+    window._saveVitrineToCloud(window._buildVitrinePayload(false));
+  }
   toast('Configurações salvas!');
 }
 
