@@ -1,17 +1,27 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.33.1';
+const APP_VERSION = 'v2.34.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.34.0',
+    date: '23/12/2026',
+    title: 'Abrir arquivo .3mf/.gcode da pasta do PC direto no Bambu Studio',
+    current: true,
+    changes: [
+      'Calculadora agora tem o campo "Caminho do arquivo no PC" (preenchido automaticamente com sua pasta padrão + categoria ao importar um .3mf/.gcode).',
+      'Botão 📂 nos cards do Catálogo e da Produção (Kanban) para abrir o arquivo direto no Bambu Studio (via protocolo 3demix-open://).',
+      'Configurações permite ajustar a pasta padrão dos arquivos 3D no seu computador.'
+    ]
+  },
+  {
     version: 'v2.33.1',
     date: '23/12/2026',
     title: 'Chave PIX contato@3demix.com.br padrão + QR Code com a marca 3DEMIX',
-    current: true,
     changes: [
       'Chave PIX padrão configurada para contato@3demix.com.br no Painel e na Vitrine.',
       'QR Code PIX agora vem com a identidade 3DEMIX: módulos em azul-marinho (#050B3A), ícone 3DEMIX centralizado (correção de erro nível H) e cartão oficial azul/ciano.'
@@ -1516,6 +1526,8 @@ function getCalcItem() {
   const compEl = document.getElementById('cComparePrice');
   const catEl = document.getElementById('cCategory');
   const rawCat = catEl ? catEl.value : 'auto';
+  const localPathEl = document.getElementById('cLocalFilePath');
+  const localFilePath = localPathEl ? localPathEl.value.trim() : '';
   const item = {
     name: document.getElementById('cName').value.trim() || 'Peça sem nome',
     filId: validRows[0].filId,
@@ -1534,7 +1546,46 @@ function getCalcItem() {
   if (rawCat !== 'auto' && isManualCategoryValid(rawCat)) {
     item.category = normalizePanelCategoryId(rawCat);
   }
+  if (localFilePath) {
+    item.localFilePath = localFilePath;
+  }
   return item;
+}
+
+const DEFAULT_LOCAL_PROJECTS_DIR = 'C:\\Users\\651502\\OneDrive\\3DEMIX\\PROJETOS\\Arquivos';
+
+function getLocalProjectsBaseDir() {
+  const configured = state && state.config && state.config.localProjectsDir;
+  return String(configured || DEFAULT_LOCAL_PROJECTS_DIR).trim().replace(/[\\/]+$/, '');
+}
+
+function suggestLocalFilePath(fileName, categoryId) {
+  const cleanFile = String(fileName || '').trim();
+  if (!cleanFile) return '';
+  const found = getPanelCategories().find((c) => c.id === categoryId);
+  const folder = found ? found.rotulo : 'Casa e organização';
+  return `${getLocalProjectsBaseDir()}\\${folder}\\${cleanFile}`;
+}
+
+function openLocalPrintFile(prodIdOrPath) {
+  const prod = state.catalog.find((x) => x.id === prodIdOrPath);
+  const filePath = String(prod ? (prod.localFilePath || '') : (prodIdOrPath || '')).trim();
+  if (!filePath) {
+    toast('Este produto ainda não tem o caminho do arquivo no PC. Edite na Calculadora e preencha "Caminho do arquivo no PC".');
+    return;
+  }
+  window.location.assign(`3demix-open://?path=${encodeURIComponent(filePath)}`);
+  toast('Abrindo arquivo no Bambu Studio...');
+}
+
+function openLocalPrintFileFromCalc() {
+  const el = document.getElementById('cLocalFilePath');
+  const filePath = el ? el.value.trim() : '';
+  if (!filePath) {
+    toast('Preencha o caminho do arquivo .3mf/.gcode no PC primeiro.');
+    return;
+  }
+  openLocalPrintFile(filePath);
 }
 
 function recalc() {
@@ -2044,6 +2095,8 @@ function cancelEditMode() {
   if (showVitEl) showVitEl.checked = true;
   if (featEl) featEl.checked = false;
   if (compEl) compEl.value = '';
+  const localPathEl = document.getElementById('cLocalFilePath');
+  if (localPathEl) localPathEl.value = '';
   syncCalcCategoryUI('auto');
   updateEditModeUI();
 }
@@ -2053,6 +2106,8 @@ function loadToCalc(prodId) {
   if (!p) return;
   editingProductId = p.id;
   document.getElementById('cName').value = p.name;
+  const localPathEl = document.getElementById('cLocalFilePath');
+  if (localPathEl) localPathEl.value = p.localFilePath || '';
   syncCalcCategoryUI(isManualCategoryValid(p.category) ? normalizePanelCategoryId(p.category) : 'auto');
   calcFilamentRows = getProductFilaments(p).map((x) => ({ ...x }));
   renderCalcFilamentsUI();
@@ -2182,6 +2237,7 @@ async function saveCalcToCatalog(forceNew) {
   if (isUpdate && existingIdx !== -1) {
     const merged = { ...state.catalog[existingIdx], ...productPayload, id: targetId };
     if (!productPayload.category) delete merged.category;
+    if (!productPayload.localFilePath) delete merged.localFilePath;
     state.catalog[existingIdx] = merged;
   } else {
     state.catalog.unshift({ id: targetId, ...productPayload });
@@ -2283,6 +2339,7 @@ function resetCalcFormForNewImport() {
   setVal('cPack', 3.5);
   setVal('cMargin', 35);
   setVal('cComparePrice', '');
+  setVal('cLocalFilePath', '');
   setVal('cPhotoInput', '');
   setVal('cVideoInput', '');
 
@@ -2322,6 +2379,11 @@ async function processBambuFile(file) {
 
     if (parsed.name) document.getElementById('cName').value = parsed.name;
     syncCalcCategoryUI('auto');
+    const localPathEl = document.getElementById('cLocalFilePath');
+    if (localPathEl && file && file.name) {
+      const catAuto = getAutoProductCategory({ name: parsed.name || file.name });
+      localPathEl.value = suggestLocalFilePath(file.name, catAuto);
+    }
     document.getElementById('cHours').value = parsed.hours;
     document.getElementById('cMins').value = parsed.mins;
 
@@ -2927,10 +2989,12 @@ function renderCatalogAndSales() {
             <!-- Apenas 2 botões principais + Menu ⋯ -->
             <div class="flex items-center gap-1.5 pt-0.5">
               <button onclick="openSaleModal('${p.id}')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">Vender</button>
+              ${p.localFilePath ? `<button onclick="openLocalPrintFile('${p.id}')" title="Abrir arquivo 3D no Bambu Studio" class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">📂</button>` : ''}
               <button onclick="copyProductWhatsAppQuote('${p.id}')" title="Copiar orçamento rápido para WhatsApp" class="px-3 py-2 rounded-xl text-xs font-bold bg-[#25D366] text-white hover:opacity-90 transition cursor-pointer">💬</button>
               <div class="relative">
                 <button type="button" onclick="toggleCatalogMenu('catCardMenu-${p.id}', event)" title="Mais opções do produto" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer">⋯</button>
                 <div id="catCardMenu-${p.id}" class="cat-dropdown hidden absolute right-0 bottom-full mb-1.5 w-48 bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-xl p-1.5 z-30 text-xs space-y-0.5">
+                  ${p.localFilePath ? `<button type="button" onclick="closeCatalogMenus(); openLocalPrintFile('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold text-[var(--primary)]">🖨️ Abrir no Bambu Studio</button>` : ''}
                   <button type="button" onclick="closeCatalogMenus(); loadToCalc('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">✏️ Editar na Calculadora</button>
                   <button type="button" onclick="closeCatalogMenus(); openInternalUseModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold text-violet-700 dark:text-violet-300">🏠 Uso Próprio / Custo</button>
                   ${galleryCount > 1 ? `<button type="button" onclick="closeCatalogMenus(); openPhotoModal('${p.id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--secondary)] cursor-pointer font-semibold">🖼️ Escolher Foto de Capa</button>` : ''}
@@ -5379,6 +5443,8 @@ function renderProductionBoard() {
                   const fil = getFilament(f.filId);
                   return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] text-[10px] font-semibold text-[var(--foreground)]"><span class="w-2 h-2 rounded-full border border-black/15 shrink-0" style="background:${fil.color || '#94a3b8'}"></span><span class="truncate max-w-[110px]">${escapeHtml(fil.name.split('(')[0].trim())}</span><span class="text-[var(--muted-foreground)]">${Math.round(f.weight * (Number(o.qty) || 1))}g</span></span>`;
                 }).join('');
+                const prodMatch = state.catalog.find((p) => p.id === o.prodId || p.name === o.prodName);
+                const hasLocalFile = Boolean(prodMatch && prodMatch.localFilePath);
                 return `
                   <div draggable="true"
                        ondragstart="hideCalcGalleryZoom(); onOrderDragStart(event, '${o.id}')"
@@ -5422,6 +5488,7 @@ function renderProductionBoard() {
                       ${st.id === 'enviado' ? `<button onclick="archiveOrder('${o.id}')" title="Arquivar pedido no histórico recolhido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">📦</button>` : ''}
                       <button onclick="openEditOrderModal('${o.id}')" title="Editar pedido (filamento/cor, qtd, valor, prazo)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">✏️</button>
                       <button onclick="openOrderObservationsModal('${o.id}')" title="Observações & Responsável do pedido" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${obsCount > 0 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200' : 'bg-[var(--secondary)] text-[var(--foreground)]'} hover:opacity-90 cursor-pointer">📝${obsCount > 0 ? ` ${obsCount}` : ''}</button>
+                      ${hasLocalFile ? `<button onclick="openLocalPrintFile('${prodMatch.id}')" title="Abrir arquivo 3D no Bambu Studio" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">📂</button>` : ''}
                       <button onclick="printOrderTicket('${o.id}')" title="Imprimir ficha de produção 80mm (Epson TM-T20)" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">🖨️</button>
                       ${isInternal ? '' : `<button onclick="notifyOrderWhatsApp('${o.id}')" title="Enviar aviso automático de status via Robô WhatsApp" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90 cursor-pointer">💬</button>`}
                     </div>
@@ -5738,6 +5805,9 @@ function renderConfigView() {
     : 30;
   if (energyMarginEl) energyMarginEl.value = energyMarginVal;
   document.getElementById('cfgThermalWidth').value = String(state.config.thermalRollWidth || 80);
+  if (document.getElementById('cfgLocalProjectsDir')) {
+    document.getElementById('cfgLocalProjectsDir').value = getLocalProjectsBaseDir();
+  }
 
   const kwhBase = getKwhRate();
   const kwhEfetivo = kwhBase * (1 + energyMarginVal / 100);
@@ -5811,6 +5881,9 @@ function saveConfig() {
   if (document.getElementById('cfgFreeShipMin')) state.config.freeShipMin = Math.max(0, parseFloat(document.getElementById('cfgFreeShipMin').value) || 0);
   state.config.basePrinterHours = parseFloat(document.getElementById('cfgBaseHours').value) || 0;
   state.config.thermalRollWidth = parseInt(document.getElementById('cfgThermalWidth').value, 10) || 80;
+  if (document.getElementById('cfgLocalProjectsDir')) {
+    state.config.localProjectsDir = document.getElementById('cfgLocalProjectsDir').value.trim() || DEFAULT_LOCAL_PROJECTS_DIR;
+  }
   if (window.logAudit) window.logAudit('update', 'Configurações', 'Atualizou configurações gerais da loja, A1 e energia');
   persist();
   renderAll();
