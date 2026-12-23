@@ -1,17 +1,25 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.34.0';
+const APP_VERSION = 'v2.34.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.34.1',
+    date: '23/12/2026',
+    title: 'Baixar ativador Windows direto do Painel (sem precisar do robô)',
+    current: true,
+    changes: [
+      'Botão "⬇️ Baixar ativador Windows" direto na Calculadora e nas Configurações para ativar o abrir 3D no PC de casa sem precisar instalar o robô.'
+    ]
+  },
+  {
     version: 'v2.34.0',
     date: '23/12/2026',
     title: 'Abrir arquivo .3mf/.gcode da pasta do PC direto no Bambu Studio',
-    current: true,
     changes: [
       'Calculadora agora tem o campo "Caminho do arquivo no PC" (preenchido automaticamente com sua pasta padrão + categoria ao importar um .3mf/.gcode).',
       'Botão 📂 nos cards do Catálogo e da Produção (Kanban) para abrir o arquivo direto no Bambu Studio (via protocolo 3demix-open://).',
@@ -1586,6 +1594,56 @@ function openLocalPrintFileFromCalc() {
     return;
   }
   openLocalPrintFile(filePath);
+}
+
+function downloadWindowsOpenerBat() {
+  const psLines = [
+    'param([string]$Uri = "")',
+    'Add-Type -AssemblyName System.Windows.Forms',
+    'function Show-Erro([string]$m){ [System.Windows.Forms.MessageBox]::Show($m,"3DEMIX - Abrir Arquivo 3D","OK","Warning") | Out-Null }',
+    'if ([string]::IsNullOrWhiteSpace($Uri)) { Show-Erro "Nenhum arquivo informado."; exit 1 }',
+    '$raw = if ($Uri -match "[?&]path=([^&]+)") { [System.Uri]::UnescapeDataString($matches[1]) } else { [System.Uri]::UnescapeDataString(($Uri -replace "^3demix-open:///?","")) }',
+    '$filePath = ($raw -replace "/","\\").Trim().Trim(\'"\')',
+    '$ext = [System.IO.Path]::GetExtension($filePath).ToLowerInvariant()',
+    'if (@(".3mf",".stl",".obj",".step",".stp",".gcode",".bgcode") -notcontains $ext) { Show-Erro "Extensao nao permitida: $ext"; exit 1 }',
+    'if (-not (Test-Path -LiteralPath $filePath -PathType Leaf) -and $filePath -match "\\\\OneDrive\\\\(.+)$") {',
+    '  $rel = $matches[1]',
+    '  $cands = @($env:OneDrive,$env:OneDriveConsumer,$env:OneDriveCommercial,(Join-Path $env:USERPROFILE "OneDrive")) | Where-Object { $_ } | Select-Object -Unique',
+    '  foreach ($r in $cands) { $t = Join-Path $r $rel; if (Test-Path -LiteralPath $t -PathType Leaf) { $filePath = $t; break } }',
+    '}',
+    'if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) { Show-Erro "Arquivo nao encontrado:`n`n$filePath`n`nConfira se o OneDrive sincronizou."; exit 1 }',
+    'Start-Process -FilePath $filePath',
+  ];
+  const psB64 = btoa(unescape(encodeURIComponent(psLines.join('\r\n'))));
+  const bat = [
+    '@echo off',
+    'chcp 65001 >nul',
+    'title 3DEMIX - Ativar Abrir Arquivos 3D',
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "' +
+      '$dir = Join-Path $env:LOCALAPPDATA \'3DEMIX\'; ' +
+      'New-Item -Path $dir -Force | Out-Null; ' +
+      '$ps = Join-Path $dir \'abrir-arquivo-3d.ps1\'; ' +
+      '[System.IO.File]::WriteAllText($ps, [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String(\'' + psB64 + '\')), [System.Text.Encoding]::UTF8); ' +
+      '$base = \'HKCU:\\Software\\Classes\\3demix-open\'; ' +
+      'New-Item -Path $base -Force | Out-Null; ' +
+      'Set-ItemProperty -Path $base -Name \'(Default)\' -Value \'URL:3DEMIX Abrir Arquivo 3D\'; ' +
+      'New-ItemProperty -Path $base -Name \'URL Protocol\' -Value \'\' -PropertyType String -Force | Out-Null; ' +
+      '$cmdKey = Join-Path $base \'shell\\open\\command\'; ' +
+      'New-Item -Path $cmdKey -Force | Out-Null; ' +
+      'Set-ItemProperty -Path $cmdKey -Name \'(Default)\' -Value (\'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \\"\' + $ps + \'\\" \\"%%1\\"\'); ' +
+      'Write-Host \'Pronto! Ativado neste PC.\' -ForegroundColor Green"',
+    'echo.',
+    'echo Pronto! Pode fechar esta janela e clicar no botao de pasta no Painel 3DEMIX.',
+    'pause',
+  ].join('\r\n');
+  const blob = new Blob([bat], { type: 'application/x-bat;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Ativar_Abrir_3D_3DEMIX.bat';
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Ativador baixado! Dê dois cliques nele no PC da sua casa (1 única vez).');
 }
 
 function recalc() {
