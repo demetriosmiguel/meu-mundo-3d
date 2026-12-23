@@ -2028,16 +2028,80 @@ main {
   color: var(--noite);
 }
 
+.pix-caixa--marca {
+  border: 1.5px solid rgba(10, 63, 214, 0.25);
+  box-shadow: 0 10px 26px rgba(5, 11, 58, 0.08);
+}
+
+.pix-caixa__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: linear-gradient(135deg, #050b3a 0%, #0a3fd6 100%);
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+}
+
+.pix-caixa__logo {
+  height: 22px;
+  width: auto;
+  object-fit: contain;
+}
+
+.pix-caixa__selo {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #050b3a;
+  background: #00e5ff;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+.pix-qr-moldura {
+  position: relative;
+  width: fit-content;
+  margin: 0.25rem auto;
+  padding: 0.45rem;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #0a3fd6 0%, #00e5ff 100%);
+  box-shadow: 0 8px 20px rgba(10, 63, 214, 0.16);
+}
+
 .pix-caixa__qr {
   display: block;
   width: 180px;
   height: 180px;
-  margin: 0.25rem auto;
-  padding: 0.4rem;
+  padding: 0.35rem;
   background: #ffffff;
   border-radius: 12px;
-  border: 1px solid var(--linha);
   object-fit: contain;
+}
+
+.pix-qr-centro {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 2px solid #00e5ff;
+  box-shadow: 0 2px 8px rgba(5, 11, 58, 0.25);
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  pointer-events: none;
+}
+
+.pix-qr-centro img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
 }
 
 .pix-caixa--pedido {
@@ -2045,8 +2109,13 @@ main {
 }
 
 .pix-caixa--pedido .pix-caixa__qr {
-  width: 140px;
-  height: 140px;
+  width: 148px;
+  height: 148px;
+}
+
+.pix-caixa--pedido .pix-qr-centro {
+  width: 30px;
+  height: 30px;
 }
 
 /* Estrelas & Avaliações públicas */

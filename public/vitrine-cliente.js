@@ -36,7 +36,7 @@ import {
   mensagemPedido,
   mensagemSuporteAvaliacao,
   totaisDaSacola,
-} from '/vitrine-core.js?v=2330';
+} from '/vitrine-core.js?v=2331';
 
 const porId = (id) => document.getElementById(id);
 
@@ -436,22 +436,42 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
 
       let blocoPixPedido = null;
       const dadosLoja = typeof obterDados === 'function' ? obterDados() : {};
-      if (pedido.paymentMethod === 'pix' && pagStatus === 'aguardando_pagamento' && dadosLoja.pixKey) {
+      const chavePixPedido = dadosLoja.pixKey || 'contato@3demix.com.br';
+      if (pedido.paymentMethod === 'pix' && pagStatus === 'aguardando_pagamento' && chavePixPedido) {
         const codPedido = pedido.code || pedido.id.slice(-6).toUpperCase();
         const pixCopiaCola = gerarPixCopiaECola({
-          chave: dadosLoja.pixKey,
+          chave: chavePixPedido,
           nome: dadosLoja.pixName,
           cidade: dadosLoja.pixCity,
           valor: Number(pedido.total) || 0,
           txid: `3DEMIX${codPedido}`,
         });
         if (pixCopiaCola) {
-          blocoPixPedido = criar('div', 'pix-caixa pix-caixa--pedido');
+          blocoPixPedido = criar('div', 'pix-caixa pix-caixa--pedido pix-caixa--marca');
+          const topoPix = criar('div', 'pix-caixa__topo');
+          const logoPix = criar('img', 'pix-caixa__logo');
+          logoPix.src = '/marca/logo-branco-ciano.webp';
+          logoPix.alt = '3DEMIX';
+          logoPix.width = 80;
+          logoPix.height = 20;
+          topoPix.append(logoPix, criar('span', 'pix-caixa__selo', 'PIX Oficial'));
+
+          const moldura = criar('div', 'pix-qr-moldura');
           const qrImg = criar('img', 'pix-caixa__qr');
           qrImg.src = gerarPixQrUrl(pixCopiaCola);
-          qrImg.alt = `QR Code PIX do pedido #${codPedido}`;
-          qrImg.width = 140;
-          qrImg.height = 140;
+          qrImg.alt = `QR Code PIX 3DEMIX do pedido #${codPedido}`;
+          qrImg.width = 148;
+          qrImg.height = 148;
+          const centro = criar('span', 'pix-qr-centro');
+          centro.setAttribute('aria-hidden', 'true');
+          const icone = criar('img', '');
+          icone.src = '/marca/icone-192.png';
+          icone.alt = '';
+          icone.width = 24;
+          icone.height = 24;
+          centro.append(icone);
+          moldura.append(qrImg, centro);
+
           const codeEl = criar('code', 'pix-caixa__chave', pixCopiaCola);
           const btnCopiar = criar('button', 'botao botao--acao botao--largo', '📋 Copiar código PIX');
           btnCopiar.type = 'button';
@@ -464,8 +484,9 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
             }
           });
           blocoPixPedido.append(
-            criar('span', 'pix-caixa__rotulo', 'PIX Copia e Cola + QR Code'),
-            qrImg,
+            topoPix,
+            criar('span', 'pix-caixa__rotulo', 'Escaneie ou copie o código (valor já preenchido)'),
+            moldura,
             codeEl,
             btnCopiar,
           );
@@ -628,9 +649,10 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
       const entregaLinha = orderDoc.deliveryMode === 'entrega' && orderDoc.address
         ? `🚚 *Entrega:* ${orderDoc.address.street}, ${orderDoc.address.number}${orderDoc.address.complement ? ' - ' + orderDoc.address.complement : ''} — ${orderDoc.address.neighborhood}, ${orderDoc.address.city}/${orderDoc.address.state} (CEP ${orderDoc.address.cep})`
         : '📍 *Retirada:* Belo Horizonte (combinamos o melhor horário)';
-      const pixCopiaCola = pagamento === 'pix' && dados.pixKey
+      const chavePixCheckout = dados.pixKey || 'contato@3demix.com.br';
+      const pixCopiaCola = pagamento === 'pix' && chavePixCheckout
         ? gerarPixCopiaECola({
-          chave: dados.pixKey,
+          chave: chavePixCheckout,
           nome: dados.pixName,
           cidade: dados.pixCity,
           valor: totalFinal,
@@ -639,7 +661,7 @@ export function iniciarAreaCliente({ app, db, getDados, getSacola, getPagamento,
         : '';
       const pixLinha = pixCopiaCola
         ? `\n🔑 *PIX Copia e Cola (valor já preenchido):*\n${pixCopiaCola}`
-        : (dados.pixKey ? `\n🔑 *Chave PIX:* ${dados.pixKey}` : '');
+        : (chavePixCheckout ? `\n🔑 *Chave PIX:* ${chavePixCheckout}` : '');
 
       const msgRobo = [
         `Olá, *${perfilAtual.name}*! 👋`,

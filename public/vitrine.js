@@ -32,9 +32,9 @@ import {
   seloDeDesconto,
   textoQuantidade,
   totaisDaSacola,
-} from '/vitrine-core.js?v=2330';
+} from '/vitrine-core.js?v=2331';
 import { FORMAS, iniciarMesa } from '/vitrine-mesa.js';
-import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2330';
+import { iniciarAreaCliente } from '/vitrine-cliente.js?v=2331';
 
 const FRETE_API_URL = 'https://southamerica-east1-meu-mundo-3d-cef5a.cloudfunctions.net/calcularFreteMelhorEnvio';
 const TEMPO_DO_AVISO_MS = 2400;

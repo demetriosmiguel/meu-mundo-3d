@@ -1,17 +1,26 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.33.0';
+const APP_VERSION = 'v2.33.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.33.1',
+    date: '23/12/2026',
+    title: 'Chave PIX contato@3demix.com.br padrão + QR Code com a marca 3DEMIX',
+    current: true,
+    changes: [
+      'Chave PIX padrão configurada para contato@3demix.com.br no Painel e na Vitrine.',
+      'QR Code PIX agora vem com a identidade 3DEMIX: módulos em azul-marinho (#050B3A), ícone 3DEMIX centralizado (correção de erro nível H) e cartão oficial azul/ciano.'
+    ]
+  },
+  {
     version: 'v2.33.0',
     date: '23/12/2026',
     title: 'PIX Copia e Cola + QR Code com valor exato na Vitrine',
-    current: true,
     changes: [
       'Configurações do Painel agora têm campos para Chave PIX, Nome do Recebedor e Cidade (sincronizados com a vitrine 3demix.com.br).',
       'Ao finalizar um pedido no PIX, a Vitrine gera o código PIX Copia e Cola padrão Banco Central (BR Code) já com o valor exato e exibe o QR Code na tela.',
@@ -704,7 +713,7 @@ const DEFAULT_STATE = {
     mlFreeShipCost: 19.90,
     whatsapp: '',
     instagram: DEFAULT_INSTAGRAM_HANDLE,
-    pixKey: '',
+    pixKey: 'contato@3demix.com.br',
     googleReviewUrl: DEFAULT_GOOGLE_REVIEW_URL,
     originCep: '31525-020',
     packWeightGrams: 100,
@@ -2492,7 +2501,7 @@ window._buildVitrinePayload = function (compactForHash) {
     storeUid: window._workspaceUid || window._currentUid || '',
     whatsapp: state.config.whatsapp || '',
     instagram: state.config.instagram || DEFAULT_INSTAGRAM_HANDLE,
-    pixKey: state.config.pixKey || '',
+    pixKey: state.config.pixKey || 'contato@3demix.com.br',
     pixName: state.config.pixName || '3DEMIX Impressão 3D',
     pixCity: state.config.pixCity || 'Belo Horizonte',
     googleReviewUrl: state.config.googleReviewUrl || DEFAULT_GOOGLE_REVIEW_URL,
@@ -5711,11 +5720,11 @@ function renderConfigView() {
   if (document.getElementById('cfgPayPix')) document.getElementById('cfgPayPix').checked = pmCfg.pix !== false;
   if (document.getElementById('cfgPayCard')) document.getElementById('cfgPayCard').checked = Boolean(pmCfg.card);
   if (document.getElementById('cfgPayCash')) document.getElementById('cfgPayCash').checked = Boolean(pmCfg.cash);
-  if (document.getElementById('cfgPixKey')) document.getElementById('cfgPixKey').value = state.config.pixKey || '';
+  if (document.getElementById('cfgPixKey')) document.getElementById('cfgPixKey').value = state.config.pixKey || 'contato@3demix.com.br';
   if (document.getElementById('cfgPixName')) document.getElementById('cfgPixName').value = state.config.pixName || '3DEMIX Impressão 3D';
   if (document.getElementById('cfgPixCity')) document.getElementById('cfgPixCity').value = state.config.pixCity || 'Belo Horizonte';
   const pixWarnEl = document.getElementById('cfgPixKeyWarn');
-  if (pixWarnEl) pixWarnEl.classList.toggle('hidden', pmCfg.pix === false || Boolean((state.config.pixKey || '').trim()));
+  if (pixWarnEl) pixWarnEl.classList.toggle('hidden', pmCfg.pix === false || Boolean((state.config.pixKey || 'contato@3demix.com.br').trim()));
   if (document.getElementById('cfgOriginCep')) document.getElementById('cfgOriginCep').value = state.config.originCep || '31525-020';
   if (document.getElementById('cfgPackWeightGrams')) document.getElementById('cfgPackWeightGrams').value = state.config.packWeightGrams ?? 100;
   if (document.getElementById('cfgBoxHeight')) document.getElementById('cfgBoxHeight').value = state.config.boxHeight || 8;

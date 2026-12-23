@@ -556,6 +556,6 @@ export function gerarPixCopiaECola({ chave, nome, cidade, valor, txid } = {}) {
 export function gerarPixQrUrl(brcode) {
   const codigo = String(brcode || '').trim();
   if (!codigo) return '';
-  return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&data=${encodeURIComponent(codigo)}`;
+  return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=2&ecc=H&color=050B3A&bgcolor=FFFFFF&data=${encodeURIComponent(codigo)}`;
 }
 
