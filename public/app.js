@@ -1,17 +1,27 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.34.1';
+const APP_VERSION = 'v2.35.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.35.0',
+    date: '28/12/2026',
+    title: 'Mensagens do Robô organizadas em resumo diário + @menções + sem duplicidade',
+    current: true,
+    changes: [
+      'Tarefas atrasadas e tarefas de hoje agora vão em 1 único resumo organizado no grupo (e 1 única mensagem no privado de cada colaborador com as tarefas dele), em vez de vários balões separados.',
+      'Ao mover ou concluir um pedido na Produção (Kanban), não envia mais aviso duplicado da tarefa automática vinculada.',
+      'Mensagens do grupo 3DEMIX com linha de respiro e marcação @ real nos responsáveis.'
+    ]
+  },
+  {
     version: 'v2.34.1',
     date: '23/12/2026',
     title: 'Baixar ativador Windows direto do Painel (sem precisar do robô)',
-    current: true,
     changes: [
       'Botão "⬇️ Baixar ativador Windows" direto na Calculadora e nas Configurações para ativar o abrir 3D no PC de casa sem precisar instalar o robô.'
     ]
@@ -4612,12 +4622,16 @@ function moveOrderToStage(orderId, targetStageId) {
     const codeLabel = order.orderCode ? `#${order.orderCode}` : order.client;
     const teamList = Array.isArray(state.team) ? state.team : [];
     const waTargets = [];
+    const mentionMap = [];
     const clientDigits = String(order.whatsapp || '').replace(/\D/g, '');
-    const stageMsgText = `🖨️ *Produção 3DEMIX — Pedido ${codeLabel}*\nCliente: *${order.client}* (${order.qty}x ${order.prodName})\nEtapa: *${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}*${order.assigneeName ? `\n👤 Responsável: ${order.assigneeName}` : '\n👤 Sem responsável'}\n✍️ Por: ${op ? op.name : 'Produção'}`;
+    const stageMsgText = `🖨️ *Produção 3DEMIX — Pedido ${codeLabel}*\n\nCliente: *${order.client}* (${order.qty}x ${order.prodName})\nEtapa: *${prevStage ? prevStage.label : prevStatus} → ${targetStage.label}*${order.assigneeName ? `\n👤 Responsável: ${order.assigneeName}` : '\n👤 Sem responsável'}\n✍️ Por: ${op ? op.name : 'Produção'}`;
     if (order.assigneeId) {
       const assigneeMember = teamList.find((m) => m.id === order.assigneeId && m.active !== false && m.whatsapp);
       if (assigneeMember) {
         const d = String(assigneeMember.whatsapp).replace(/\D/g, '');
+        if (d.length >= 10) {
+          mentionMap.push({ name: assigneeMember.name || order.assigneeName || '', phone: assigneeMember.whatsapp });
+        }
         if (d.length >= 10 && (!clientDigits || d.slice(-11) !== clientDigits.slice(-11))) {
           waTargets.push({
             name: assigneeMember.name || 'Equipe 3DEMIX',
@@ -4639,6 +4653,7 @@ function moveOrderToStage(orderId, targetStageId) {
       entityId: order.id,
       origin: op ? op.name : 'Produção',
       whatsappGroupMessage: stageMsgText,
+      whatsappGroupMentions: mentionMap,
       whatsappTargets: waTargets,
     });
   }

@@ -3579,13 +3579,13 @@
         }).catch(() => {});
       };
 
-      window._enqueueInternalWhatsApp = async ({ draftId, targetType, targetPhone, targetName, title, message, stage, orderId }) => {
+      window._enqueueInternalWhatsApp = async ({ draftId, targetType, targetPhone, targetName, title, message, stage, orderId, mentionMap }) => {
         const type = targetType === 'group' ? 'group' : 'private';
         if (!workspaceUid || !draftId || !message) return;
         if (type === 'private' && !targetPhone) return;
         try {
           const ref = doc(db, 'whatsapp_queue', draftId);
-          await setDoc(ref, {
+          const payload = {
             status: 'pending',
             targetType: type,
             targetPhone: type === 'group' ? '' : targetPhone,
@@ -3596,7 +3596,11 @@
             orderId: orderId || '',
             stage: stage || 'equipe',
             createdAt: serverTimestamp()
-          });
+          };
+          if (type === 'group' && Array.isArray(mentionMap) && mentionMap.length > 0) {
+            payload.mentionMap = mentionMap.slice(0, 15);
+          }
+          await setDoc(ref, payload);
         } catch (e) {
           console.warn('enqueueInternalWhatsApp falhou:', e?.code || e?.message, draftId);
         }

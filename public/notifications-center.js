@@ -158,6 +158,7 @@
         message: String(opts.whatsappGroupMessage),
         stage: opts.category || 'equipe',
         orderId: opts.entityType === 'order' ? (opts.entityId || '') : '',
+        mentionMap: Array.isArray(opts.whatsappGroupMentions) ? opts.whatsappGroupMentions : [],
       });
     }
 
@@ -476,6 +477,9 @@
 
     // 2. Tarefas atrasadas, vencendo hoje e sobrecarga por colaborador
     const activeTasksByMember = {};
+    const overdueItems = [];
+    const dueTodayItems = [];
+
     tasks.forEach((t) => {
       if (!t || t.status === 'done' || t.status === 'concluido') return;
       const ids = Array.isArray(t.assigneeIds) && t.assigneeIds.length > 0
@@ -487,52 +491,98 @@
       if (!t.dueDate) return;
       const assignees = ids.map((id) => team.find((m) => m.id === id)).filter(Boolean);
       const namesLabel = assignees.length > 0 ? assignees.map((m) => m.name).join(', ') : '';
-      const audience = ids.length > 1 ? `members:${ids.join(',')}` : (ids.length === 1 ? `member:${ids[0]}` : 'admins');
-      const buildTargets = (msg) => {
-        const seen = new Set();
-        return assignees
-          .filter((m) => m.active !== false && m.whatsapp && String(m.whatsapp).replace(/\D/g, '').length >= 10)
-          .filter((m) => {
-            const k = String(m.whatsapp).replace(/\D/g, '');
-            if (seen.has(k)) return false;
-            seen.add(k);
-            return true;
-          })
-          .map((m) => ({ name: m.name, phone: m.whatsapp, message: msg }));
-      };
+      const item = { task: t, ids, assignees, namesLabel };
 
-      if (t.dueDate < today) {
-        const overdueMsg = `⏰ *Tarefa Atrasada — 3DEMIX*\n"${t.title}" venceu em ${t.dueDate.split('-').reverse().join('/')}${namesLabel ? `\n👥 Responsáveis: ${namesLabel}` : '\n👤 Sem responsável'}.`;
-        window.pushSystemNotification({
-          eventKey: `task_overdue_${t.id}_${today}`,
-          severity: 'urgent',
-          category: 'tarefa',
-          title: `Tarefa atrasada: ${t.title}`,
-          body: `Prazo era ${t.dueDate.split('-').reverse().join('/')}${namesLabel ? ` • Responsáveis: ${namesLabel}` : ' • Sem responsável'}.`,
-          targetAudience: audience,
-          entityType: 'task',
-          entityId: t.id,
-          origin: 'Monitor de Tarefas',
-          whatsappGroupMessage: overdueMsg,
-          whatsappTargets: buildTargets(overdueMsg),
-        });
-      } else if (t.dueDate === today) {
-        const dueTodayMsg = `📅 *Tarefa Vence Hoje — 3DEMIX*\n"${t.title}"${namesLabel ? `\n👥 Responsáveis: ${namesLabel}` : '\n👤 Sem responsável'}.`;
-        window.pushSystemNotification({
-          eventKey: `task_duetoday_${t.id}_${today}`,
-          severity: 'important',
-          category: 'tarefa',
-          title: `Tarefa vence hoje: ${t.title}`,
-          body: `${namesLabel ? `Responsáveis: ${namesLabel}` : 'Sem responsável definido'} — conclua ainda hoje.`,
-          targetAudience: audience,
-          entityType: 'task',
-          entityId: t.id,
-          origin: 'Lembrete de Prazo',
-          whatsappGroupMessage: dueTodayMsg,
-          whatsappTargets: buildTargets(dueTodayMsg),
-        });
-      }
+      if (t.dueDate < today) overdueItems.push(item);
+      else if (t.dueDate === today) dueTodayItems.push(item);
     });
+
+    const buildMentionMapFromItems = (items) => {
+      const seen = new Set();
+      const map = [];
+      items.forEach(({ assignees }) => {
+        assignees.forEach((m) => {
+          const digits = String(m.whatsapp || '').replace(/\D/g, '');
+          if (m.active === false || digits.length < 10 || seen.has(digits)) return;
+          seen.add(digits);
+          map.push({ name: m.name, phone: m.whatsapp });
+        });
+      });
+      return map;
+    };
+
+    const buildDigestPrivateTargets = (items, headerEmoji, headerLabel, includeDue) => {
+      const byPhone = new Map();
+      items.forEach(({ task, assignees }) => {
+        assignees.forEach((m) => {
+          const digits = String(m.whatsapp || '').replace(/\D/g, '');
+          if (m.active === false || digits.length < 10) return;
+          if (!byPhone.has(digits)) {
+            byPhone.set(digits, { name: m.name, phone: m.whatsapp, tasks: [] });
+          }
+          byPhone.get(digits).tasks.push(task);
+        });
+      });
+      return Array.from(byPhone.values()).map((entry) => {
+        const lines = entry.tasks.slice(0, 12).map((tk) => {
+          const dueBr = includeDue && tk.dueDate ? ` (${tk.dueDate.split('-').reverse().slice(0, 2).join('/')})` : '';
+          return `• *${tk.title}*${dueBr}`;
+        });
+        if (entry.tasks.length > 12) lines.push(`_...e mais ${entry.tasks.length - 12} tarefa(s) no Painel._`);
+        return {
+          name: entry.name,
+          phone: entry.phone,
+          message: `${headerEmoji} *${headerLabel} (${entry.tasks.length})*\n\n${lines.join('\n')}`,
+        };
+      });
+    };
+
+    if (overdueItems.length > 0) {
+      const groupLines = overdueItems.slice(0, 15).map(({ task, namesLabel }) => {
+        const dueBr = task.dueDate.split('-').reverse().slice(0, 2).join('/');
+        return `• *${task.title}* (${dueBr}) — ${namesLabel || 'Sem responsável'}`;
+      });
+      if (overdueItems.length > 15) groupLines.push(`_...e mais ${overdueItems.length - 15} tarefa(s) no Painel._`);
+      const overdueGroupMsg = `⏰ *Tarefas Atrasadas — 3DEMIX (${overdueItems.length})*\n\n${groupLines.join('\n')}`;
+      const allIds = Array.from(new Set(overdueItems.flatMap((x) => x.ids)));
+      window.pushSystemNotification({
+        eventKey: `task_overdue_digest_${today}`,
+        severity: 'urgent',
+        category: 'tarefa',
+        title: `${overdueItems.length} tarefa(s) atrasada(s)`,
+        body: overdueItems.slice(0, 4).map((x) => x.task.title).join(' • '),
+        targetAudience: allIds.length > 1 ? `members:${allIds.join(',')}` : (allIds.length === 1 ? `member:${allIds[0]}` : 'admins'),
+        entityType: 'task',
+        entityId: overdueItems[0].task.id,
+        origin: 'Monitor de Tarefas',
+        whatsappGroupMessage: overdueGroupMsg,
+        whatsappGroupMentions: buildMentionMapFromItems(overdueItems),
+        whatsappTargets: buildDigestPrivateTargets(overdueItems, '⏰', 'Suas Tarefas Atrasadas — 3DEMIX', true),
+      });
+    }
+
+    if (dueTodayItems.length > 0) {
+      const groupLines = dueTodayItems.slice(0, 15).map(({ task, namesLabel }) =>
+        `• *${task.title}* — ${namesLabel || 'Sem responsável'}`
+      );
+      if (dueTodayItems.length > 15) groupLines.push(`_...e mais ${dueTodayItems.length - 15} tarefa(s) no Painel._`);
+      const dueTodayGroupMsg = `📅 *Tarefas de Hoje — 3DEMIX (${dueTodayItems.length})*\n\n${groupLines.join('\n')}`;
+      const allIds = Array.from(new Set(dueTodayItems.flatMap((x) => x.ids)));
+      window.pushSystemNotification({
+        eventKey: `task_duetoday_digest_${today}`,
+        severity: 'important',
+        category: 'tarefa',
+        title: `${dueTodayItems.length} tarefa(s) vence(m) hoje`,
+        body: dueTodayItems.slice(0, 4).map((x) => x.task.title).join(' • '),
+        targetAudience: allIds.length > 1 ? `members:${allIds.join(',')}` : (allIds.length === 1 ? `member:${allIds[0]}` : 'admins'),
+        entityType: 'task',
+        entityId: dueTodayItems[0].task.id,
+        origin: 'Lembrete de Prazo',
+        whatsappGroupMessage: dueTodayGroupMsg,
+        whatsappGroupMentions: buildMentionMapFromItems(dueTodayItems),
+        whatsappTargets: buildDigestPrivateTargets(dueTodayItems, '📅', 'Suas Tarefas de Hoje — 3DEMIX', false),
+      });
+    }
 
     // 3. Acúmulo / Gargalo de tarefas por colaborador
     Object.entries(activeTasksByMember).forEach(([memberId, count]) => {

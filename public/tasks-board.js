@@ -216,6 +216,21 @@
     return targets;
   }
 
+  function buildTaskMentionMap(ids, team) {
+    const list = Array.isArray(team) ? team : [];
+    const seenPhones = new Set();
+    const mentions = [];
+    for (const id of ids) {
+      const m = list.find((u) => u.id === id && u.active !== false && u.whatsapp);
+      if (!m) continue;
+      const digits = String(m.whatsapp).replace(/\D/g, '');
+      if (digits.length < 10 || seenPhones.has(digits)) continue;
+      seenPhones.add(digits);
+      mentions.push({ name: m.name || '', phone: m.whatsapp });
+    }
+    return mentions;
+  }
+
   function renderTaskAssigneeChips() {
     const wrap = document.getElementById('tskAssigneesList');
     if (!wrap) return;
@@ -366,7 +381,7 @@
       }
       if (window.pushSystemNotification && assigneeIds.length > 0) {
         const reassigned = prevIdsKey !== nextIdsKey;
-        const privMsg = `📋 *${reassigned ? 'Nova Tarefa Atribuída' : 'Sua Tarefa foi Atualizada'} — 3DEMIX*\n*${title}* (${category})\n👥 ${respLabel}: *${assigneeName}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`;
+        const privMsg = `📋 *${reassigned ? 'Nova Tarefa Atribuída' : 'Sua Tarefa foi Atualizada'} — 3DEMIX*\n\n*${title}* (${category})\n👥 ${respLabel}: ${assigneeName}${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`;
         window.pushSystemNotification({
           eventKey: reassigned ? `task_assign_${existing.id}_${nextIdsKey}` : `task_update_${existing.id}_${Date.now().toString(36)}`,
           severity: reassigned ? 'important' : 'info',
@@ -377,7 +392,8 @@
           entityType: 'task',
           entityId: existing.id,
           origin: op ? op.name : 'Equipe',
-          whatsappGroupMessage: `📋 *Tarefa Atualizada — 3DEMIX*\n*${title}* (${category})\n👥 ${respLabel}: *${assigneeName || 'Sem responsável'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
+          whatsappGroupMessage: `📋 *Tarefa Atualizada — 3DEMIX*\n\n*${title}* (${category})\n👥 ${respLabel}: ${assigneeName || 'Sem responsável'}${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
+          whatsappGroupMentions: buildTaskMentionMap(assigneeIds, team),
           whatsappTargets: buildTaskWhatsAppTargets(assigneeIds, team, privMsg),
         });
       }
@@ -408,7 +424,7 @@
         window.logAudit('create', 'Tarefas', `Criou tarefa "${title}"${assigneeName ? ` para ${assigneeName}` : ''} (${category})`);
       }
       if (window.pushSystemNotification) {
-        const privMsg = `📋 *Nova Tarefa Atribuída a Você — 3DEMIX*\n*${title}* (${category})\n👥 ${respLabel}: *${assigneeName || 'Equipe'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`;
+        const privMsg = `📋 *Nova Tarefa Atribuída a Você — 3DEMIX*\n\n*${title}* (${category})\n👥 ${respLabel}: ${assigneeName || 'Equipe'}${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`;
         window.pushSystemNotification({
           eventKey: `task_assign_${newTask.id}_${assigneeIds.join('_') || 'none'}`,
           severity: priority === 'high' ? 'urgent' : 'important',
@@ -419,7 +435,8 @@
           entityType: 'task',
           entityId: newTask.id,
           origin: op ? op.name : 'Equipe',
-          whatsappGroupMessage: `📋 *Nova Tarefa — 3DEMIX*\n*${title}* (${category})\n👥 ${respLabel}: *${assigneeName || 'Sem responsável'}*${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
+          whatsappGroupMessage: `📋 *Nova Tarefa — 3DEMIX*\n\n*${title}* (${category})\n👥 ${respLabel}: ${assigneeName || 'Sem responsável'}${dueDate ? `\n📅 Prazo: ${dueDate.split('-').reverse().join('/')}` : ''}${description ? `\n📝 ${description}` : ''}\n✍️ Por: ${op ? op.name : 'Equipe'}`,
+          whatsappGroupMentions: buildTaskMentionMap(assigneeIds, team),
           whatsappTargets: buildTaskWhatsAppTargets(assigneeIds, team, privMsg),
         });
       }
@@ -720,11 +737,12 @@
       const assigneeIds = getTaskAssigneeIds(task);
       const assigneeNamesStr = getTaskAssigneeNames(task, teamList).join(', ');
       const respLabel = assigneeIds.length > 1 ? 'Responsáveis' : 'Responsável';
+      const isOrderLinked = Boolean(task.linkedOrderId || String(task.id || '').startsWith('tsk_ord_'));
       const icon = targetStageId === 'done' ? '✅' : '📋';
       const header = targetStageId === 'done' ? 'Tarefa Concluída — 3DEMIX' : 'Tarefa Atualizada — 3DEMIX';
       const resumoLinha = summaryText ? `\n📝 *Resumo:* ${summaryText.slice(0, 350)}` : '';
-      const moveMsg = `${icon} *${header}*\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${assigneeNamesStr ? `\n👥 ${respLabel}: ${assigneeNamesStr}` : '\n👤 Sem responsável'}${resumoLinha}\n✍️ Por: ${actorName}`;
-      const waTargets = buildTaskWhatsAppTargets(assigneeIds, teamList, moveMsg);
+      const moveMsg = `${icon} *${header}*\n\n*${task.title}*\nStatus: *${prevStage ? prevStage.label : ''} → ${targetStage.label}*${assigneeNamesStr ? `\n👥 ${respLabel}: ${assigneeNamesStr}` : '\n👤 Sem responsável'}${resumoLinha}\n✍️ Por: ${actorName}`;
+      const waTargets = isOrderLinked ? [] : buildTaskWhatsAppTargets(assigneeIds, teamList, moveMsg);
 
       window.pushSystemNotification({
         eventKey: `task_move_${task.id}_${targetStageId}_m${task.moveCount}`,
@@ -736,7 +754,8 @@
         entityType: 'task',
         entityId: task.id,
         origin: actorName,
-        whatsappGroupMessage: moveMsg,
+        whatsappGroupMessage: isOrderLinked ? '' : moveMsg,
+        whatsappGroupMentions: isOrderLinked ? [] : buildTaskMentionMap(assigneeIds, teamList),
         whatsappTargets: waTargets,
       });
     }

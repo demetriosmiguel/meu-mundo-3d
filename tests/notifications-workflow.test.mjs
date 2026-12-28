@@ -153,7 +153,7 @@ test('Scanner SLA Gerencial: detecta pedido sem responsável, parado > 24h, tare
   const keys = savedNotifs.map((n) => n.payload.eventKey);
   assert.ok(keys.some((k) => k.startsWith('order_unassigned_o1_')), 'Deve alertar pedido sem responsável');
   assert.ok(keys.some((k) => k.startsWith('order_stale_o1_afazer_')), 'Deve alertar pedido parado > 24h');
-  assert.ok(keys.some((k) => k.startsWith('task_overdue_t1_')), 'Deve alertar tarefa atrasada');
+  assert.ok(keys.some((k) => k.startsWith('task_overdue_digest_')), 'Deve alertar resumo de tarefas atrasadas');
   assert.ok(keys.some((k) => k.startsWith('member_overload_u2_')), 'Deve alertar sobrecarga (>= 5 tarefas)');
   assert.equal(savedNotifs.length, 4, 'Segunda execução não deve gerar alertas duplicados');
   assert.ok(queuedWa.length >= 2, 'Alertas urgentes devem enfileirar aviso no WhatsApp da equipe/gerência');
