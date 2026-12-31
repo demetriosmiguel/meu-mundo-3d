@@ -227,6 +227,11 @@
             <span class="sb-label truncate flex-1 text-left">Produção</span>
             <span id="navProdBadge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--warning)] text-white tabular-nums">0</span>
           </button>
+          <button onclick="switchTab('clientes')" id="tab-clientes" title="Clientes & Divulgação" class="sb-nav-btn tab-inactive w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
+            <svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span class="sb-label truncate flex-1 text-left">Clientes</span>
+            <span id="navCustBadge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--primary)] tabular-nums">0</span>
+          </button>
           <button onclick="switchTab('tarefas')" id="tab-tarefas" title="Tarefas (To-Do)" class="sb-nav-btn tab-inactive w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
             <svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
             <span class="sb-label truncate flex-1 text-left">Tarefas</span>
@@ -959,20 +964,52 @@
           <div id="archivedOrdersBody" class="hidden border-t border-[var(--border)] p-3.5 space-y-2.5 bg-[var(--background)]/40"></div>
         </div>
       </div>
+    </section>
 
-      <!-- Mini CRM: Clientes Cadastrados -->
-      <div class="friendly-card p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <!-- =================================================================== -->
+    <!-- TAB 4.2: CLIENTES & RELACIONAMENTO (CRM + DIVULGAÇÃO)               -->
+    <!-- =================================================================== -->
+    <section id="view-clientes" class="hidden space-y-5">
+      <div class="friendly-card p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
-            <h2 class="text-sm font-bold" id="customersHeaderTitle">Meus Clientes</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Cadastre clientes aqui ou automaticamente nos pedidos/orçamentos — clique no WhatsApp para falar direto</p>
+            <h2 class="text-base font-extrabold" id="customersHeaderTitle">👥 Clientes &amp; Relacionamento</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Gerencie contatos, acompanhe o histórico de compras e dispare promoções com a marca 3DEMIX</p>
           </div>
           <div class="flex items-center gap-2 shrink-0 flex-wrap">
             <span id="customersCountBadge" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-[var(--secondary)] text-[var(--primary)] whitespace-nowrap">0 clientes</span>
             <button onclick="openPromoCampaignModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">📣 Divulgar &amp; Promoções</button>
+            <button onclick="exportCustomersCSV()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer whitespace-nowrap">📥 CSV</button>
             <button onclick="openCustomerModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer whitespace-nowrap">+ Novo Cliente</button>
           </div>
         </div>
+
+        <!-- KPIs de Clientes -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 tabular-nums">
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+            <div class="text-[11px] text-[var(--muted-foreground)] font-semibold">Total de Clientes</div>
+            <div id="custKpiTotal" class="text-lg font-extrabold mt-0.5">0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+            <div class="text-[11px] text-[var(--muted-foreground)] font-semibold">💬 Com WhatsApp</div>
+            <div id="custKpiWhatsapp" class="text-lg font-extrabold text-[#25D366] mt-0.5">0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+            <div class="text-[11px] text-[var(--muted-foreground)] font-semibold">📧 Com E-mail</div>
+            <div id="custKpiEmail" class="text-lg font-extrabold text-[var(--primary)] mt-0.5">0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+            <div class="text-[11px] text-[var(--muted-foreground)] font-semibold">⭐ VIP (2+ pedidos)</div>
+            <div id="custKpiRepeat" class="text-lg font-extrabold text-amber-600 dark:text-amber-300 mt-0.5">0</div>
+          </div>
+        </div>
+
+        <!-- Busca e Filtros -->
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <input id="custSearch" type="search" oninput="renderCustomersCrm()" placeholder="🔍 Buscar por nome, WhatsApp, e-mail ou observação..." class="flex-1 px-3.5 py-2 rounded-xl text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+          <div id="custFilterChips" class="flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+        </div>
+
         <div id="customersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
       </div>
     </section>
@@ -2479,6 +2516,18 @@
         <button onclick="closeCustomerModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--secondary)] cursor-pointer">Cancelar</button>
         <button onclick="confirmSaveCustomer()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">Salvar Cliente</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Histórico do Cliente -->
+  <div id="customerHistoryModal" onclick="closeCustomerHistoryModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="friendly-card max-w-lg w-full max-h-[85vh] overflow-y-auto p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="custHistTitle" class="text-base font-extrabold">📋 Histórico do Cliente</h3>
+        <button onclick="closeCustomerHistoryModal()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Fechar ✕</button>
+      </div>
+      <div id="custHistSummary" class="text-xs text-[var(--muted-foreground)]"></div>
+      <div id="custHistList" class="space-y-2 text-xs"></div>
     </div>
   </div>
 

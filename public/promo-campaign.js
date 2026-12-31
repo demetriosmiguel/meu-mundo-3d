@@ -116,16 +116,27 @@
     return parts.join('\n\n');
   }
 
-  function loadImgSafe(src, timeoutMs = 4500) {
+  function loadImgAttempt(src, timeoutMs = 4500) {
     return new Promise((resolve) => {
       if (!src) { resolve(null); return; }
       const img = new Image();
-      img.crossOrigin = 'anonymous';
+      if (!src.startsWith('data:')) img.crossOrigin = 'anonymous';
       const timer = setTimeout(() => resolve(null), timeoutMs);
       img.onload = () => { clearTimeout(timer); resolve(img); };
       img.onerror = () => { clearTimeout(timer); resolve(null); };
       img.src = src;
     });
+  }
+
+  async function loadImgSafe(src) {
+    if (!src) return null;
+    const direct = await loadImgAttempt(src, 4500);
+    if (direct) return direct;
+    if (/^https?:\/\//i.test(src)) {
+      const proxied = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=500&output=jpg`;
+      return await loadImgAttempt(proxied, 5500);
+    }
+    return null;
   }
 
   function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
@@ -196,9 +207,10 @@
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Carrega logo e fotos em paralelo
-    const [logoImg, ...prodImgs] = await Promise.all([
+    // Carrega logo, ícone fallback e fotos em paralelo
+    const [logoImg, iconImg, ...prodImgs] = await Promise.all([
       loadImgSafe('/marca/logo-branco-ciano.webp'),
+      loadImgSafe('/marca/icone-192.png'),
       ...prods.map((p) => loadImgSafe(p.img)),
     ]);
     if (token !== bannerRenderToken) return;
@@ -248,10 +260,10 @@
         ctx.fillStyle = '#FFFFFF';
         ctx.fill();
 
-        const img = prodImgs[i];
+        const img = prodImgs[i] || iconImg;
         const imgBoxH = cardH - 115;
         if (img) {
-          const pad = 14;
+          const pad = prodImgs[i] ? 14 : 44;
           const maxW = cardW - pad * 2;
           const maxH = imgBoxH - pad * 2;
           const ratio = Math.min(maxW / img.width, maxH / img.height);

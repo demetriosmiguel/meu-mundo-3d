@@ -1,17 +1,27 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.36.1';
+const APP_VERSION = 'v2.37.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.37.0',
+    date: '31/12/2026',
+    title: 'Nova Aba 👥 Clientes + Correção das Fotos na Arte Promocional',
+    current: true,
+    changes: [
+      'Clientes saiu de dentro da Produção e ganhou aba própria 👥 Clientes no menu lateral com 4 indicadores (Total, WhatsApp, E-mail e VIP 2+ pedidos), busca, filtros rápidos, exportação CSV, histórico de compras com total gasto e botão + Pedido já preenchido.',
+      'Ao importar pedidos da Vitrine 3demix.com.br, o e-mail do cliente também é salvo automaticamente no cadastro.',
+      'Corrigido o carregamento das fotos dos produtos do Firebase Storage na Arte Promocional do WhatsApp (fallback CORS + ícone 3DEMIX).'
+    ]
+  },
+  {
     version: 'v2.36.0',
     date: '31/12/2026',
     title: 'Divulgação & Promoções Profissionais (WhatsApp c/ Arte + E-mail HTML)',
-    current: true,
     changes: [
       'Novo botão "📣 Divulgar & Promoções" na aba Clientes com 4 modelos prontos, seleção de até 3 produtos do catálogo e prévia em tempo real.',
       'No WhatsApp (via Robô), gera automaticamente uma Arte Promocional 3DEMIX com logo, fotos dos produtos, preço PIX e barra de assinatura (3demix.com.br, @3demix.bh e WhatsApp), além de texto com assinatura oficial e limite seguro de 25 por lote.',
@@ -1229,6 +1239,7 @@ const TAB_TITLES = {
   calculadora: 'Calculadora 3D',
   catalogo: 'Catálogo & Vendas',
   producao: 'Fila de Produção',
+  clientes: 'Clientes & Relacionamento',
   tarefas: 'Tarefas da Equipe',
   cracha: 'Crachá 3DEMIX',
   equipe: 'Equipe, Ponto & Auditoria',
@@ -1236,7 +1247,7 @@ const TAB_TITLES = {
 };
 
 function switchTab(tab) {
-  ['dashboard', 'calculadora', 'catalogo', 'producao', 'tarefas', 'cracha', 'equipe', 'config'].forEach((t) => {
+  ['dashboard', 'calculadora', 'catalogo', 'producao', 'clientes', 'tarefas', 'cracha', 'equipe', 'config'].forEach((t) => {
     document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
     const btn = document.getElementById('tab-' + t);
     btn.className = 'sb-nav-btn ' + (t === tab ? 'tab-active' : 'tab-inactive') + ' w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer';
@@ -1257,6 +1268,7 @@ function renderAll() {
   renderKitBuilder();
   renderCatalogAndSales();
   renderProductionBoard();
+  renderCustomersCrm();
   renderDashboard();
   if (window.renderEquipeView) window.renderEquipeView();
   if (window.renderTasksBoard) window.renderTasksBoard();
@@ -3860,17 +3872,21 @@ function normalizeCustomerPhoneKey(phone) {
   return digits.length >= 10 ? digits : '';
 }
 
-function upsertCustomer(name, phone) {
+function upsertCustomer(name, phone, email) {
   const cleanName = String(name || '').trim();
   const cleanPhone = String(phone || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
   const phoneKey = normalizeCustomerPhoneKey(cleanPhone);
-  if ((!cleanName || cleanName === 'Cliente sem nome') && !phoneKey) return;
+  if ((!cleanName || cleanName === 'Cliente sem nome') && !phoneKey && !cleanEmail) return;
   if (!Array.isArray(state.customers)) state.customers = [];
 
-  // Chave primária: número de telefone normalizado (DDD + número); fallback por nome exato se não houver telefone
+  // Chave primária: número de telefone normalizado (DDD + número); fallback por e-mail ou nome exato
   let existing = phoneKey
     ? state.customers.find((c) => normalizeCustomerPhoneKey(c.phone) === phoneKey)
     : null;
+  if (!existing && cleanEmail) {
+    existing = state.customers.find((c) => String(c.email || '').trim().toLowerCase() === cleanEmail);
+  }
   if (!existing && cleanName && cleanName !== 'Cliente sem nome') {
     existing = state.customers.find((c) => {
       const sameName = String(c.name || '').trim().toLowerCase() === cleanName.toLowerCase();
@@ -3882,6 +3898,7 @@ function upsertCustomer(name, phone) {
 
   if (existing) {
     if (cleanPhone) existing.phone = cleanPhone;
+    if (cleanEmail && !existing.email) existing.email = cleanEmail;
     if (cleanName && cleanName !== 'Cliente sem nome' && cleanName.length > String(existing.name || '').length) {
       existing.name = cleanName;
     }
@@ -3890,8 +3907,9 @@ function upsertCustomer(name, phone) {
   } else {
     state.customers.unshift({
       id: 'cli_' + Date.now(),
-      name: cleanName || cleanPhone,
+      name: cleanName || cleanPhone || cleanEmail,
       phone: cleanPhone,
+      email: cleanEmail,
       ordersCount: 1,
       lastOrderAt: Date.now()
     });
@@ -4335,34 +4353,200 @@ function confirmSaveCustomer() {
   closeCustomerModal();
 }
 
+let customersFilterMode = 'ALL';
+
+function setCustomersFilter(mode) {
+  customersFilterMode = mode || 'ALL';
+  renderCustomersCrm();
+}
+
+function getOrdersForCustomer(c) {
+  if (!c) return [];
+  const phoneKey = normalizeCustomerPhoneKey(c.phone);
+  const nameKey = String(c.name || '').trim().toLowerCase();
+  return (Array.isArray(state.orders) ? state.orders : []).filter((o) => {
+    const oPhone = normalizeCustomerPhoneKey(o.whatsapp);
+    if (phoneKey && oPhone && oPhone === phoneKey) return true;
+    const oName = String(o.client || '').trim().toLowerCase();
+    return Boolean(nameKey && oName && oName === nameKey);
+  });
+}
+
+function openCustomerHistoryModal(custId) {
+  const c = (state.customers || []).find((x) => x.id === custId);
+  if (!c) return;
+  const orders = getOrdersForCustomer(c);
+  const totalSpent = orders.reduce((sum, o) => sum + ((Number(o.unitPrice) || 0) * (Number(o.qty) || 1)), 0);
+
+  const titleEl = document.getElementById('custHistTitle');
+  const sumEl = document.getElementById('custHistSummary');
+  const listEl = document.getElementById('custHistList');
+  if (titleEl) titleEl.textContent = `📋 Histórico — ${c.name}`;
+  if (sumEl) {
+    sumEl.innerHTML = `${c.phone ? `💬 ${escapeHtml(c.phone)}` : 'Sem WhatsApp'}${c.email ? ` • 📧 ${escapeHtml(c.email)}` : ''}<br><strong>${orders.length}</strong> pedido(s) registrado(s) • Total gasto: <strong class="text-[var(--success)]">${brl(totalSpent)}</strong>${c.notes ? `<div class="mt-1 italic">Obs.: ${escapeHtml(c.notes)}</div>` : ''}`;
+  }
+  if (listEl) {
+    if (orders.length === 0) {
+      listEl.innerHTML = '<div class="py-5 text-center text-[var(--muted-foreground)]">Nenhum pedido vinculado ainda a este cliente.</div>';
+    } else {
+      listEl.innerHTML = orders.map((o) => {
+        const dt = formatBrasiliaDateTime(o.createdAt || o.stageEnteredAt) || '';
+        const tot = (Number(o.unitPrice) || 0) * (Number(o.qty) || 1);
+        return `
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold truncate">${o.orderCode ? `#${escapeHtml(o.orderCode)} • ` : ''}${o.qty || 1}x ${escapeHtml(o.prodName || 'Peça')}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(o.status || '')}${dt ? ` • ${dt}` : ''}</div>
+            </div>
+            <div class="font-extrabold text-[var(--success)] shrink-0 tabular-nums">${brl(tot)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+  document.getElementById('customerHistoryModal')?.classList.remove('hidden');
+}
+
+function closeCustomerHistoryModal() {
+  document.getElementById('customerHistoryModal')?.classList.add('hidden');
+}
+
+function openOrderForCustomer(custId) {
+  const c = (state.customers || []).find((x) => x.id === custId);
+  if (!c) return;
+  switchTab('producao');
+  if (typeof openOrderModal === 'function') openOrderModal();
+  setTimeout(() => {
+    const cliEl = document.getElementById('oClient');
+    const waEl = document.getElementById('oWhatsapp');
+    if (cliEl) cliEl.value = c.name || '';
+    if (waEl) waEl.value = c.phone || '';
+  }, 40);
+}
+
+function exportCustomersCSV() {
+  const list = Array.isArray(state.customers) ? state.customers : [];
+  if (list.length === 0) {
+    toast('Nenhum cliente para exportar.');
+    return;
+  }
+  const header = ['Nome', 'WhatsApp', 'Email', 'Pedidos', 'Total Gasto (R$)', 'Observacoes'];
+  const rows = list.map((c) => {
+    const orders = getOrdersForCustomer(c);
+    const totalSpent = orders.reduce((sum, o) => sum + ((Number(o.unitPrice) || 0) * (Number(o.qty) || 1)), 0);
+    const count = Math.max(Number(c.ordersCount) || 0, orders.length);
+    return [
+      `"${String(c.name || '').replace(/"/g, '""')}"`,
+      `"${String(c.phone || '').replace(/"/g, '""')}"`,
+      `"${String(c.email || '').replace(/"/g, '""')}"`,
+      count,
+      totalSpent.toFixed(2).replace('.', ','),
+      `"${String(c.notes || '').replace(/"/g, '""')}"`,
+    ];
+  });
+  const csv = '\uFEFF' + [header.join(';'), ...rows.map((r) => r.join(';'))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `clientes-3demix-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Lista de clientes exportada em CSV!');
+}
+
 function renderCustomersCrm() {
   const grid = document.getElementById('customersGrid');
   const badge = document.getElementById('customersCountBadge');
-  if (!grid) return;
-  const list = Array.isArray(state.customers) ? state.customers : [];
-  if (badge) badge.textContent = `${list.length} ${list.length === 1 ? 'cliente' : 'clientes'}`;
+  const navBadge = document.getElementById('navCustBadge');
+  const rawList = Array.isArray(state.customers) ? state.customers : [];
 
-  if (list.length === 0) {
-    grid.innerHTML = `<div class="col-span-full py-5 text-center text-xs text-[var(--muted-foreground)]">Nenhum cliente cadastrado ainda. Clique em <strong>+ Novo Cliente</strong> acima ou crie um pedido com nome e WhatsApp.</div>`;
+  const enriched = rawList.map((c) => {
+    const orders = getOrdersForCustomer(c);
+    const ordersCount = Math.max(Number(c.ordersCount) || 0, orders.length);
+    const totalSpent = orders.reduce((sum, o) => sum + ((Number(o.unitPrice) || 0) * (Number(o.qty) || 1)), 0);
+    const hasWa = String(c.phone || '').replace(/\D/g, '').length >= 10;
+    const hasEmail = String(c.email || '').includes('@');
+    return { c, orders, ordersCount, totalSpent, hasWa, hasEmail };
+  });
+
+  if (badge) badge.textContent = `${rawList.length} ${rawList.length === 1 ? 'cliente' : 'clientes'}`;
+  if (navBadge) {
+    navBadge.textContent = rawList.length;
+    navBadge.classList.toggle('hidden', rawList.length === 0);
+  }
+  const setKpi = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+  setKpi('custKpiTotal', enriched.length);
+  setKpi('custKpiWhatsapp', enriched.filter((x) => x.hasWa).length);
+  setKpi('custKpiEmail', enriched.filter((x) => x.hasEmail).length);
+  setKpi('custKpiRepeat', enriched.filter((x) => x.ordersCount >= 2).length);
+
+  const chipsEl = document.getElementById('custFilterChips');
+  if (chipsEl) {
+    const filters = [
+      { id: 'ALL', label: `Todos (${enriched.length})` },
+      { id: 'buyers', label: `Já compraram (${enriched.filter((x) => x.ordersCount > 0).length})` },
+      { id: 'vip', label: `⭐ VIP (${enriched.filter((x) => x.ordersCount >= 2).length})` },
+      { id: 'email', label: `📧 Com E-mail (${enriched.filter((x) => x.hasEmail).length})` },
+      { id: 'leads', label: `Só orçamento (${enriched.filter((x) => x.ordersCount === 0).length})` },
+    ];
+    chipsEl.innerHTML = filters.map((f) => {
+      const active = customersFilterMode === f.id;
+      return `<button type="button" onclick="setCustomersFilter('${f.id}')" class="px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer whitespace-nowrap ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'}">${f.label}</button>`;
+    }).join('');
+  }
+
+  if (!grid) return;
+
+  const q = (document.getElementById('custSearch')?.value || '').trim().toLowerCase();
+  let filtered = enriched;
+  if (customersFilterMode === 'buyers') filtered = filtered.filter((x) => x.ordersCount > 0);
+  else if (customersFilterMode === 'vip') filtered = filtered.filter((x) => x.ordersCount >= 2);
+  else if (customersFilterMode === 'email') filtered = filtered.filter((x) => x.hasEmail);
+  else if (customersFilterMode === 'leads') filtered = filtered.filter((x) => x.ordersCount === 0);
+
+  if (q) {
+    filtered = filtered.filter(({ c }) =>
+      `${c.name || ''} ${c.phone || ''} ${c.email || ''} ${c.notes || ''}`.toLowerCase().includes(q)
+    );
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-[var(--muted-foreground)]">${
+      rawList.length === 0
+        ? 'Nenhum cliente cadastrado ainda. Clique em <strong>+ Novo Cliente</strong> acima ou crie um pedido com nome e WhatsApp.'
+        : 'Nenhum cliente encontrado com esse filtro.'
+    }</div>`;
     return;
   }
 
-  grid.innerHTML = list.map((c) => {
+  grid.innerHTML = filtered.map(({ c, ordersCount, totalSpent, hasWa }) => {
     const waDigits = String(c.phone || '').replace(/\D/g, '');
-    const waMsg = encodeURIComponent(`Olá ${c.name.split(' ')[0]}! Tudo bem? Aqui é da 3DEMIX — temos novidades no catálogo em 3demix.com.br 🚀`);
-    const waHref = waDigits ? `https://wa.me/${waDigits.startsWith('55') ? waDigits : '55' + waDigits}?text=${waMsg}` : '';
-    const ordersLabel = `${c.ordersCount || 0} ${(c.ordersCount || 0) === 1 ? 'pedido' : 'pedidos'}`;
+    const waMsg = encodeURIComponent(`Olá ${String(c.name || '').split(' ')[0]}! Tudo bem? Aqui é da 3DEMIX — temos novidades no catálogo em 3demix.com.br 🚀`);
+    const waHref = hasWa ? `https://wa.me/${waDigits.startsWith('55') ? waDigits : '55' + waDigits}?text=${waMsg}` : '';
+    const ordersLabel = `${ordersCount} ${ordersCount === 1 ? 'pedido' : 'pedidos'}`;
+    const vipTag = ordersCount >= 2 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300">⭐ VIP</span>` : '';
     return `
-      <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2 text-xs min-w-0">
-        <div class="min-w-0">
-          <div class="font-bold truncate">${escapeHtml(c.name)}</div>
-          <div class="text-[11px] text-[var(--muted-foreground)] truncate">${c.phone ? escapeHtml(c.phone) : 'Sem WhatsApp'}${c.email ? ` • 📧 ${escapeHtml(c.email)}` : ''} • ${ordersLabel}</div>
-          ${c.notes ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 italic">${escapeHtml(c.notes)}</div>` : ''}
+      <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-col justify-between gap-2.5 text-xs min-w-0">
+        <div class="flex items-start justify-between gap-2 min-w-0">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-bold truncate">${escapeHtml(c.name)}</span>
+              ${vipTag}
+            </div>
+            <div class="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5">${c.phone ? escapeHtml(c.phone) : 'Sem WhatsApp'}${c.email ? ` • 📧 ${escapeHtml(c.email)}` : ''}</div>
+            <div class="text-[11px] font-semibold mt-0.5 tabular-nums">${ordersLabel}${totalSpent > 0 ? ` • <span class="text-[var(--success)]">${brl(totalSpent)}</span>` : ''}</div>
+            ${c.notes ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 italic">${escapeHtml(c.notes)}</div>` : ''}
+          </div>
+          <div class="flex items-center gap-0.5 shrink-0">
+            <button onclick="openCustomerModal('${c.id}')" title="Editar cliente" class="px-1.5 py-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✏️</button>
+            <button onclick="deleteCustomer('${c.id}')" title="Remover cliente" class="px-1.5 py-1 text-[var(--error)] hover:opacity-80 cursor-pointer">✕</button>
+          </div>
         </div>
-        <div class="flex items-center gap-1 shrink-0">
+        <div class="flex items-center gap-1.5 pt-1 border-t border-[var(--border)]/70">
           ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] text-white hover:opacity-90">💬 Zap</a>` : ''}
-          <button onclick="openCustomerModal('${c.id}')" title="Editar cliente" class="px-1.5 py-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✏️</button>
-          <button onclick="deleteCustomer('${c.id}')" title="Remover cliente" class="px-1.5 py-1 text-[var(--error)] hover:opacity-80 cursor-pointer">✕</button>
+          <button type="button" onclick="openOrderForCustomer('${c.id}')" class="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">+ Pedido</button>
+          <button type="button" onclick="openCustomerHistoryModal('${c.id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--secondary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">📋 Histórico</button>
         </div>
       </div>
     `;
@@ -4839,7 +5023,7 @@ window._syncStoreOrdersIntoKanban = function (cloudOrders) {
       newlyIngested.push(newOrder);
 
       if (typeof upsertCustomer === 'function') {
-        upsertCustomer(docOrder.customerName || 'Cliente Vitrine', docOrder.customerWhatsapp || '');
+        upsertCustomer(docOrder.customerName || 'Cliente Vitrine', docOrder.customerWhatsapp || '', docOrder.customerEmail || '');
       }
       changed = true;
       newCount += 1;
