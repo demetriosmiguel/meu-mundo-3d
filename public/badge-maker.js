@@ -256,7 +256,7 @@
       name: val('badgeName', 'Demetrios Miguel').trim() || 'Seu Nome',
       role: val('badgeRole', 'Fundador • Impressão 3D').trim() || 'Impressão 3D',
       phone: val('badgePhone', '').trim(),
-      insta: val('badgeInsta', '@3demix').trim(),
+      insta: val('badgeInsta', 'Instagram em manutenção').trim(),
       url: val('badgeUrl', 'https://3demix.com.br').trim() || 'https://3demix.com.br',
       slogan: val('badgeSlogan', 'Do digital ao real! Peças personalizadas em 3D.').trim() || 'Do digital ao real!',
       photoX: Number(val('badgePhotoX', '50')),
@@ -519,7 +519,7 @@
 
     const appState = window._getAppState ? window._getAppState() : null;
     const storeWa = appState && appState.config && appState.config.whatsapp ? appState.config.whatsapp : '';
-    const storeIg = appState && appState.config && appState.config.instagram ? appState.config.instagram : '@3demix';
+    const storeIg = 'Instagram em manutenção';
 
     const setIf = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
     setIf('badgeModel', (saved && saved.model) || '1');

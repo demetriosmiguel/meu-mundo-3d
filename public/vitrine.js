@@ -534,14 +534,11 @@ function desenhar() {
     link.href = linkWhatsapp(link.dataset.whatsapp === 'sob-medida' ? MENSAGEM_SOB_MEDIDA : MENSAGEM_DUVIDA);
   }
 
-  // Instagram (@3demix.bh) e Avaliação no Google (sincronizados com o Painel)
-  const igBruto = String(dados.instagram || '').trim();
-  const igHandle = (!igBruto || igBruto === '@meumundo3d') ? INSTAGRAM_PADRAO : igBruto;
-  const igSemArroba = igHandle.replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '');
+  // Instagram em manutenção temporária
   const linkIg = porId('linkInstagramRodape');
-  if (linkIg && igSemArroba) {
-    linkIg.href = `https://instagram.com/${igSemArroba}`;
-    linkIg.textContent = `📸 Instagram @${igSemArroba}`;
+  if (linkIg) {
+    if (linkIg.hasAttribute('href')) linkIg.removeAttribute('href');
+    linkIg.textContent = '📸 Instagram em manutenção';
   }
   const urlGoogle = String(dados.googleReviewUrl || '').trim() || GOOGLE_REVIEW_PADRAO;
   const btnGooglePub = porId('btnAvaliarGooglePublico');

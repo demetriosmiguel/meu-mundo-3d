@@ -49,11 +49,10 @@
     const waDisplay = rawWa.length >= 10
       ? `(${rawWa.slice(-11, -9) || rawWa.slice(0, 2)}) ${rawWa.slice(-9, -4)}-${rawWa.slice(-4)}`
       : '(31) 99273-6324';
-    const ig = String(cfg.instagram || '@3demix.bh').trim();
     return {
       waDigits: rawWa.startsWith('55') ? rawWa : `55${rawWa}`,
       waDisplay,
-      ig: ig.startsWith('@') ? ig : `@${ig}`,
+      ig: 'em manutenção',
     };
   }
 

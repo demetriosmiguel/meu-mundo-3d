@@ -1,17 +1,25 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.37.0';
+const APP_VERSION = 'v2.37.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
-const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
+const DEFAULT_INSTAGRAM_HANDLE = 'Instagram em manutenção';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.37.1',
+    date: '31/12/2026',
+    title: 'Instagram em manutenção em todo o site e impressos',
+    current: true,
+    changes: [
+      'Rodapé da Vitrine (3demix.com.br), Campanhas (WhatsApp/Arte/E-mail), Cartão de Cuidados, Cupons 80mm e Crachá passaram a exibir "Instagram em manutenção" sem links quebrados.'
+    ]
+  },
+  {
     version: 'v2.37.0',
     date: '31/12/2026',
     title: 'Nova Aba 👥 Clientes + Correção das Fotos na Arte Promocional',
-    current: true,
     changes: [
       'Clientes saiu de dentro da Produção e ganhou aba própria 👥 Clientes no menu lateral com 4 indicadores (Total, WhatsApp, E-mail e VIP 2+ pedidos), busca, filtros rápidos, exportação CSV, histórico de compras com total gasto e botão + Pedido já preenchido.',
       'Ao importar pedidos da Vitrine 3demix.com.br, o e-mail do cliente também é salvo automaticamente no cadastro.',
@@ -2742,17 +2750,15 @@ function generateCareCardPdf() {
 
   const waDigits = String(state.config.whatsapp || '').replace(/\D/g, '');
   const fullWa = waDigits ? (waDigits.startsWith('55') ? waDigits : '55' + waDigits) : '';
-  const ig = (state.config.instagram || '@3demix').replace(/^@/, '');
 
   let qrUrl = PUBLIC_VITRINE_URL;
   if (qrTarget === 'whatsapp' && fullWa) qrUrl = `https://wa.me/${fullWa}`;
-  else if (qrTarget === 'instagram') qrUrl = `https://instagram.com/${ig}`;
 
   window.openCareCardPrint({
     material,
     layout,
     qrUrl,
-    handleText: '@' + ig,
+    handleText: 'Instagram em manutenção',
     whatsappDisplay: waDigits ? `WhatsApp: ${state.config.whatsapp}` : '',
     customNote,
     rollWidthMm: Number(state.config.thermalRollWidth) || 80
@@ -2776,7 +2782,7 @@ function printCalcThermalQuote() {
     pixPrice,
     cardPrice,
     qrUrl: PUBLIC_VITRINE_URL,
-    instagram: state.config.instagram || '@3demix',
+    instagram: 'Instagram em manutenção',
     whatsapp: state.config.whatsapp || '',
     rollWidthMm: Number(state.config.thermalRollWidth) || 80
   });
@@ -2792,7 +2798,7 @@ function printSaleReceipt(saleId) {
     qty: s.qty,
     totalRev: s.totalRev,
     qrUrl: PUBLIC_VITRINE_URL,
-    instagram: state.config.instagram || '@3demix',
+    instagram: 'Instagram em manutenção',
     whatsapp: state.config.whatsapp || '',
     rollWidthMm: Number(state.config.thermalRollWidth) || 80
   });
@@ -6739,7 +6745,7 @@ window._getProductAdInfo = function (prodId) {
     mlClassicPrice: Math.round(computeChannelPrice(c.total, getCh('ml_classic', 3), p.margin).price * 100) / 100,
     mlPremiumPrice: Math.round(computeChannelPrice(c.total, getCh('ml_premium', 4), p.margin).price * 100) / 100,
     availableColors: state.filaments.filter((f) => (f.leftGrams || 0) >= 50).map((f) => f.name.replace(/\s*\([^)]*\)/g, '')),
-    instagram: state.config.instagram || '@3demix',
+    instagram: 'Instagram em manutenção',
     whatsapp: state.config.whatsapp || '',
     image: getProductImage(p)
   };

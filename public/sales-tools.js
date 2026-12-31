@@ -70,7 +70,7 @@
       ? info.availableColors.slice(0, 6).join(', ')
       : 'Preto, Branco, Azul e outras cores sob consulta';
     const care = getMaterialCareText(mat);
-    const ig = info.instagram || '@3demix';
+    const ig = 'Instagram em manutenção';
 
     if (channel === 'shopee') {
       const title = `${name} — Impressão 3D ${mat} Alta Precisão | 3DEMIX`.slice(0, 120);
@@ -240,7 +240,7 @@
       today: new Date().toLocaleDateString('pt-BR'),
       quoteNum: `3DM-${String(Date.now()).slice(-5)}`,
       wa: (appState.config && appState.config.whatsapp) || '',
-      ig: (appState.config && appState.config.instagram) || '@3demix'
+      ig: 'Instagram em manutenção'
     };
   }
 
