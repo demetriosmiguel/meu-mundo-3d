@@ -75,6 +75,7 @@ test('Painel Admin DOM: todos os handlers inline e getElementById() estáticos e
     'public/notifications-center.js',
     'public/manager-dashboard.js',
     'public/tasks-board.js',
+    'public/promo-campaign.js',
   ];
   const allCode = panelScripts.map(read).join('\n') + '\n' + html;
 

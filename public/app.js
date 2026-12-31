@@ -1,17 +1,27 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.35.0';
+const APP_VERSION = 'v2.36.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.36.0',
+    date: '31/12/2026',
+    title: 'Divulgação & Promoções Profissionais (WhatsApp c/ Arte + E-mail HTML)',
+    current: true,
+    changes: [
+      'Novo botão "📣 Divulgar & Promoções" na aba Clientes com 4 modelos prontos, seleção de até 3 produtos do catálogo e prévia em tempo real.',
+      'No WhatsApp (via Robô), gera automaticamente uma Arte Promocional 3DEMIX com logo, fotos dos produtos, preço PIX e barra de assinatura (3demix.com.br, @3demix.bh e WhatsApp), além de texto com assinatura oficial e limite seguro de 25 por lote.',
+      'No E-mail, gera template HTML profissional com logo, cards dos produtos, botão para a loja e assinatura completa para copiar e colar direto no Gmail/Outlook, além de campo de E-mail no cadastro de Clientes.'
+    ]
+  },
+  {
     version: 'v2.35.0',
     date: '28/12/2026',
     title: 'Mensagens do Robô organizadas em resumo diário + @menções + sem duplicidade',
-    current: true,
     changes: [
       'Tarefas atrasadas e tarefas de hoje agora vão em 1 único resumo organizado no grupo (e 1 única mensagem no privado de cada colaborador com as tarefas dele), em vez de vários balões separados.',
       'Ao mover ou concluir um pedido na Produção (Kanban), não envia mais aviso duplicado da tarefa automática vinculada.',
@@ -4254,6 +4264,7 @@ function openCustomerModal(custId) {
   const titleEl = document.getElementById('customerModalTitle');
   const nameEl = document.getElementById('custName');
   const phoneEl = document.getElementById('custPhone');
+  const emailEl = document.getElementById('custEmail');
   const notesEl = document.getElementById('custNotes');
 
   if (editingCustomerId) {
@@ -4262,11 +4273,13 @@ function openCustomerModal(custId) {
     if (titleEl) titleEl.textContent = '✏️ Editar Cliente';
     if (nameEl) nameEl.value = existing.name || '';
     if (phoneEl) phoneEl.value = existing.phone || '';
+    if (emailEl) emailEl.value = existing.email || '';
     if (notesEl) notesEl.value = existing.notes || '';
   } else {
     if (titleEl) titleEl.textContent = '👤 Novo Cliente';
     if (nameEl) nameEl.value = '';
     if (phoneEl) phoneEl.value = '';
+    if (emailEl) emailEl.value = '';
     if (notesEl) notesEl.value = '';
   }
 
@@ -4284,6 +4297,7 @@ function closeCustomerModal() {
 function confirmSaveCustomer() {
   const name = (document.getElementById('custName')?.value || '').trim();
   const phone = (document.getElementById('custPhone')?.value || '').trim();
+  const email = (document.getElementById('custEmail')?.value || '').trim().toLowerCase();
   const notes = (document.getElementById('custNotes')?.value || '').trim();
   if (!name) {
     toast('Informe o nome do cliente.');
@@ -4297,6 +4311,7 @@ function confirmSaveCustomer() {
     if (existing) {
       existing.name = name;
       existing.phone = phone;
+      existing.email = email;
       existing.notes = notes;
     }
     if (window.logAudit) window.logAudit('update', 'Clientes', `Alterou cliente "${name}"${phone ? ` (${phone})` : ''}`);
@@ -4306,6 +4321,7 @@ function confirmSaveCustomer() {
       id: 'cust_' + Date.now(),
       name,
       phone,
+      email,
       notes,
       ordersCount: 0,
       lastOrderAt: Date.now()
@@ -4340,7 +4356,7 @@ function renderCustomersCrm() {
       <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2 text-xs min-w-0">
         <div class="min-w-0">
           <div class="font-bold truncate">${escapeHtml(c.name)}</div>
-          <div class="text-[11px] text-[var(--muted-foreground)] truncate">${c.phone ? escapeHtml(c.phone) : 'Sem WhatsApp'} • ${ordersLabel}</div>
+          <div class="text-[11px] text-[var(--muted-foreground)] truncate">${c.phone ? escapeHtml(c.phone) : 'Sem WhatsApp'}${c.email ? ` • 📧 ${escapeHtml(c.email)}` : ''} • ${ordersLabel}</div>
           ${c.notes ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 italic">${escapeHtml(c.notes)}</div>` : ''}
         </div>
         <div class="flex items-center gap-1 shrink-0">

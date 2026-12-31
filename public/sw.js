@@ -1,4 +1,4 @@
-const CACHE_NAME = '3demix-v2.35.0';
+const CACHE_NAME = '3demix-v2.36.0';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -16,6 +16,7 @@ const CORE_ASSETS = [
   '/vitrine-cliente.js',
   '/vitrine-core.js',
   '/tasks-board.js',
+  '/promo-campaign.js',
   '/manifest.json',
   '/marca/icone-192.png',
   '/marca/logo-cor.webp',
