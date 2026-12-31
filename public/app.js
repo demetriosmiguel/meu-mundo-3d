@@ -1,17 +1,25 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.38.0';
+const APP_VERSION = 'v2.38.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = 'Instagram em manutenção';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.38.1',
+    date: '31/12/2026',
+    title: 'Correção do importador CSV do Google Contatos (multilinha, ::: e operadora)',
+    current: true,
+    changes: [
+      'Corrigida a leitura de arquivos contacts.csv do Google Contatos (endereços com várias linhas, colunas Phone - Value vs Label, múltiplos telefones separados por ::: e limpeza de código de operadora).'
+    ]
+  },
+  {
     version: 'v2.38.0',
     date: '31/12/2026',
     title: 'Agenda de Divulgação separada de Meus Clientes (importação .vcf/.csv + saída automática)',
-    current: true,
     changes: [
       'Nova sub-aba 📇 Agenda de Divulgação dentro de 👥 Clientes, separada de Meus Clientes.',
       'Importador de agenda do celular (.vcf e .csv) que pula automaticamente quem já é cliente e duplicados.',
@@ -4771,47 +4779,110 @@ function parseVcfContacts(text) {
   return out;
 }
 
-function parseCsvLineSmart(line, sep) {
-  const res = [];
+function parseCsvRowsSmart(text, sep) {
+  const rows = [];
+  let row = [];
   let cur = '';
   let inQ = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
+  const src = String(text || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
     if (ch === '"') {
-      if (inQ && line[i + 1] === '"') { cur += '"'; i += 1; }
+      if (inQ && src[i + 1] === '"') { cur += '"'; i += 1; }
       else inQ = !inQ;
     } else if (ch === sep && !inQ) {
-      res.push(cur.trim());
+      row.push(cur.trim());
+      cur = '';
+    } else if ((ch === '\n' || ch === '\r') && !inQ) {
+      if (ch === '\r' && src[i + 1] === '\n') i += 1;
+      row.push(cur.trim());
+      if (row.some((cell) => cell !== '')) rows.push(row);
+      row = [];
       cur = '';
     } else {
       cur += ch;
     }
   }
-  res.push(cur.trim());
-  return res;
+  row.push(cur.trim());
+  if (row.some((cell) => cell !== '')) rows.push(row);
+  return rows;
+}
+
+function cleanImportedPhone(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  // Remove código de operadora (ex: 041(41)98617-0092 ou 03131999999999 -> DDD+número)
+  if ((d.length === 13 || d.length === 14) && d.startsWith('0')) {
+    d = d.slice(3);
+  } else if (d.length === 12 && d.startsWith('0')) {
+    d = d.slice(1);
+  }
+  return d;
+}
+
+function pickBestPhoneCandidate(candidates) {
+  const expanded = [];
+  for (const raw of candidates) {
+    String(raw || '').split(':::').forEach((part) => {
+      const clean = part.trim();
+      if (clean) expanded.push(clean);
+    });
+  }
+  let fallback = '';
+  for (const cand of expanded) {
+    const cleaned = cleanImportedPhone(cand);
+    const key = normalizeCustomerPhoneKey(cleaned);
+    if (!key) continue;
+    // Prefere celular (11 dígitos com 9 no início do número)
+    if (key.length === 11 && key[2] === '9') return key;
+    if (!fallback) fallback = key;
+  }
+  return fallback;
+}
+
+function pickBestEmailCandidate(candidates) {
+  for (const raw of candidates) {
+    for (const part of String(raw || '').split(':::')) {
+      const clean = part.trim().toLowerCase();
+      if (clean.includes('@') && clean.includes('.')) return clean;
+    }
+  }
+  return '';
 }
 
 function parseCsvContacts(text) {
-  const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) return [];
-  const sep = (lines[0].split(';').length > lines[0].split(',').length) ? ';' : ',';
-  const headers = parseCsvLineSmart(lines[0], sep).map((h) => h.toLowerCase());
+  const firstLine = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/)[0] || '';
+  const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+  const rows = parseCsvRowsSmart(text, sep);
+  if (rows.length < 2) return [];
+
+  const headers = rows[0].map((h) => h.toLowerCase());
   const findIdx = (re) => headers.findIndex((h) => re.test(h));
-  const nameIdx = findIdx(/^(nome|name|first name|given name)/);
-  const lastIdx = findIdx(/^(sobrenome|last name|family name)/);
-  const phoneIdx = findIdx(/whats|cel|mobile|tel|phone|fone/);
-  const emailIdx = findIdx(/e-?mail/);
+  const findAllIdx = (re) => headers.map((h, i) => (re.test(h) ? i : -1)).filter((i) => i !== -1);
+
+  const firstIdx = findIdx(/^(nome|name|first name|given name)$/);
+  const midIdx = findIdx(/^(middle name|nome do meio)$/);
+  const lastIdx = findIdx(/^(sobrenome|last name|family name)$/);
+  const nickIdx = findIdx(/^(nickname|apelido|file as|organization name|empresa)$/);
+
+  // Prefere colunas "... - Value" (Google Contatos), senão qualquer coluna de telefone/email que não seja Label/Type
+  let phoneCols = findAllIdx(/(?:phone|tel|whats|cel|mobile|fone).*value/);
+  if (phoneCols.length === 0) phoneCols = findAllIdx(/^(?!.*(?:label|type|tipo)).*(?:whats|cel|mobile|tel|phone|fone)/);
+  let emailCols = findAllIdx(/e-?mail.*value/);
+  if (emailCols.length === 0) emailCols = findAllIdx(/^(?!.*(?:label|type|tipo)).*e-?mail/);
 
   const out = [];
-  for (let i = 1; i < lines.length; i += 1) {
-    const cols = parseCsvLineSmart(lines[i], sep);
-    const first = nameIdx >= 0 ? (cols[nameIdx] || '') : (cols[0] || '');
-    const last = lastIdx >= 0 ? (cols[lastIdx] || '') : '';
-    const name = `${first} ${last}`.trim();
-    const phone = phoneIdx >= 0 ? (cols[phoneIdx] || '') : (cols[1] || '');
-    const email = (emailIdx >= 0 ? (cols[emailIdx] || '') : '').toLowerCase();
-    if (name && (normalizeCustomerPhoneKey(phone) || email.includes('@'))) {
-      out.push({ name, phone, email: email.includes('@') ? email : '' });
+  for (let i = 1; i < rows.length; i += 1) {
+    const cols = rows[i];
+    const nameParts = [
+      firstIdx >= 0 ? cols[firstIdx] : (cols[0] || ''),
+      midIdx >= 0 ? cols[midIdx] : '',
+      lastIdx >= 0 ? cols[lastIdx] : '',
+    ].map((s) => String(s || '').trim()).filter(Boolean);
+    const name = nameParts.join(' ') || (nickIdx >= 0 ? String(cols[nickIdx] || '').trim() : '');
+    const phone = pickBestPhoneCandidate(phoneCols.map((idx) => cols[idx]));
+    const email = pickBestEmailCandidate(emailCols.map((idx) => cols[idx]));
+    if (name && (normalizeCustomerPhoneKey(phone) || email)) {
+      out.push({ name, phone, email });
     }
   }
   return out;
