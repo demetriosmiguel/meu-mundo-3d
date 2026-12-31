@@ -1,17 +1,27 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.37.1';
+const APP_VERSION = 'v2.38.0';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = 'Instagram em manutenção';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';
 
 const VERSION_HISTORY = [
   {
+    version: 'v2.38.0',
+    date: '31/12/2026',
+    title: 'Agenda de Divulgação separada de Meus Clientes (importação .vcf/.csv + saída automática)',
+    current: true,
+    changes: [
+      'Nova sub-aba 📇 Agenda de Divulgação dentro de 👥 Clientes, separada de Meus Clientes.',
+      'Importador de agenda do celular (.vcf e .csv) que pula automaticamente quem já é cliente e duplicados.',
+      'Saída automática da Agenda assim que o contato virar cliente (por pedido, Vitrine ou cadastro manual), além de controle de 🆕 Novo / ✅ Já divulgado / 🚫 Não enviar e botão "15 novos" na Campanha.'
+    ]
+  },
+  {
     version: 'v2.37.1',
     date: '31/12/2026',
     title: 'Instagram em manutenção em todo o site e impressos',
-    current: true,
     changes: [
       'Rodapé da Vitrine (3demix.com.br), Campanhas (WhatsApp/Arte/E-mail), Cartão de Cuidados, Cupons 80mm e Crachá passaram a exibir "Instagram em manutenção" sem links quebrados.'
     ]
@@ -1277,6 +1287,7 @@ function renderAll() {
   renderCatalogAndSales();
   renderProductionBoard();
   renderCustomersCrm();
+  if (typeof renderProspectsList === 'function') renderProspectsList();
   renderDashboard();
   if (window.renderEquipeView) window.renderEquipeView();
   if (window.renderTasksBoard) window.renderTasksBoard();
@@ -3920,6 +3931,7 @@ function upsertCustomer(name, phone, email) {
       lastOrderAt: Date.now()
     });
   }
+  if (typeof pruneProspectsAgainstCustomers === 'function') pruneProspectsAgainstCustomers();
 }
 
 function autofillCustomerPhone() {
@@ -4354,8 +4366,10 @@ function confirmSaveCustomer() {
     toast(`Cliente "${name}" cadastrado!`);
   }
 
+  if (typeof pruneProspectsAgainstCustomers === 'function') pruneProspectsAgainstCustomers();
   persist();
   renderCustomersCrm();
+  if (typeof renderProspectsList === 'function') renderProspectsList();
   closeCustomerModal();
 }
 
@@ -4557,6 +4571,394 @@ function renderCustomersCrm() {
       </div>
     `;
   }).join('');
+}
+
+// =========================================================================
+// AGENDA DE DIVULGAÇÃO (CONTATOS / LEADS SEPARADOS DE CLIENTES)
+// =========================================================================
+let clientesSubtab = 'clientes';
+let prospectsFilterMode = 'ALL';
+
+function switchClientesSubtab(tab) {
+  clientesSubtab = tab === 'agenda' ? 'agenda' : 'clientes';
+  const isClientes = clientesSubtab === 'clientes';
+  document.getElementById('custSub-clientes')?.classList.toggle('hidden', !isClientes);
+  document.getElementById('custSub-agenda')?.classList.toggle('hidden', isClientes);
+
+  const btnCli = document.getElementById('custSubBtn-clientes');
+  const btnAg = document.getElementById('custSubBtn-agenda');
+  if (btnCli) {
+    btnCli.className = `px-3.5 py-2 rounded-xl text-xs transition cursor-pointer whitespace-nowrap ${isClientes ? 'font-bold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+  }
+  if (btnAg) {
+    btnAg.className = `px-3.5 py-2 rounded-xl text-xs transition cursor-pointer whitespace-nowrap ${!isClientes ? 'font-bold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+  }
+  renderCustomersCrm();
+  renderProspectsList();
+}
+
+function pruneProspectsAgainstCustomers() {
+  if (!Array.isArray(state.prospects) || state.prospects.length === 0) return 0;
+  const custPhones = new Set((state.customers || []).map((c) => normalizeCustomerPhoneKey(c.phone)).filter(Boolean));
+  const custEmails = new Set((state.customers || []).map((c) => String(c.email || '').trim().toLowerCase()).filter((e) => e.includes('@')));
+  const before = state.prospects.length;
+  state.prospects = state.prospects.filter((p) => {
+    const pk = normalizeCustomerPhoneKey(p.phone);
+    const em = String(p.email || '').trim().toLowerCase();
+    if (pk && custPhones.has(pk)) return false;
+    if (em && custEmails.has(em)) return false;
+    return true;
+  });
+  return before - state.prospects.length;
+}
+
+function setProspectsFilter(mode) {
+  prospectsFilterMode = mode || 'ALL';
+  renderProspectsList();
+}
+
+function openProspectModal() {
+  const n = document.getElementById('prosName');
+  const p = document.getElementById('prosPhone');
+  const e = document.getElementById('prosEmail');
+  if (n) n.value = '';
+  if (p) p.value = '';
+  if (e) e.value = '';
+  document.getElementById('prospectModal')?.classList.remove('hidden');
+  if (n) setTimeout(() => n.focus(), 50);
+}
+
+function closeProspectModal() {
+  document.getElementById('prospectModal')?.classList.add('hidden');
+}
+
+function confirmSaveProspect() {
+  const name = (document.getElementById('prosName')?.value || '').trim();
+  const phone = (document.getElementById('prosPhone')?.value || '').trim();
+  const email = (document.getElementById('prosEmail')?.value || '').trim().toLowerCase();
+  if (!name) {
+    toast('Informe o nome do contato.');
+    return;
+  }
+  const pk = normalizeCustomerPhoneKey(phone);
+  if (!pk && !email.includes('@')) {
+    toast('Informe pelo menos o WhatsApp (com DDD) ou E-mail.');
+    return;
+  }
+  if (!Array.isArray(state.prospects)) state.prospects = [];
+
+  const custMatch = (state.customers || []).some((c) =>
+    (pk && normalizeCustomerPhoneKey(c.phone) === pk) ||
+    (email.includes('@') && String(c.email || '').trim().toLowerCase() === email)
+  );
+  if (custMatch) {
+    toast(`"${name}" já está em Meus Clientes! Não precisa adicionar na Agenda.`);
+    closeProspectModal();
+    return;
+  }
+
+  const dup = state.prospects.some((x) =>
+    (pk && normalizeCustomerPhoneKey(x.phone) === pk) ||
+    (email.includes('@') && String(x.email || '').trim().toLowerCase() === email)
+  );
+  if (dup) {
+    toast(`"${name}" já está na Agenda de Divulgação.`);
+    closeProspectModal();
+    return;
+  }
+
+  state.prospects.unshift({
+    id: 'pros_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    name,
+    phone,
+    email,
+    status: 'novo',
+    lastContactAt: 0,
+    createdAt: Date.now(),
+  });
+  persist();
+  renderProspectsList();
+  closeProspectModal();
+  toast(`Contato "${name}" adicionado à Agenda de Divulgação!`);
+}
+
+function toggleProspectBlocked(prosId) {
+  const p = (state.prospects || []).find((x) => x.id === prosId);
+  if (!p) return;
+  p.status = p.status === 'bloqueado' ? (p.lastContactAt ? 'divulgado' : 'novo') : 'bloqueado';
+  persist();
+  renderProspectsList();
+}
+
+function deleteProspect(prosId) {
+  state.prospects = (state.prospects || []).filter((x) => x.id !== prosId);
+  persist();
+  renderProspectsList();
+}
+
+function convertProspectToCustomer(prosId) {
+  const p = (state.prospects || []).find((x) => x.id === prosId);
+  if (!p) return;
+  if (!Array.isArray(state.customers)) state.customers = [];
+  state.customers.unshift({
+    id: 'cust_' + Date.now(),
+    name: p.name,
+    phone: p.phone || '',
+    email: p.email || '',
+    notes: 'Convertido da Agenda de Divulgação',
+    ordersCount: 0,
+    lastOrderAt: Date.now(),
+  });
+  pruneProspectsAgainstCustomers();
+  if (window.logAudit) window.logAudit('create', 'Clientes', `Converteu contato "${p.name}" da Agenda para Meus Clientes`);
+  persist();
+  renderCustomersCrm();
+  renderProspectsList();
+  toast(`"${p.name}" movido para Meus Clientes e removido da Agenda!`);
+}
+
+function decodeQuotedPrintableUtf8(str) {
+  try {
+    const cleaned = String(str || '').replace(/=\r?\n/g, '');
+    const bytes = [];
+    for (let i = 0; i < cleaned.length; i += 1) {
+      if (cleaned[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(cleaned.slice(i + 1, i + 3))) {
+        bytes.push(parseInt(cleaned.slice(i + 1, i + 3), 16));
+        i += 2;
+      } else {
+        bytes.push(cleaned.charCodeAt(i));
+      }
+    }
+    return new TextDecoder('utf-8').decode(new Uint8Array(bytes));
+  } catch {
+    return str;
+  }
+}
+
+function parseVcfContacts(text) {
+  const unfolded = String(text || '').replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+  const blocks = unfolded.split(/BEGIN:VCARD/i).slice(1);
+  const out = [];
+  for (const blk of blocks) {
+    let name = '';
+    const phones = [];
+    let email = '';
+    for (const rawLine of blk.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || /^END:VCARD/i.test(line)) continue;
+      const colonIdx = line.indexOf(':');
+      if (colonIdx === -1) continue;
+      const meta = line.slice(0, colonIdx).toUpperCase();
+      let val = line.slice(colonIdx + 1).trim();
+      if (meta.includes('ENCODING=QUOTED-PRINTABLE')) val = decodeQuotedPrintableUtf8(val);
+
+      if (/^FN\b/.test(meta) && val) {
+        name = val;
+      } else if (/^N\b/.test(meta) && !name && val) {
+        const parts = val.split(';').map((s) => s.trim()).filter(Boolean);
+        if (parts.length > 0) name = parts.reverse().join(' ');
+      } else if (/^TEL\b/.test(meta) && val) {
+        phones.push({ isCell: /CELL|MOBILE|WA|WHATS/i.test(meta), val });
+      } else if (/^EMAIL\b/.test(meta) && !email && val.includes('@')) {
+        email = val.toLowerCase();
+      }
+    }
+    const bestPhone = (phones.find((p) => p.isCell) || phones[0] || {}).val || '';
+    if (name && (normalizeCustomerPhoneKey(bestPhone) || email)) {
+      out.push({ name, phone: bestPhone, email });
+    }
+  }
+  return out;
+}
+
+function parseCsvLineSmart(line, sep) {
+  const res = [];
+  let cur = '';
+  let inQ = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQ && line[i + 1] === '"') { cur += '"'; i += 1; }
+      else inQ = !inQ;
+    } else if (ch === sep && !inQ) {
+      res.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  res.push(cur.trim());
+  return res;
+}
+
+function parseCsvContacts(text) {
+  const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return [];
+  const sep = (lines[0].split(';').length > lines[0].split(',').length) ? ';' : ',';
+  const headers = parseCsvLineSmart(lines[0], sep).map((h) => h.toLowerCase());
+  const findIdx = (re) => headers.findIndex((h) => re.test(h));
+  const nameIdx = findIdx(/^(nome|name|first name|given name)/);
+  const lastIdx = findIdx(/^(sobrenome|last name|family name)/);
+  const phoneIdx = findIdx(/whats|cel|mobile|tel|phone|fone/);
+  const emailIdx = findIdx(/e-?mail/);
+
+  const out = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = parseCsvLineSmart(lines[i], sep);
+    const first = nameIdx >= 0 ? (cols[nameIdx] || '') : (cols[0] || '');
+    const last = lastIdx >= 0 ? (cols[lastIdx] || '') : '';
+    const name = `${first} ${last}`.trim();
+    const phone = phoneIdx >= 0 ? (cols[phoneIdx] || '') : (cols[1] || '');
+    const email = (emailIdx >= 0 ? (cols[emailIdx] || '') : '').toLowerCase();
+    if (name && (normalizeCustomerPhoneKey(phone) || email.includes('@'))) {
+      out.push({ name, phone, email: email.includes('@') ? email : '' });
+    }
+  }
+  return out;
+}
+
+async function importProspectsFile(event) {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const isVcf = /\.vcf$/i.test(file.name) || /BEGIN:VCARD/i.test(text);
+    const parsed = isVcf ? parseVcfContacts(text) : parseCsvContacts(text);
+    if (parsed.length === 0) {
+      toast('Nenhum contato com WhatsApp ou E-mail encontrado no arquivo.');
+      return;
+    }
+
+    if (!Array.isArray(state.prospects)) state.prospects = [];
+    const custPhones = new Set((state.customers || []).map((c) => normalizeCustomerPhoneKey(c.phone)).filter(Boolean));
+    const custEmails = new Set((state.customers || []).map((c) => String(c.email || '').trim().toLowerCase()).filter(Boolean));
+    const prosPhones = new Set(state.prospects.map((p) => normalizeCustomerPhoneKey(p.phone)).filter(Boolean));
+    const prosEmails = new Set(state.prospects.map((p) => String(p.email || '').trim().toLowerCase()).filter(Boolean));
+
+    let added = 0;
+    let skippedCustomers = 0;
+    let skippedDup = 0;
+
+    parsed.forEach((item, idx) => {
+      const pk = normalizeCustomerPhoneKey(item.phone);
+      const em = String(item.email || '').trim().toLowerCase();
+      if ((pk && custPhones.has(pk)) || (em && custEmails.has(em))) {
+        skippedCustomers += 1;
+        return;
+      }
+      if ((pk && prosPhones.has(pk)) || (em && prosEmails.has(em))) {
+        skippedDup += 1;
+        return;
+      }
+      if (pk) prosPhones.add(pk);
+      if (em) prosEmails.add(em);
+      state.prospects.unshift({
+        id: `pros_${Date.now()}_${idx}`,
+        name: item.name,
+        phone: item.phone || '',
+        email: em,
+        status: 'novo',
+        lastContactAt: 0,
+        createdAt: Date.now(),
+      });
+      added += 1;
+    });
+
+    persist();
+    renderProspectsList();
+    if (window.logAudit) window.logAudit('create', 'Clientes', `Importou ${added} contatos para a Agenda de Divulgação`);
+    toast(`✅ ${added} contato(s) importado(s)!${skippedCustomers ? ` (${skippedCustomers} já eram clientes)` : ''}${skippedDup ? ` (${skippedDup} repetidos)` : ''}`);
+  } catch (err) {
+    console.error('Erro ao importar agenda:', err);
+    toast('Não foi possível ler o arquivo da agenda.');
+  } finally {
+    if (event?.target) event.target.value = '';
+  }
+}
+
+function renderProspectsList() {
+  if (!Array.isArray(state.prospects)) state.prospects = [];
+  pruneProspectsAgainstCustomers();
+
+  const badge = document.getElementById('prospectsCountBadge');
+  if (badge) badge.textContent = String(state.prospects.length);
+
+  const list = state.prospects;
+  const setKpi = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+  setKpi('prosKpiTotal', list.length);
+  setKpi('prosKpiPending', list.filter((p) => p.status !== 'divulgado' && p.status !== 'bloqueado').length);
+  setKpi('prosKpiSent', list.filter((p) => p.status === 'divulgado').length);
+  setKpi('prosKpiBlocked', list.filter((p) => p.status === 'bloqueado').length);
+
+  const chipsEl = document.getElementById('prosFilterChips');
+  if (chipsEl) {
+    const filters = [
+      { id: 'ALL', label: `Todos (${list.length})` },
+      { id: 'novo', label: `🆕 Não divulgados (${list.filter((p) => p.status !== 'divulgado' && p.status !== 'bloqueado').length})` },
+      { id: 'divulgado', label: `✅ Já divulgados (${list.filter((p) => p.status === 'divulgado').length})` },
+      { id: 'email', label: `📧 Com E-mail (${list.filter((p) => String(p.email || '').includes('@')).length})` },
+      { id: 'bloqueado', label: `🚫 Não enviar (${list.filter((p) => p.status === 'bloqueado').length})` },
+    ];
+    chipsEl.innerHTML = filters.map((f) => {
+      const active = prospectsFilterMode === f.id;
+      return `<button type="button" onclick="setProspectsFilter('${f.id}')" class="px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer whitespace-nowrap ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'}">${f.label}</button>`;
+    }).join('');
+  }
+
+  const grid = document.getElementById('prospectsGrid');
+  if (!grid) return;
+
+  const q = (document.getElementById('prosSearch')?.value || '').trim().toLowerCase();
+  let filtered = list;
+  if (prospectsFilterMode === 'novo') filtered = filtered.filter((p) => p.status !== 'divulgado' && p.status !== 'bloqueado');
+  else if (prospectsFilterMode === 'divulgado') filtered = filtered.filter((p) => p.status === 'divulgado');
+  else if (prospectsFilterMode === 'email') filtered = filtered.filter((p) => String(p.email || '').includes('@'));
+  else if (prospectsFilterMode === 'bloqueado') filtered = filtered.filter((p) => p.status === 'bloqueado');
+
+  if (q) {
+    filtered = filtered.filter((p) => `${p.name || ''} ${p.phone || ''} ${p.email || ''}`.toLowerCase().includes(q));
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-[var(--muted-foreground)]">${
+      list.length === 0
+        ? 'Sua Agenda de Divulgação está vazia. Clique em <strong>📥 Importar Agenda (.vcf / .csv)</strong> para subir os contatos do seu celular!'
+        : 'Nenhum contato encontrado com esse filtro.'
+    }</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.slice(0, 120).map((p) => {
+    const isBlocked = p.status === 'bloqueado';
+    const isSent = p.status === 'divulgado';
+    const sentDate = p.lastContactAt ? new Date(p.lastContactAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+    const statusBadge = isBlocked
+      ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/15 text-red-700 dark:text-red-300">🚫 Não enviar</span>'
+      : (isSent
+        ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">✅ Divulgado ${sentDate}</span>`
+        : '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300">🆕 Novo</span>');
+
+    return `
+      <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-col justify-between gap-2 text-xs min-w-0 ${isBlocked ? 'opacity-65' : ''}">
+        <div class="flex items-start justify-between gap-2 min-w-0">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-bold truncate">${escapeHtml(p.name)}</span>
+              ${statusBadge}
+            </div>
+            <div class="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5">${p.phone ? escapeHtml(p.phone) : 'Sem WhatsApp'}${p.email ? ` • 📧 ${escapeHtml(p.email)}` : ''}</div>
+          </div>
+          <div class="flex items-center gap-0.5 shrink-0">
+            <button type="button" onclick="toggleProspectBlocked('${p.id}')" title="${isBlocked ? 'Liberar para divulgação' : 'Marcar para não enviar'}" class="px-1.5 py-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">${isBlocked ? '🔓' : '🚫'}</button>
+            <button type="button" onclick="deleteProspect('${p.id}')" title="Remover da Agenda" class="px-1.5 py-1 text-[var(--error)] hover:opacity-80 cursor-pointer">✕</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 pt-1 border-t border-[var(--border)]/70">
+          <button type="button" onclick="convertProspectToCustomer('${p.id}')" class="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--secondary)] text-[var(--primary)] hover:opacity-90 cursor-pointer">✅ Virou Cliente</button>
+        </div>
+      </div>
+    `;
+  }).join('') + (filtered.length > 120 ? `<div class="col-span-full text-center text-[11px] text-[var(--muted-foreground)] py-2">Mostrando os 120 primeiros de ${filtered.length} contatos (use a busca para filtrar).</div>` : '');
 }
 
 let draggedOrderId = null;

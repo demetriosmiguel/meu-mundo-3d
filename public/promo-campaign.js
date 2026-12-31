@@ -30,6 +30,7 @@
   };
 
   let promoChannel = 'whatsapp';
+  let promoSource = 'customers';
   let selectedProductIds = new Set();
   let selectedAudienceIds = new Set();
   let cachedBannerDataUrl = '';
@@ -79,6 +80,15 @@
   }
 
   function getCustomersForChannel() {
+    if (promoSource === 'prospects') {
+      if (typeof pruneProspectsAgainstCustomers === 'function') pruneProspectsAgainstCustomers();
+      const pros = (typeof state !== 'undefined' && state && Array.isArray(state.prospects)) ? state.prospects : [];
+      const active = pros.filter((p) => p.status !== 'bloqueado');
+      if (promoChannel === 'email') {
+        return active.filter((p) => String(p.email || '').includes('@'));
+      }
+      return active.filter((p) => String(p.phone || '').replace(/\D/g, '').length >= 10);
+    }
     const list = (typeof state !== 'undefined' && state && Array.isArray(state.customers)) ? state.customers : [];
     if (promoChannel === 'email') {
       return list.filter((c) => String(c.email || '').includes('@'));
@@ -432,26 +442,32 @@
       : eligible;
 
     if (titleEl) {
+      const noun = promoSource === 'prospects' ? 'Contatos da Agenda' : 'Clientes';
       titleEl.textContent = promoChannel === 'email'
-        ? `📧 Clientes com E-mail (${eligible.length})`
-        : `💬 Clientes com WhatsApp (${eligible.length})`;
+        ? `📧 ${noun} com E-mail (${eligible.length})`
+        : `💬 ${noun} com WhatsApp (${eligible.length})`;
     }
 
     if (filtered.length === 0) {
       wrap.innerHTML = `<div class="text-[11px] text-[var(--muted-foreground)] py-3 text-center">${
-        promoChannel === 'email'
-          ? 'Nenhum cliente com e-mail cadastrado. Edite um cliente na aba Clientes para adicionar o e-mail.'
-          : 'Nenhum cliente com WhatsApp cadastrado.'
+        promoSource === 'prospects'
+          ? 'Nenhum contato elegível na Agenda de Divulgação. Importe sua agenda (.vcf/.csv) na aba Clientes → Agenda de Divulgação.'
+          : (promoChannel === 'email'
+            ? 'Nenhum cliente com e-mail cadastrado. Edite um cliente na aba Clientes para adicionar o e-mail.'
+            : 'Nenhum cliente com WhatsApp cadastrado.')
       }</div>`;
     } else {
       wrap.innerHTML = filtered.map((c) => {
         const checked = selectedAudienceIds.has(c.id);
         const contact = promoChannel === 'email' ? c.email : c.phone;
+        const badge = promoSource === 'prospects'
+          ? (c.status === 'divulgado' ? ' ✅' : ' 🆕')
+          : '';
         return `
           <label class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-[var(--secondary)] cursor-pointer text-[11px]">
             <span class="flex items-center gap-2 min-w-0">
               <input type="checkbox" ${checked ? 'checked' : ''} onchange="togglePromoAudience('${c.id}', this.checked)" class="w-3.5 h-3.5 accent-[var(--primary)] shrink-0" />
-              <span class="font-semibold truncate">${esc(c.name)}</span>
+              <span class="font-semibold truncate">${esc(c.name)}${badge}</span>
             </span>
             <span class="text-[var(--muted-foreground)] truncate max-w-[160px]">${esc(contact)}</span>
           </label>
@@ -465,11 +481,11 @@
         const mins = Math.max(1, Math.round((selCount * 30) / 60));
         infoEl.textContent = selCount > 0
           ? `${selCount} selecionado(s) • tempo estimado na fila segura: ~${mins} min.`
-          : 'Marque os clientes que vão receber pelo robô.';
+          : 'Marque quem vai receber pelo robô.';
       } else {
         infoEl.textContent = selCount > 0
           ? `${selCount} e-mail(s) selecionado(s) para copiar em Cco.`
-          : 'Marque os clientes para montar a lista Cco (ou copie só o visual do e-mail).';
+          : 'Marque os contatos para montar a lista Cco (ou copie só o visual do e-mail).';
       }
     }
   };
@@ -480,13 +496,35 @@
     window.renderPromoAudienceList();
   };
 
+  window.selectFreshPromoProspects = function () {
+    const eligible = getCustomersForChannel().filter((p) => p.status !== 'divulgado');
+    selectedAudienceIds.clear();
+    eligible.slice(0, 15).forEach((p) => selectedAudienceIds.add(p.id));
+    if (eligible.length === 0 && typeof toast === 'function') {
+      toast('Todos os contatos da Agenda já receberam divulgação!');
+    }
+    window.renderPromoAudienceList();
+  };
+
+  window.switchPromoSource = function (source) {
+    promoSource = source === 'prospects' ? 'prospects' : 'customers';
+    const isPros = promoSource === 'prospects';
+    const bC = document.getElementById('promoSourceBtn-customers');
+    const bP = document.getElementById('promoSourceBtn-prospects');
+    if (bC) bC.className = `flex-1 px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer ${!isPros ? 'font-bold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)]'}`;
+    if (bP) bP.className = `flex-1 px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer ${isPros ? 'font-bold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-semibold bg-[var(--secondary)] text-[var(--muted-foreground)]'}`;
+    document.getElementById('promoSelectFreshBtn')?.classList.toggle('hidden', !isPros);
+    if (isPros) window.selectFreshPromoProspects();
+    else window.selectAllPromoAudience();
+  };
+
   window.selectAllPromoAudience = function () {
     const eligible = getCustomersForChannel();
     const limit = promoChannel === 'whatsapp' ? MAX_WHATSAPP_BATCH : eligible.length;
     selectedAudienceIds.clear();
     eligible.slice(0, limit).forEach((c) => selectedAudienceIds.add(c.id));
     if (promoChannel === 'whatsapp' && eligible.length > MAX_WHATSAPP_BATCH && typeof toast === 'function') {
-      toast(`Selecionados os primeiros ${MAX_WHATSAPP_BATCH} clientes (limite seguro por lote).`);
+      toast(`Selecionados os primeiros ${MAX_WHATSAPP_BATCH} (limite seguro por lote).`);
     }
     window.renderPromoAudienceList();
   };
@@ -536,14 +574,14 @@
     }
   };
 
-  window.openPromoCampaignModal = function () {
+  window.openPromoCampaignModal = function (initialSource) {
     const modal = document.getElementById('promoCampaignModal');
     if (!modal) return;
     if (!document.getElementById('promoHeadline')?.value) {
       window.applyPromoTemplate('loja');
     }
     renderPromoProductsList();
-    window.selectAllPromoAudience();
+    window.switchPromoSource(initialSource === 'prospects' ? 'prospects' : 'customers');
     window.switchPromoChannel(promoChannel);
     modal.classList.remove('hidden');
   };
@@ -559,11 +597,11 @@
     }
     const targets = getCustomersForChannel().filter((c) => selectedAudienceIds.has(c.id));
     if (targets.length === 0) {
-      if (typeof toast === 'function') toast('Selecione pelo menos 1 cliente com WhatsApp.');
+      if (typeof toast === 'function') toast('Selecione pelo menos 1 contato com WhatsApp.');
       return;
     }
     if (targets.length > MAX_WHATSAPP_BATCH) {
-      if (typeof toast === 'function') toast(`Para proteger seu WhatsApp, envie no máximo ${MAX_WHATSAPP_BATCH} clientes por lote.`);
+      if (typeof toast === 'function') toast(`Para proteger seu WhatsApp, envie no máximo ${MAX_WHATSAPP_BATCH} por lote.`);
       return;
     }
 
@@ -583,6 +621,7 @@
     try {
       const batchId = Date.now().toString(36);
       let queuedCount = 0;
+      const queuedIds = [];
       for (let i = 0; i < targets.length; i += 1) {
         const c = targets[i];
         const digits = String(c.phone || '').replace(/\D/g, '');
@@ -602,13 +641,27 @@
           mediaMimeType: mediaBase64 ? 'image/jpeg' : '',
           mediaFilename: mediaBase64 ? '3DEMIX_Promocao.jpg' : '',
         });
-        if (ok !== false) queuedCount += 1;
+        if (ok !== false) {
+          queuedCount += 1;
+          queuedIds.push(c.id);
+        }
       }
       if (queuedCount === 0) {
         if (typeof toast === 'function') toast('Não foi possível gravar na fila do robô. Recarregue o Painel (Ctrl+F5) e tente novamente.');
         return;
       }
-      if (window.logAudit) window.logAudit('create', 'Clientes', `Enviou campanha WhatsApp "${headline}" para ${queuedCount} cliente(s)`);
+      if (promoSource === 'prospects' && typeof state !== 'undefined' && Array.isArray(state.prospects)) {
+        const nowTs = Date.now();
+        state.prospects.forEach((p) => {
+          if (queuedIds.includes(p.id)) {
+            p.status = 'divulgado';
+            p.lastContactAt = nowTs;
+          }
+        });
+        if (typeof persist === 'function') persist();
+        if (typeof renderProspectsList === 'function') renderProspectsList();
+      }
+      if (window.logAudit) window.logAudit('create', 'Clientes', `Enviou campanha WhatsApp "${headline}" para ${queuedCount} ${promoSource === 'prospects' ? 'contato(s) da Agenda' : 'cliente(s)'}`);
       if (typeof toast === 'function') toast(`🚀 ${queuedCount} envio(s) na fila do robô! Ele vai disparar com segurança.`);
       window.closePromoCampaignModal();
     } catch (err) {
