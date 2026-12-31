@@ -1,7 +1,7 @@
 // 3DEMIX — Core Application Engine (v2.30.0)
 const STORAGE_KEY = 'meu_mundo_3d_state_v2';
 const IMAGES_STORAGE_KEY = 'meu_mundo_3d_images_v2';
-const APP_VERSION = 'v2.36.0';
+const APP_VERSION = 'v2.36.1';
 const PUBLIC_VITRINE_URL = 'https://3demix.com.br';
 const DEFAULT_INSTAGRAM_HANDLE = '@3demix.bh';
 const DEFAULT_GOOGLE_REVIEW_URL = 'https://g.page/r/Ccx8fhjrCX_wEBM/review';

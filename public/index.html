@@ -3720,8 +3720,10 @@
             payload.mediaFilename = String(mediaFilename || '3DEMIX_Promocao.jpg');
           }
           await setDoc(ref, payload);
+          return true;
         } catch (e) {
           console.warn('enqueueInternalWhatsApp falhou:', e?.code || e?.message, draftId);
+          return false;
         }
       };
 

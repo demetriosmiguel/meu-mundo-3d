@@ -571,6 +571,7 @@
     if (btn) btn.disabled = true;
     try {
       const batchId = Date.now().toString(36);
+      let queuedCount = 0;
       for (let i = 0; i < targets.length; i += 1) {
         const c = targets[i];
         const digits = String(c.phone || '').replace(/\D/g, '');
@@ -578,7 +579,7 @@
         const targetPhone = digits.startsWith('55') ? digits : `55${digits}`;
         const firstName = String(c.name || '').trim().split(/\s+/)[0] || '';
         const msg = buildWhatsAppMessage(firstName);
-        await window._enqueueInternalWhatsApp({
+        const ok = await window._enqueueInternalWhatsApp({
           draftId: `wa_promo_${batchId}_${i}_${digits.slice(-6)}`,
           targetType: 'private',
           targetPhone,
@@ -590,9 +591,14 @@
           mediaMimeType: mediaBase64 ? 'image/jpeg' : '',
           mediaFilename: mediaBase64 ? '3DEMIX_Promocao.jpg' : '',
         });
+        if (ok !== false) queuedCount += 1;
       }
-      if (window.logAudit) window.logAudit('create', 'Clientes', `Enviou campanha WhatsApp "${headline}" para ${targets.length} cliente(s)`);
-      if (typeof toast === 'function') toast(`🚀 ${targets.length} envio(s) na fila do robô! Ele vai disparar com segurança.`);
+      if (queuedCount === 0) {
+        if (typeof toast === 'function') toast('Não foi possível gravar na fila do robô. Recarregue o Painel (Ctrl+F5) e tente novamente.');
+        return;
+      }
+      if (window.logAudit) window.logAudit('create', 'Clientes', `Enviou campanha WhatsApp "${headline}" para ${queuedCount} cliente(s)`);
+      if (typeof toast === 'function') toast(`🚀 ${queuedCount} envio(s) na fila do robô! Ele vai disparar com segurança.`);
       window.closePromoCampaignModal();
     } catch (err) {
       console.error('Erro ao enfileirar campanha:', err);
